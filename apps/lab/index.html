@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Auralize Lab</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#f7f6f2;--fg:#1c1c1a;--mut:#6d6b66;--line:#dedbd3;--card:#fff;--acc:#2f6f5e;--acc2:#b2552c;--ok:#2f7d4f;--mid:#b08a1e;--bad:#b3261e;--note:#3d6fb6;--f0:#d0702a}
+@media (prefers-color-scheme: dark){:root{--bg:#141413;--fg:#ecebe6;--mut:#a3a19b;--line:#33322f;--card:#1d1d1b;--acc:#6fc2a8;--acc2:#e08a5e;--ok:#6fcf97;--mid:#e2c35a;--bad:#f2b8b5;--note:#7aa7ea;--f0:#f0a060}}
+*{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:0;z-index:5}
+h1{font-size:17px;margin:0 8px 0 0} .tabs button{border:none;background:none;color:var(--mut);font:inherit;padding:6px 10px;border-radius:7px;cursor:pointer}
+.tabs button.on{background:var(--bg);color:var(--fg);font-weight:600} .set{display:flex;flex-wrap:wrap;gap:10px;align-items:center;color:var(--mut);font-size:13px}
+.set input[type=number]{width:4.2em;font:inherit;padding:2px 4px} main{max-width:1180px;margin:0 auto;padding:14px 16px 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:12px 0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center} .mut{color:var(--mut)} kbd{font:12px ui-monospace,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--bg)}
+button.big{font:inherit;font-size:16px;padding:10px 20px;border-radius:10px;border:2px solid var(--acc2);background:var(--card);color:var(--fg);cursor:pointer}
+button.big.rec{background:var(--acc2);color:#fff} button.b{font:inherit;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+button.b.on{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)} #meter{height:6px;width:180px;background:var(--line);border-radius:3px;overflow:hidden} #meter>div{height:100%;width:0;background:var(--acc)}
+canvas{width:100%;height:280px;display:block;border-radius:8px;background:var(--bg);cursor:default} pre{white-space:pre-wrap;font:12px ui-monospace,monospace;background:var(--bg);padding:8px;border-radius:8px;margin:6px 0;overflow-x:auto}
+.verdict button{font:inherit;padding:8px 16px;border-radius:9px;border:2px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+.verdict button.on.right{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 18%,var(--card))} .verdict button.on.mostly{border-color:var(--mid);background:color-mix(in srgb,var(--mid) 18%,var(--card))}
+.verdict button.on.wrong{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 18%,var(--card))}
+.chip{font:inherit;font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer} .chip.on{background:var(--fg);color:var(--bg)}
+#note{font:inherit;padding:6px 8px;width:min(520px,100%)} .saved{color:var(--ok);font-weight:600} table{border-collapse:collapse;width:100%} td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;font-size:13px}
+tr.click{cursor:pointer} tr.click:hover{background:var(--bg)} details summary{cursor:pointer;color:var(--mut)} .help{font-size:12.5px;color:var(--mut)}
+</style></head><body>
+<header>
+  <h1>Auralize Lab</h1>
+  <div class="tabs"><button data-tab="melody" class="on">Melody</button><button data-tab="rhythm">Rhythm</button><button data-tab="history">History</button></div>
+  <div class="set">
+    <label>BPM <input type="number" id="bpm" value="90" min="40" max="220"></label>
+    <label>Bars <input type="number" id="bars" value="2" min="0" max="8" title="0 = free timing (no grid, press R to stop)"></label>
+    <label><input type="checkbox" id="countin" checked> count-in</label>
+    <label><input type="checkbox" id="clicktake" checked> click during take</label>
+    <label>Latency <input type="number" id="lat" value="0" min="0" max="600"> ms</label>
+    <span id="mic" class="mut">mic off</span><div id="meter"><div></div></div>
+  </div>
+</header>
+<main>
+<section id="view-rec">
+  <div class="card">
+    <div class="row">
+      <button class="big" id="recbtn">● Record <kbd>R</kbd></button>
+      <span id="status" class="mut">Enable the mic with the first recording. Bars = 0 means free timing.</span>
+    </div>
+    <p class="help" id="modehelp"></p>
+  </div>
+  <div class="card" id="result" hidden>
+    <div class="row" style="justify-content:space-between"><strong id="rtitle"></strong><span class="mut" id="rmeta"></span></div>
+    <canvas id="cv" width="1140" height="280"></canvas>
+    <div class="row" style="margin-top:8px" id="playrow"></div>
+    <details style="margin-top:8px"><summary>Strudel code</summary><pre id="code"></pre></details>
+  </div>
+  <div class="card" id="fb" hidden>
+    <div class="row verdict">
+      <strong>Transcription is…</strong>
+      <button data-v="right" class="right">Right <kbd>1</kbd></button>
+      <button data-v="mostly" class="mostly">Mostly <kbd>2</kbd></button>
+      <button data-v="wrong" class="wrong">Wrong <kbd>3</kbd></button>
+    </div>
+    <div class="row" style="margin-top:10px" id="tags"></div>
+    <div class="row" style="margin-top:10px"><input id="note" placeholder="Note (optional) — press N to type, Enter to save"><button class="b" id="savebtn">Save <kbd>Enter</kbd></button><span id="savedmsg"></span></div>
+    <details style="margin-top:10px"><summary>Advanced: tweak the detector and re-analyse this take</summary><div class="row" id="params" style="margin-top:8px"></div>
+      <button class="b" id="reanalyze" style="margin-top:8px">Re-analyse</button></details>
+  </div>
+</section>
+<section id="view-history" hidden>
+  <div class="card"><table><thead><tr><th>Take</th><th>Mode</th><th>Notes/hits</th><th>BPM/bars</th><th>Verdict</th><th>Tags</th><th>Note</th></tr></thead><tbody id="hist"></tbody></table></div>
+</section>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+let tab = 'melody', ctx, node, stream, chunks = [], capturing = null, recording = false, result = null, verdict = null, tags = new Set(), audio = null, lastPlay = null, saved = false;
+const TAGS = {
+  melody: [['q', 'missed notes'], ['w', 'extra notes'], ['e', 'wrong pitches'], ['y', 'octave off'], ['u', 'notes split/merged'], ['t', 'rhythm/timing off']],
+  rhythm: [['q', 'missed hits'], ['w', 'extra hits'], ['e', 'wrong drum'], ['t', 'timing/grid off']],
+};
+const PARAMS = {
+  melody: [['ONSET_RISE', 12, 'note onset: loudness rise (dB)'], ['MIN_NOTE', 0.12, 'shortest note (s)'], ['MERGE_DIP', 9, 'dip needed to re-articulate a same-pitch note (dB)'], ['PITCH', 'pyin', 'pitch tracker: pyin | yin']],
+  rhythm: [['delta', 0.1, 'onset threshold (lower = more hits)'], ['wait', 0.07, 'min gap between hits (s)']],
+};
+const HELP = {
+  melody: 'Hum, sing or whistle a melody. You get the notes Auralize heard, drawn as boxes over your pitch line (orange), and played on a plain piano and a plain synth. Judge only the notes and rhythm.',
+  rhythm: 'Beatbox or clap a rhythm. You get the hits on a grid (kick / snare / hat), played on a plain drum kit. Click a hit to change its drum: corrections are remembered and used for your next takes.',
+};
+fetch('/api/config').then((r) => r.json()).then((c) => { $('#lat').value = c.latency_ms; });
+function setTab(t) {
+  tab = t; document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+  $('#view-rec').hidden = t === 'history'; $('#view-history').hidden = t !== 'history';
+  if (t === 'history') return loadHistory();
+  $('#modehelp').textContent = HELP[t];
+  if (!result || result.mode !== t) { $('#result').hidden = true; $('#fb').hidden = true; }
+  buildFeedback();
+}
+document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => setTab(b.dataset.tab));
+
+// ------------------------------------------------------------------ audio capture
+const WORKLET = `class Cap extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage({t:currentTime,d:c.slice(0)});return true}}registerProcessor('cap',Cap);`;
+async function initMic() {
+  if (ctx) return;
+  stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+  ctx = new AudioContext();
+  await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' })));
+  const src = ctx.createMediaStreamSource(stream); node = new AudioWorkletNode(ctx, 'cap'); src.connect(node);
+  const mute = ctx.createGain(); mute.gain.value = 0; node.connect(mute).connect(ctx.destination);
+  let peak = 0;
+  node.port.onmessage = (e) => { const { t, d } = e.data; let p = 0; for (const v of d) p = Math.max(p, Math.abs(v)); peak = Math.max(p, peak * 0.9);
+    $('#meter>div').style.width = Math.min(100, peak * 140) + '%'; if (capturing && t >= capturing.t0 - 0.05 && (capturing.t1 == null || t < capturing.t1)) chunks.push(e.data); };
+  const s = stream.getAudioTracks()[0].getSettings();
+  $('#mic').textContent = `mic on · ${ctx.sampleRate} Hz` + (s.echoCancellation || s.noiseSuppression || s.autoGainControl ? ' · WARNING: voice processing on' : '');
+}
+function click(t, accent) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = accent ? 1500 : 1000;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.45, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.04); o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.05); }
+function wav16(x, sr) { const b = new ArrayBuffer(44 + x.length * 2), v = new DataView(b), w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + x.length * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, x.length * 2, true);
+  for (let i = 0; i < x.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x[i])) * 32767, true); return b; }
+async function record() {
+  if (recording) { if (capturing && capturing.t1 == null) capturing.t1 = ctx.currentTime; return; }
+  if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur();  // keys go to shortcuts again
+  await initMic(); stopAudio(); recording = true; chunks = [];
+  const bpm = +$('#bpm').value || 90, bars = +$('#bars').value || 0, ci = $('#countin').checked, beat = 60 / bpm, start = ctx.currentTime + 0.4;
+  $('#recbtn').classList.add('rec');
+  let t1 = null;
+  if (bars > 0) {
+    const n = (ci ? 4 : 0) + 4 * bars;
+    for (let k = 0; k < n; k++) if (k < 4 && ci || $('#clicktake').checked) click(start + k * beat, k % 4 === 0);
+    t1 = start + n * beat + 0.6; $('#status').textContent = ci ? 'count-in…' : 'go!';
+    if (ci) setTimeout(() => ($('#status').textContent = `go! (${bars} bar${bars > 1 ? 's' : ''})`), 400 + 4 * beat * 1000);
+  } else { click(start - 0.2, true); $('#status').textContent = 'recording… press R to stop'; }
+  capturing = { t0: start, t1 };
+  await new Promise((res) => { const iv = setInterval(() => { const end = capturing.t1 ?? (ctx.currentTime - start > 20 ? ctx.currentTime : null);
+    if (end != null && ctx.currentTime > end + 0.1) { capturing.t1 = end; clearInterval(iv); res(); } }, 50); });
+  const sr = ctx.sampleRate, N = Math.round((capturing.t1 - start) * sr), x = new Float32Array(N);
+  for (const c of chunks) { const off = Math.round((c.t - start) * sr); for (let i = 0; i < c.d.length; i++) { const j = off + i; if (j >= 0 && j < N) x[j] = c.d[i]; } }
+  capturing = null; recording = false; $('#recbtn').classList.remove('rec');
+  $('#status').textContent = 'analysing…';
+  const q = new URLSearchParams({ mode: tab, bpm: bars ? bpm : 0, bars, countin: ci ? 1 : 0, latency_ms: +$('#lat').value || 0, params: JSON.stringify(paramValues()) });
+  const r = await fetch('/api/analyze?' + q, { method: 'POST', body: wav16(x, sr) }).then((r) => r.json());
+  if (r.error) { $('#status').textContent = 'error: ' + r.error; return; }
+  show(r);
+}
+$('#recbtn').onclick = record;
+
+// ------------------------------------------------------------------ result view
+function show(r) {
+  result = r; verdict = null; tags = new Set(); saved = false; $('#note').value = ''; $('#savedmsg').textContent = '';
+  if (r.mode !== tab) setTab(r.mode);
+  const n = r.mode === 'melody' ? r.notes.length : r.hits.length;
+  $('#rtitle').textContent = r.mode === 'melody' ? `${n} notes` + (r.tuning ? ` · tuning ${r.tuning > 0 ? '+' : ''}${Math.round(r.tuning * 100)} cents` : '') : `${n} hits` + (r.n_examples ? ` · learned from ${r.n_examples} of your corrections` : '');
+  $('#rmeta').textContent = `${r.grid ? `${r.bpm} BPM · ${r.bars} bar${r.bars > 1 ? 's' : ''}` : 'free timing'} · analysis ${r.analysis_s}s · render ${r.render_s}s · ${r.id}`;
+  $('#code').textContent = Object.entries(r.codes).map(([k, v]) => `// ${k}\n${v}`).join('\n\n');
+  const pr = $('#playrow'); pr.innerHTML = '';
+  const btns = r.mode === 'melody' ? [['orig', 'Your take', 'o'], ['piano', 'Piano', 'p'], ['synth', 'Plain synth', 's'], ['piano_mix', 'Mix (take + piano)', 'm']]
+    : [['orig', 'Your take', 'o'], ['kit', 'Drum kit', 'p'], ['kit_mix', 'Mix (take + kit)', 'm']];
+  for (const [f, label, k] of btns) if (r.files[f]) { const b = document.createElement('button'); b.className = 'b'; b.dataset.f = f; b.innerHTML = `▶ ${label} <kbd>${k.toUpperCase()}</kbd>`; b.onclick = () => play(f); pr.appendChild(b); }
+  const st = document.createElement('span'); st.className = 'mut'; st.innerHTML = '<kbd>Esc</kbd> stop · <kbd>Space</kbd> replay'; pr.appendChild(st);
+  $('#result').hidden = false; $('#fb').hidden = false; buildFeedback(); draw();
+  $('#status').textContent = 'Listen, then rate: 1 / 2 / 3, tags, Enter to save. R records the next take.';
+  play(r.mode === 'melody' ? 'piano_mix' : 'kit_mix');
+}
+function play(f) { stopAudio(); if (!result || !result.files[f]) return; audio = new Audio('/files/renders/' + result.files[f]); audio.play(); lastPlay = f;
+  document.querySelectorAll('#playrow button').forEach((b) => b.classList.toggle('on', b.dataset.f === f)); audio.onended = () => document.querySelectorAll('#playrow button').forEach((b) => b.classList.remove('on')); }
+function stopAudio() { if (audio) { audio.pause(); audio = null; } document.querySelectorAll('#playrow button').forEach((b) => b.classList.remove('on')); }
+
+const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+let hitBoxes = [];
+function draw() {
+  const cv = $('#cv'), W = cv.width = cv.clientWidth * devicePixelRatio, H = cv.height = 280 * devicePixelRatio, g = cv.getContext('2d'), r = result;
+  g.clearRect(0, 0, W, H); g.font = `${11 * devicePixelRatio}px system-ui`; const pad = 36 * devicePixelRatio;
+  const dur = r.grid ? r.bars * 240 / r.bpm : Math.max(r.duration, 0.5), X = (t) => pad + (t / dur) * (W - pad - 8);
+  // beat / bar grid
+  if (r.grid) for (let b = 0; b <= r.bars * 16; b++) { const t = b * 60 / r.bpm / 4; g.strokeStyle = css('--line'); g.lineWidth = b % 16 === 0 ? 2 : b % 4 === 0 ? 1 : 0.4; g.beginPath(); g.moveTo(X(t), 0); g.lineTo(X(t), H); g.stroke(); }
+  if (r.mode === 'melody') {
+    const ms = r.notes.map((n) => n.midi).concat(r.f0.map((p) => p[1]));
+    let lo = Math.floor(Math.min(...ms, 60)) - 2, hi = Math.ceil(Math.max(...ms, 60)) + 2; if (hi - lo < 12) { lo -= 3; hi += 3; }
+    const Y = (m) => H - 8 - ((m - lo) / (hi - lo)) * (H - 16);
+    for (let m = lo; m <= hi; m++) { if (NAMES[((m % 12) + 12) % 12].length === 1) { g.fillStyle = css('--mut'); if (m % 12 === 0 || hi - lo < 24) g.fillText(NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1), 4, Y(m) + 4); }
+      g.strokeStyle = css('--line'); g.lineWidth = m % 12 === 0 ? 1 : 0.3; g.beginPath(); g.moveTo(pad, Y(m)); g.lineTo(W, Y(m)); g.stroke(); }
+    const step = r.grid ? 60 / r.bpm / 4 : null, rowH = (H - 16) / (hi - lo);
+    for (const n of r.notes) { const a = step ? n.s0 * step : n.t0, b = step ? n.s1 * step : n.t1; g.fillStyle = css('--note'); g.globalAlpha = 0.75;
+      g.fillRect(X(a), Y(n.midi) - rowH / 2, Math.max(3, X(b) - X(a) - 2), rowH); g.globalAlpha = 1; g.fillStyle = css('--fg');
+      g.fillText(NAMES[((n.midi % 12) + 12) % 12] + (Math.floor(n.midi / 12) - 1), X(a) + 2, Y(n.midi) - rowH / 2 - 3); }
+    // the voice's pitch line, shifted by the tuning offset, starting at the grid origin
+    g.strokeStyle = css('--f0'); g.lineWidth = 1.5 * devicePixelRatio; g.beginPath(); let prev = null;
+    for (const [t, m] of r.f0) { const tt = t - (r.offset || 0), mm = m - (r.tuning || 0); if (tt < 0) continue; const x = X(tt), y = Y(mm);
+      if (prev && t - prev < 0.05) g.lineTo(x, y); else g.moveTo(x, y); prev = t; } g.stroke();
+  } else {
+    const lanes = ['hat', 'snare', 'kick'], Lh = (H - 16) / 3; hitBoxes = [];
+    lanes.forEach((c, i) => { g.fillStyle = css('--mut'); g.fillText(c, 4, 8 + Lh * i + Lh / 2 + 4); g.strokeStyle = css('--line'); g.lineWidth = 0.5; g.beginPath(); g.moveTo(pad, 8 + Lh * (i + 1)); g.lineTo(W, 8 + Lh * (i + 1)); g.stroke(); });
+    const step = r.grid ? 60 / r.bpm / 4 : null;
+    r.hits.forEach((h, idx) => { const t = step ? h.step * step : h.t, i = lanes.indexOf(h.cls), x = X(t), y = 8 + Lh * i + Lh * 0.15, w = Math.max(8 * devicePixelRatio, step ? X(step) - X(0) - 3 : 10 * devicePixelRatio);
+      g.fillStyle = h.how === 'user' ? css('--acc') : css('--note'); g.globalAlpha = 0.35 + 0.65 * (h.vel ?? 1); g.fillRect(x, y, w, Lh * 0.7); g.globalAlpha = 1;
+      hitBoxes.push({ x, y, w, h: Lh * 0.7, idx }); });
+  }
+}
+$('#cv').onclick = async (e) => {
+  if (!result || result.mode !== 'rhythm') return;
+  const rect = e.target.getBoundingClientRect(), x = (e.clientX - rect.left) * devicePixelRatio, y = (e.clientY - rect.top) * devicePixelRatio;
+  const hb = hitBoxes.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h); if (!hb) return;
+  const order = ['kick', 'snare', 'hat'], cur = result.hits[hb.idx].cls, nxt = order[(order.indexOf(cur) + 1) % 3];
+  $('#status').textContent = `changed hit to ${nxt}, re-rendering…`;
+  const r = await fetch('/api/correct_hit', { method: 'POST', body: JSON.stringify({ id: result.id, index: hb.idx, cls: nxt }) }).then((r) => r.json());
+  if (!r.error) { const keep = { verdict, tags: [...tags], note: $('#note').value }; show(r); verdict = keep.verdict; tags = new Set(keep.tags); $('#note').value = keep.note; buildFeedback(); }
+};
+window.addEventListener('resize', () => result && draw());
+
+// ------------------------------------------------------------------ feedback
+function buildFeedback() {
+  const t = $('#tags'); t.innerHTML = '<span class="mut">Tags:</span>';
+  for (const [k, label] of TAGS[tab] || []) { const c = document.createElement('button'); c.className = 'chip' + (tags.has(label) ? ' on' : ''); c.innerHTML = `${label} <kbd>${k.toUpperCase()}</kbd>`;
+    c.onclick = () => toggleTag(label); t.appendChild(c); }
+  document.querySelectorAll('.verdict button').forEach((b) => b.classList.toggle('on', b.dataset.v === verdict));
+  const p = $('#params'); p.innerHTML = '';
+  for (const [k, d, help] of PARAMS[tab] || []) { const cur = result && result.opts && result.opts.params && result.opts.params[k] != null ? result.opts.params[k] : d;
+    const l = document.createElement('label'); l.title = help; l.innerHTML = `${k} <input data-p="${k}" value="${cur}" style="width:5em">`; p.appendChild(l); }
+}
+function paramValues() { const o = {}; document.querySelectorAll('#params input').forEach((i) => { const v = i.value.trim(); o[i.dataset.p] = isNaN(+v) ? v : +v; }); return o; }
+function toggleTag(label) { tags.has(label) ? tags.delete(label) : tags.add(label); buildFeedback(); saved = false; }
+document.querySelectorAll('.verdict button').forEach((b) => b.onclick = () => { verdict = b.dataset.v; saved = false; buildFeedback(); });
+async function save() {
+  if (!result) return; if (!verdict) { $('#savedmsg').textContent = 'pick 1 / 2 / 3 first'; return; }
+  const body = { id: result.id, mode: result.mode, verdict, tags: [...tags], note: $('#note').value, opts: result.opts,
+    n: result.mode === 'melody' ? result.notes.length : result.hits.length, pattern: result.pattern || null };
+  await fetch('/api/feedback', { method: 'POST', body: JSON.stringify(body) }); saved = true;
+  $('#savedmsg').innerHTML = '<span class="saved">Saved ✓</span> <span class="mut">R = next take</span>'; $('#note').blur();
+}
+$('#savebtn').onclick = save;
+$('#reanalyze').onclick = async () => { if (!result) return; $('#status').textContent = 're-analysing…';
+  const r = await fetch('/api/reanalyze', { method: 'POST', body: JSON.stringify({ id: result.id, mode: result.mode, ...result.opts, params: paramValues() }) }).then((r) => r.json());
+  if (!r.error) show(r); };
+
+// ------------------------------------------------------------------ history
+async function loadHistory() {
+  const rows = await fetch('/api/history').then((r) => r.json()); const tb = $('#hist'); tb.innerHTML = '';
+  for (const r of rows) { const tr = document.createElement('tr'); tr.className = 'click'; const f = r.feedback || {};
+    tr.innerHTML = `<td>${r.id}</td><td>${r.mode}</td><td>${r.n}</td><td>${r.opts && r.opts.bpm ? `${r.opts.bpm}/${r.opts.bars}` : 'free'}</td><td>${f.verdict || '—'}</td><td>${(f.tags || []).join(', ')}</td><td>${f.note || ''}</td>`;
+    tr.onclick = async () => { const d = await fetch('/api/take?id=' + r.id).then((x) => x.json()); show(d); if (f.verdict) { verdict = f.verdict; tags = new Set(f.tags || []); $('#note').value = f.note || ''; buildFeedback(); } };
+    tb.appendChild(tr); }
+}
+
+// ------------------------------------------------------------------ keys
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' && e.target.type === 'text') { if (e.key === 'Enter') { e.preventDefault(); save(); } if (e.key === 'Escape') e.target.blur(); return; }
+  if (e.target.tagName === 'INPUT' && (e.key === 'Enter' || /^[0-9.\-]$/.test(e.key) || e.key === 'Backspace' || e.key.startsWith('Arrow') || e.key === 'Tab')) {
+    if (e.key === 'Enter') e.target.blur(); return; }  // number fields keep digits; letters still work as shortcuts
+  const k = e.key.toLowerCase();
+  if (k === 'r') { e.preventDefault(); record(); return; }
+  if (!result) return;
+  if (k === 'escape') return stopAudio();
+  if (k === ' ') { e.preventDefault(); return audio ? stopAudio() : play(lastPlay || 'orig'); }
+  if (k === 'o') return play('orig');
+  if (k === 'p') return play(result.mode === 'melody' ? 'piano' : 'kit');
+  if (k === 's' && result.mode === 'melody') return play('synth');
+  if (k === 'm') return play(result.mode === 'melody' ? 'piano_mix' : 'kit_mix');
+  if (k === '1' || k === '2' || k === '3') { verdict = ['right', 'mostly', 'wrong'][+k - 1]; saved = false; return buildFeedback(); }
+  if (k === 'enter') { e.preventDefault(); return save(); }
+  if (k === 'n') { e.preventDefault(); return $('#note').focus(); }
+  const t = (TAGS[tab] || []).find(([kk]) => kk === k); if (t) toggleTag(t[1]);
+});
+setTab('melody');
+</script></body></html>

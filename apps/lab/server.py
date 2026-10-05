@@ -1,0 +1,177 @@
+"""Auralize Lab: a local app for checking each stage on its own, with built-in feedback (owner, 2026-10-05).
+  python3 apps/lab/server.py [port=8770]   ->  http://127.0.0.1:8770
+Melody: record -> transcribed notes shown as a piano roll and played on a plain piano / plain synth (no effects).
+Rhythm: record -> hits on a grid, played on a plain drum kit; click a hit to correct its drum (learned from).
+All takes, results and feedback are saved under /mnt/data/Auralize/lab/ (feedback.jsonl). Binds to 127.0.0.1 only.
+"""
+import io, json, os, re, sys, threading, time, traceback
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, parse_qs
+import numpy as np, soundfile as sf
+from scipy.signal import resample_poly
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE); sys.path.insert(0, '/mnt/data/Auralize/ext/render-poc')
+import analysis as A          # noqa: E402
+import fastfit as F           # noqa: E402
+
+LAB = os.environ.get('AURALIZE_LAB', '/mnt/data/Auralize/lab')
+PROFILE = os.environ.get('AURALIZE_PROFILE', '/mnt/data/Auralize/recordings/owner-20261005-0608/profile.json')
+os.makedirs(f'{LAB}/takes', exist_ok=True); os.makedirs(f'{LAB}/renders', exist_ok=True)
+SAFE = re.compile(r'^[A-Za-z0-9_.-]{1,120}$')
+LOCK = threading.Lock()
+RENDER = None
+
+
+def renderer():
+    global RENDER
+    if RENDER is None:
+        RENDER = F.ScoreServer(k=2, sr=48000, nice=5)
+        RENDER.samples('http://localhost:7357/samples/uzu-drumkit/strudel.local.json')
+    return RENDER
+
+
+def default_latency_ms():
+    try:
+        return int(json.load(open(PROFILE)).get('timing', {}).get('offset_ms') or 0)
+    except Exception:
+        return 0
+
+
+def norm_write(path, y):
+    pk = float(np.max(np.abs(y))) if len(y) else 0.0
+    sf.write(path, (y / (pk + 1e-9) * 0.5 if pk > 0 else y).astype(np.float32), 48000)
+
+
+def f0_track(xw):
+    import librosa
+    y16 = resample_poly(xw, 1, 3)
+    f0, v, _ = librosa.pyin(y16, fmin=60, fmax=1000, sr=16000, frame_length=1024, hop_length=320)
+    t = np.arange(len(f0)) * 320 / 16000
+    return [[round(float(a), 3), round(float(69 + 12 * np.log2(b / 440)), 2)] for a, b, ok in zip(t, f0, v) if ok and b > 0]
+
+
+def run(tid, mode, opts):
+    """Analyse a stored take and render its plain playback. Returns the result dict (also saved as JSON)."""
+    y, sr = sf.read(f'{LAB}/takes/{tid}.wav', always_2d=True)
+    x = y.mean(1); x = resample_poly(x, 48000, sr) if sr != 48000 else x
+    bpm = float(opts.get('bpm') or 0) or None; bars = int(opts.get('bars') or 0) or None
+    countin = bool(int(opts.get('countin', 1))); lat = float(opts.get('latency_ms', default_latency_ms())) / 1000.0
+    params = opts.get('params') or {}
+    t0 = time.time()
+    if mode == 'melody':
+        res, xw = A.melody(x, bpm, bars, countin, lat, params)
+        res['f0'] = f0_track(xw)
+    else:
+        res, xw = A.rhythm(x, bpm, bars, countin, lat, params)
+    res['analysis_s'] = round(time.time() - t0, 2)
+    S = renderer()
+    files = {'orig': f'{tid}_orig.wav'}
+    norm_write(f'{LAB}/renders/{tid}_orig.wav', xw)
+    t1 = time.time()
+    for name, code in res['codes'].items():
+        yr = S.render([code], res['cps'], 1.0, cycles=res['cycles'])[0]
+        if len(yr):
+            norm_write(f'{LAB}/renders/{tid}_{name}.wav', yr); files[name] = f'{tid}_{name}.wav'
+            # a mix of your take and the transcription, to hear them against each other
+            n = min(len(yr), len(xw))
+            if n:
+                mix = 0.5 * xw[:n] / (np.max(np.abs(xw[:n])) + 1e-9) + 0.5 * yr[:n] / (np.max(np.abs(yr[:n])) + 1e-9)
+                norm_write(f'{LAB}/renders/{tid}_{name}_mix.wav', mix); files[f'{name}_mix'] = f'{tid}_{name}_mix.wav'
+    res['render_s'] = round(time.time() - t1, 2)
+    res.update(id=tid, mode=mode, opts=dict(bpm=bpm, bars=bars, countin=countin, latency_ms=round(lat * 1000), params=params), files=files)
+    json.dump(res, open(f'{LAB}/takes/{tid}.json', 'w'), indent=1)
+    return res
+
+
+class H(BaseHTTPRequestHandler):
+    def _send(self, code, body=b'', ctype='application/json'):
+        if isinstance(body, (dict, list)): body = json.dumps(body).encode()
+        self.send_response(code); self.send_header('Content-Type', ctype); self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store'); self.end_headers(); self.wfile.write(body)
+
+    def do_GET(self):
+        u = urlparse(self.path); p = u.path
+        if p in ('/', '/index.html'):
+            return self._send(200, open(f'{HERE}/index.html', 'rb').read(), 'text/html; charset=utf-8')
+        if p.startswith('/files/'):
+            parts = p[7:].split('/')
+            if len(parts) == 2 and parts[0] in ('renders', 'takes') and SAFE.match(parts[1]):
+                f = f'{LAB}/{parts[0]}/{parts[1]}'
+                if os.path.exists(f):
+                    return self._send(200, open(f, 'rb').read(), 'audio/wav' if f.endswith('.wav') else 'application/json')
+            return self._send(404, b'not found', 'text/plain')
+        if p == '/api/config':
+            return self._send(200, dict(latency_ms=default_latency_ms(), profile=os.path.basename(os.path.dirname(PROFILE))))
+        if p == '/api/history':
+            fb = {}
+            if os.path.exists(f'{LAB}/feedback.jsonl'):
+                for line in open(f'{LAB}/feedback.jsonl'):
+                    try:
+                        r = json.loads(line); fb[r.get('id')] = r
+                    except Exception:
+                        pass
+            out = []
+            for f in sorted(os.listdir(f'{LAB}/takes'), reverse=True):
+                if f.endswith('.json'):
+                    try:
+                        r = json.load(open(f'{LAB}/takes/{f}'))
+                        out.append(dict(id=r['id'], mode=r['mode'], n=len(r.get('notes', r.get('hits', []))), opts=r.get('opts'),
+                                        feedback=fb.get(r['id'])))
+                    except Exception:
+                        pass
+            return self._send(200, out[:200])
+        if p == '/api/take':
+            tid = parse_qs(u.query).get('id', [''])[0]
+            if SAFE.match(tid) and os.path.exists(f'{LAB}/takes/{tid}.json'):
+                return self._send(200, open(f'{LAB}/takes/{tid}.json', 'rb').read())
+            return self._send(404, b'{}')
+        self._send(404, b'not found', 'text/plain')
+
+    def do_POST(self):
+        u = urlparse(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        n = int(self.headers.get('Content-Length', 0))
+        if n > 80_000_000: return self._send(413, b'{"error":"too big"}')
+        body = self.rfile.read(n)
+        try:
+            if u.path == '/api/analyze':
+                mode = q.get('mode', 'melody')
+                tid = time.strftime('%Y%m%d-%H%M%S') + f'-{mode}'
+                y, sr = sf.read(io.BytesIO(body), always_2d=True)
+                sf.write(f'{LAB}/takes/{tid}.wav', y.mean(1).astype(np.float32), sr)
+                opts = dict(bpm=q.get('bpm'), bars=q.get('bars'), countin=q.get('countin', '1'), latency_ms=q.get('latency_ms', default_latency_ms()),
+                            params=json.loads(q.get('params', '{}')))
+                with LOCK:
+                    return self._send(200, run(tid, mode, opts))
+            if u.path == '/api/reanalyze':
+                r = json.loads(body); tid = r['id']
+                assert SAFE.match(tid)
+                with LOCK:
+                    return self._send(200, run(tid, r.get('mode', 'melody'), r))
+            if u.path == '/api/feedback':
+                r = json.loads(body); r['saved_at'] = time.strftime('%Y-%m-%d %H:%M:%S')
+                with open(f'{LAB}/feedback.jsonl', 'a') as fh:
+                    fh.write(json.dumps(r) + '\n')
+                return self._send(200, {'ok': True})
+            if u.path == '/api/correct_hit':
+                r = json.loads(body); tid = r['id']; assert SAFE.match(tid)
+                res = json.load(open(f'{LAB}/takes/{tid}.json'))
+                h = res['hits'][int(r['index'])]; h['cls'] = r['cls']; h['how'] = 'user'
+                A.add_example(h['f'], r['cls'])
+                res['opts'].setdefault('params', {}).setdefault('overrides', []).append([h['t'], r['cls']])
+                with LOCK:  # re-render the kit with the corrected classes (re-classifies other hits with what was learned)
+                    return self._send(200, run(tid, 'rhythm', res['opts']))
+        except Exception as ex:
+            traceback.print_exc()
+            return self._send(500, {'error': str(ex)})
+        self._send(404, b'{}')
+
+    def log_message(self, *a):
+        pass
+
+
+if __name__ == '__main__':
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8770
+    renderer()
+    print(f'Auralize Lab on http://127.0.0.1:{port}  (data in {LAB})', flush=True)
+    ThreadingHTTPServer(('127.0.0.1', port), H).serve_forever()

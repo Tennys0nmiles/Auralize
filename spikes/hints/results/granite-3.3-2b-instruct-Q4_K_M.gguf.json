@@ -1,0 +1,2273 @@
+{
+ "summary": {
+  "model": "granite-3.3-2b-instruct-Q4_K_M.gguf",
+  "size_gb": 1.55,
+  "threads": 6,
+  "load_s": 51.1,
+  "field_acc": 0.798,
+  "false_constraint_rate": 0.86,
+  "exact_hints": 0,
+  "latency_median_s": 15.24,
+  "latency_max_s": 17.89
+ },
+ "rows": [
+  {
+   "hint": "drums",
+   "expect": {
+    "route": "drums",
+    "role": "drums"
+   },
+   "got": {
+    "route": "drums",
+    "role": "drums",
+    "register": "any",
+    "wave": "any",
+    "words": [
+     "punchy"
+    ],
+    "brightness": "bright",
+    "noisiness": "some",
+    "attack": "sharp",
+    "sustain": "short",
+    "effects": {
+     "crush": "light",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "chromatic perc",
+     "ensemble",
+     "percussive",
+     "synth"
+    ],
+    "families_exclude": [
+     "piano",
+     "organ",
+     "guitar",
+     "bass"
+    ],
+    "drum_kit": "acoustic"
+   },
+   "ok": 2.0,
+   "n": 2,
+   "fp": 13,
+   "s": 16.0
+  },
+  {
+   "hint": "techno synth",
+   "expect": {
+    "families_include": [
+     "synth"
+    ]
+   },
+   "got": {
+    "route": "melody",
+    "role": "lead",
+    "register": "high",
+    "wave": "saw",
+    "words": [
+     "buzzy",
+     "bright",
+     "metallic"
+    ],
+    "brightness": "bright",
+    "noisiness": "any",
+    "attack": "sharp",
+    "sustain": "short",
+    "effects": {
+     "crush": "light",
+     "distort": "any",
+     "room": "any",
+     "delay": "any",
+     "vibrato": "any"
+    },
+    "families_include": [
+     "synth",
+     "synth lead"
+    ],
+    "families_exclude": [
+     "acoustic",
+     "percussive",
+     "sound fx"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 1.0,
+   "n": 1,
+   "fp": 10,
+   "s": 15.51
+  },
+  {
+   "hint": "heavy bass sound, low bit depth, crunchy",
+   "expect": {
+    "role": "bass",
+    "register": "low",
+    "effects.crush": "heavy",
+    "words": [
+     "gritty"
+    ]
+   },
+   "got": {
+    "route": "drums",
+    "role": "bass",
+    "register": "low",
+    "wave": "square",
+    "words": [
+     "gritty",
+     "clear",
+     "dark"
+    ],
+    "brightness": "dark",
+    "noisiness": "clean",
+    "attack": "sharp",
+    "sustain": "short",
+    "effects": {
+     "crush": "light",
+     "distort": "any",
+     "room": "any",
+     "delay": "any",
+     "vibrato": "any"
+    },
+    "families_include": [
+     "bass",
+     "synth"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 3.5,
+   "n": 4,
+   "fp": 8,
+   "s": 16.01
+  },
+  {
+   "hint": "airy pad",
+   "expect": {
+    "role": "pad",
+    "words": [
+     "airy"
+    ],
+    "attack": "soft",
+    "sustain": "long"
+   },
+   "got": {
+    "route": "sound",
+    "role": "pad",
+    "register": "high",
+    "wave": "sine",
+    "words": [
+     "airy"
+    ],
+    "brightness": "bright",
+    "noisiness": "clean",
+    "attack": "soft",
+    "sustain": "long",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "synth",
+     "synth pad"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 4.0,
+   "n": 4,
+   "fp": 12,
+   "s": 15.26
+  },
+  {
+   "hint": "plucky bell",
+   "expect": {
+    "role": "pluck",
+    "words": [
+     "plucky"
+    ],
+    "attack": "sharp",
+    "families_include": [
+     "chromatic perc"
+    ]
+   },
+   "got": {
+    "route": "sound",
+    "role": "lead",
+    "register": "mid",
+    "wave": "square",
+    "words": [
+     "plucky",
+     "bright"
+    ],
+    "brightness": "bright",
+    "noisiness": "clean",
+    "attack": "sharp",
+    "sustain": "short",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "brass",
+     "reed",
+     "synth"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 2.0,
+   "n": 4,
+   "fp": 12,
+   "s": 15.3
+  },
+  {
+   "hint": "warm fat bass",
+   "expect": {
+    "role": "bass",
+    "register": "low",
+    "words": [
+     "warm",
+     "fat"
+    ]
+   },
+   "got": {
+    "route": "drums",
+    "role": "bass",
+    "register": "mid",
+    "wave": "sine",
+    "words": [
+     "warm",
+     "fat"
+    ],
+    "brightness": "bright",
+    "noisiness": "clean",
+    "attack": "medium",
+    "sustain": "long",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "bass",
+     "synth"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 2.0,
+   "n": 3,
+   "fp": 13,
+   "s": 15.02
+  },
+  {
+   "hint": "bright buzzy lead",
+   "expect": {
+    "role": "lead",
+    "words": [
+     "bright",
+     "buzzy"
+    ],
+    "brightness": "bright"
+   },
+   "got": {
+    "route": "melody",
+    "role": "lead",
+    "register": "mid",
+    "wave": "saw",
+    "words": [
+     "buzzy",
+     "bright"
+    ],
+    "brightness": "bright",
+    "noisiness": "some",
+    "attack": "medium",
+    "sustain": "medium",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "synth",
+     "brass"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 3.0,
+   "n": 3,
+   "fp": 13,
+   "s": 15.27
+  },
+  {
+   "hint": "808 kick",
+   "expect": {
+    "route": "drums",
+    "drum_kit": "808"
+   },
+   "got": {
+    "route": "drums",
+    "role": "drums",
+    "register": "low",
+    "wave": "square",
+    "words": [
+     "dark",
+     "punchy",
+     "lo-fi"
+    ],
+    "brightness": "dark",
+    "noisiness": "any",
+    "attack": "sharp",
+    "sustain": "short",
+    "effects": {
+     "crush": "light",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "chromatic perc",
+     "synth lead",
+     "synth pad",
+     "synth fx"
+    ],
+    "families_exclude": [
+     "piano",
+     "organ",
+     "guitar",
+     "bass"
+    ],
+    "drum_kit": "acoustic"
+   },
+   "ok": 1.0,
+   "n": 2,
+   "fp": 14,
+   "s": 16.84
+  },
+  {
+   "hint": "lofi hip hop keys",
+   "expect": {
+    "role": "keys",
+    "words": [
+     "lo-fi"
+    ]
+   },
+   "got": {
+    "route": "melody",
+    "role": "keys",
+    "register": "mid",
+    "wave": "square",
+    "words": [
+     "lo-fi",
+     "gritty",
+     "bright"
+    ],
+    "brightness": "bright",
+    "noisiness": "some",
+    "attack": "sharp",
+    "sustain": "short",
+    "effects": {
+     "crush": "light",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "synth",
+     "piano",
+     "organ"
+    ],
+    "families_exclude": [
+     "chromatic perc",
+     "guitar",
+     "brass",
+     "reed"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 2.0,
+   "n": 2,
+   "fp": 14,
+   "s": 15.98
+  },
+  {
+   "hint": "spacey arp with lots of echo",
+   "expect": {
+    "role": "arp",
+    "words": [
+     "spacey"
+    ],
+    "effects.delay": "heavy"
+   },
+   "got": {
+    "route": "melody",
+    "role": "arp",
+    "register": "high",
+    "wave": "sine",
+    "words": [
+     "spacey",
+     "spacey"
+    ],
+    "brightness": "bright",
+    "noisiness": "any",
+    "attack": "medium",
+    "sustain": "long",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "heavy",
+     "delay": "heavy",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "synth",
+     "synth lead",
+     "synth pad",
+     "synth fx"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 3.0,
+   "n": 3,
+   "fp": 12,
+   "s": 16.37
+  },
+  {
+   "hint": "wobbly dubstep bass",
+   "expect": {
+    "role": "bass",
+    "register": "low",
+    "words": [
+     "wobbly"
+    ]
+   },
+   "got": {
+    "route": "drums",
+    "role": "bass",
+    "register": "low",
+    "wave": "sine",
+    "words": [
+     "wobbly",
+     "wobbly"
+    ],
+    "brightness": "bright",
+    "noisiness": "noisy",
+    "attack": "sharp",
+    "sustain": "long",
+    "effects": {
+     "crush": "light",
+     "distort": "any",
+     "room": "any",
+     "delay": "any",
+     "vibrato": "any"
+    },
+    "families_include": [
+     "synth",
+     "synth fx"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 3.0,
+   "n": 3,
+   "fp": 9,
+   "s": 15.73
+  },
+  {
+   "hint": "glassy chimes",
+   "expect": {
+    "words": [
+     "glassy"
+    ],
+    "families_include": [
+     "chromatic perc"
+    ],
+    "attack": "sharp"
+   },
+   "got": {
+    "route": "sound",
+    "role": "pad",
+    "register": "high",
+    "wave": "square",
+    "words": [
+     "glassy",
+     "glassy"
+    ],
+    "brightness": "bright",
+    "noisiness": "clean",
+    "attack": "medium",
+    "sustain": "short",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "synth",
+     "sound fx"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 1.0,
+   "n": 3,
+   "fp": 13,
+   "s": 15.01
+  },
+  {
+   "hint": "make it sound like a trumpet",
+   "expect": {
+    "families_include": [
+     "brass"
+    ]
+   },
+   "got": {
+    "route": "melody",
+    "role": "lead",
+    "register": "mid",
+    "wave": "triangle",
+    "words": [
+     "clear",
+     "bright"
+    ],
+    "brightness": "bright",
+    "noisiness": "clean",
+    "attack": "medium",
+    "sustain": "medium",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "brass"
+    ],
+    "families_exclude": [
+     "synth",
+     "acoustic"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 1.0,
+   "n": 1,
+   "fp": 15,
+   "s": 13.64
+  },
+  {
+   "hint": "clean sine sub",
+   "expect": {
+    "role": "bass",
+    "register": "low",
+    "wave": "sine",
+    "noisiness": "clean"
+   },
+   "got": {
+    "route": "sound",
+    "role": "none",
+    "register": "low",
+    "wave": "sine",
+    "words": [
+     "warm",
+     "bright",
+     "clear"
+    ],
+    "brightness": "bright",
+    "noisiness": "clean",
+    "attack": "medium",
+    "sustain": "long",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "synth",
+     "synth pad"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 3.0,
+   "n": 4,
+   "fp": 12,
+   "s": 14.83
+  },
+  {
+   "hint": "gritty distorted guitar",
+   "expect": {
+    "families_include": [
+     "guitar"
+    ],
+    "words": [
+     "gritty"
+    ],
+    "effects.distort": "heavy"
+   },
+   "got": {
+    "route": "melody",
+    "role": "lead",
+    "register": "mid",
+    "wave": "square",
+    "words": [
+     "gritty",
+     "gritty"
+    ],
+    "brightness": "dark",
+    "noisiness": "noisy",
+    "attack": "sharp",
+    "sustain": "short",
+    "effects": {
+     "crush": "light",
+     "distort": "any",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "guitar"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 2.0,
+   "n": 3,
+   "fp": 13,
+   "s": 14.86
+  },
+  {
+   "hint": "soft flute melody",
+   "expect": {
+    "families_include": [
+     "pipe"
+    ],
+    "role": "lead",
+    "attack": "soft"
+   },
+   "got": {
+    "route": "melody",
+    "role": "lead",
+    "register": "high",
+    "wave": "sine",
+    "words": [
+     "warm",
+     "clear",
+     "bright"
+    ],
+    "brightness": "bright",
+    "noisiness": "clean",
+    "attack": "medium",
+    "sustain": "medium",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "synth",
+     "brass",
+     "ensemble",
+     "organ"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "guitar",
+     "bass"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 1.0,
+   "n": 3,
+   "fp": 13,
+   "s": 15.6
+  },
+  {
+   "hint": "punchy synth stab",
+   "expect": {
+    "words": [
+     "punchy"
+    ],
+    "attack": "sharp",
+    "sustain": "short",
+    "families_include": [
+     "synth"
+    ]
+   },
+   "got": {
+    "route": "melody",
+    "role": "lead",
+    "register": "mid",
+    "wave": "square",
+    "words": [
+     "punchy",
+     "wobbly"
+    ],
+    "brightness": "bright",
+    "noisiness": "some",
+    "attack": "sharp",
+    "sustain": "short",
+    "effects": {
+     "crush": "light",
+     "distort": "any",
+     "room": "any",
+     "delay": "any",
+     "vibrato": "any"
+    },
+    "families_include": [
+     "synth",
+     "synth lead"
+    ],
+    "families_exclude": [
+     "acoustic",
+     "percussive",
+     "sound fx"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 4.0,
+   "n": 4,
+   "fp": 8,
+   "s": 15.14
+  },
+  {
+   "hint": "dark ambient drone",
+   "expect": {
+    "role": "pad",
+    "brightness": "dark",
+    "sustain": "long",
+    "effects.room": "heavy"
+   },
+   "got": {
+    "route": "drums",
+    "role": "fx",
+    "register": "low",
+    "wave": "noise",
+    "words": [
+     "dark"
+    ],
+    "brightness": "dark",
+    "noisiness": "noisy",
+    "attack": "medium",
+    "sustain": "long",
+    "effects": {
+     "crush": "light",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "synth",
+     "synth fx"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 2.0,
+   "n": 4,
+   "fp": 12,
+   "s": 14.6
+  },
+  {
+   "hint": "metallic percussion",
+   "expect": {
+    "route": "drums",
+    "words": [
+     "metallic"
+    ]
+   },
+   "got": {
+    "route": "drums",
+    "role": "drums",
+    "register": "mid",
+    "wave": "square",
+    "words": [
+     "metallic"
+    ],
+    "brightness": "bright",
+    "noisiness": "some",
+    "attack": "sharp",
+    "sustain": "short",
+    "effects": {
+     "crush": "light",
+     "distort": "any",
+     "room": "any",
+     "delay": "any",
+     "vibrato": "any"
+    },
+    "families_include": [
+     "chromatic perc",
+     "synth pad",
+     "synth fx"
+    ],
+    "families_exclude": [
+     "piano",
+     "organ",
+     "guitar",
+     "bass"
+    ],
+    "drum_kit": "acoustic"
+   },
+   "ok": 2.0,
+   "n": 2,
+   "fp": 11,
+   "s": 15.24
+  },
+  {
+   "hint": "thin reedy lead",
+   "expect": {
+    "role": "lead",
+    "words": [
+     "thin"
+    ],
+    "families_include": [
+     "reed"
+    ]
+   },
+   "got": {
+    "route": "melody",
+    "role": "lead",
+    "register": "mid",
+    "wave": "square",
+    "words": [
+     "thin",
+     "clear",
+     "bright"
+    ],
+    "brightness": "bright",
+    "noisiness": "clean",
+    "attack": "medium",
+    "sustain": "medium",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "brass",
+     "reed",
+     "organ",
+     "synth lead"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "guitar",
+     "bass"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 3.0,
+   "n": 3,
+   "fp": 13,
+   "s": 15.56
+  },
+  {
+   "hint": "just a normal piano",
+   "expect": {
+    "families_include": [
+     "piano"
+    ],
+    "role": "keys"
+   },
+   "got": {
+    "route": "melody",
+    "role": "lead",
+    "register": "mid",
+    "wave": "sine",
+    "words": [
+     "clear",
+     "bright"
+    ],
+    "brightness": "bright",
+    "noisiness": "clean",
+    "attack": "medium",
+    "sustain": "medium",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "piano"
+    ],
+    "families_exclude": [],
+    "drum_kit": "any"
+   },
+   "ok": 1.0,
+   "n": 2,
+   "fp": 13,
+   "s": 12.55
+  },
+  {
+   "hint": "nothing too fancy",
+   "expect": {},
+   "got": {
+    "route": "auto",
+    "role": "none",
+    "register": "mid",
+    "wave": "square",
+    "words": [
+     "dark",
+     "bright",
+     "clear",
+     "smooth"
+    ],
+    "brightness": "neutral",
+    "noisiness": "clean",
+    "attack": "medium",
+    "sustain": "short",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "families_exclude": [
+     "synth",
+     "acoustic",
+     "ethnic",
+     "percussive"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 0.0,
+   "n": 0,
+   "fp": 14,
+   "s": 16.02
+  },
+  {
+   "hint": "idk something cool",
+   "expect": {},
+   "got": {
+    "route": "auto",
+    "role": "none",
+    "register": "any",
+    "wave": "any",
+    "words": [],
+    "brightness": "any",
+    "noisiness": "any",
+    "attack": "any",
+    "sustain": "any",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [],
+    "families_exclude": [],
+    "drum_kit": "any"
+   },
+   "ok": 0.0,
+   "n": 0,
+   "fp": 5,
+   "s": 12.34
+  },
+  {
+   "hint": "8-bit square lead",
+   "expect": {
+    "wave": "square",
+    "role": "lead",
+    "words": [
+     "lo-fi"
+    ]
+   },
+   "got": {
+    "route": "melody",
+    "role": "lead",
+    "register": "high",
+    "wave": "square",
+    "words": [
+     "hollow",
+     "bright",
+     "metallic"
+    ],
+    "brightness": "bright",
+    "noisiness": "clean",
+    "attack": "sharp",
+    "sustain": "short",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "synth",
+     "organ"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 2.0,
+   "n": 3,
+   "fp": 13,
+   "s": 15.16
+  },
+  {
+   "hint": "chiptune",
+   "expect": {
+    "wave": "square",
+    "words": [
+     "lo-fi"
+    ]
+   },
+   "got": {
+    "route": "sound",
+    "role": "fx",
+    "register": "any",
+    "wave": "square",
+    "words": [
+     "lo-fi"
+    ],
+    "brightness": "dark",
+    "noisiness": "some",
+    "attack": "sharp",
+    "sustain": "short",
+    "effects": {
+     "crush": "light",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "synth",
+     "chromatic perc",
+     "synth lead",
+     "synth pad"
+    ],
+    "families_exclude": [
+     "piano",
+     "organ",
+     "guitar",
+     "bass"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 2.0,
+   "n": 2,
+   "fp": 13,
+   "s": 15.37
+  },
+  {
+   "hint": "deep rumbling bass, no reverb",
+   "expect": {
+    "role": "bass",
+    "register": "low",
+    "brightness": "dark",
+    "effects.room": "off"
+   },
+   "got": {
+    "route": "drums",
+    "role": "bass",
+    "register": "low",
+    "wave": "square",
+    "words": [
+     "dark",
+     "gritty"
+    ],
+    "brightness": "dark",
+    "noisiness": "noisy",
+    "attack": "sharp",
+    "sustain": "short",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "bass",
+     "synth"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 4.0,
+   "n": 4,
+   "fp": 12,
+   "s": 17.89
+  },
+  {
+   "hint": "dry snare",
+   "expect": {
+    "route": "drums",
+    "effects.room": "off"
+   },
+   "got": {
+    "route": "drums",
+    "role": "drums",
+    "register": "mid",
+    "wave": "square",
+    "words": [
+     "punchy",
+     "bright"
+    ],
+    "brightness": "bright",
+    "noisiness": "clean",
+    "attack": "sharp",
+    "sustain": "short",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "percussive",
+     "synth"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "drum_kit": "acoustic"
+   },
+   "ok": 2.0,
+   "n": 2,
+   "fp": 15,
+   "s": 14.77
+  },
+  {
+   "hint": "909 hats",
+   "expect": {
+    "route": "drums",
+    "drum_kit": "909"
+   },
+   "got": {
+    "route": "drums",
+    "role": "pluck",
+    "register": "mid",
+    "wave": "square",
+    "words": [
+     "bright",
+     "clear"
+    ],
+    "brightness": "bright",
+    "noisiness": "clean",
+    "attack": "medium",
+    "sustain": "short",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "chromatic perc",
+     "synth"
+    ],
+    "families_exclude": [
+     "piano",
+     "organ",
+     "guitar",
+     "bass"
+    ],
+    "drum_kit": "acoustic"
+   },
+   "ok": 1.0,
+   "n": 2,
+   "fp": 15,
+   "s": 15.28
+  },
+  {
+   "hint": "acoustic drum kit",
+   "expect": {
+    "route": "drums",
+    "drum_kit": "acoustic"
+   },
+   "got": {
+    "route": "drums",
+    "role": "drums",
+    "register": "mid",
+    "wave": "square",
+    "words": [
+     "bright",
+     "clear"
+    ],
+    "brightness": "bright",
+    "noisiness": "clean",
+    "attack": "sharp",
+    "sustain": "short",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "chromatic perc",
+     "ensemble",
+     "brass",
+     "pipe"
+    ],
+    "families_exclude": [
+     "synth",
+     "acoustic"
+    ],
+    "drum_kit": "acoustic"
+   },
+   "ok": 2.0,
+   "n": 2,
+   "fp": 15,
+   "s": 15.22
+  },
+  {
+   "hint": "bassline but bright and plucky",
+   "expect": {
+    "role": "bass",
+    "brightness": "bright",
+    "words": [
+     "plucky"
+    ],
+    "attack": "sharp"
+   },
+   "got": {
+    "route": "melody",
+    "role": "bass",
+    "register": "mid",
+    "wave": "triangle",
+    "words": [
+     "bright",
+     "plucky"
+    ],
+    "brightness": "bright",
+    "noisiness": "clean",
+    "attack": "medium",
+    "sustain": "short",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "bass",
+     "guitar",
+     "synth"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "brass"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 3.0,
+   "n": 4,
+   "fp": 12,
+   "s": 15.62
+  },
+  {
+   "hint": "pad that swells in slowly",
+   "expect": {
+    "role": "pad",
+    "attack": "soft",
+    "sustain": "long"
+   },
+   "got": {
+    "route": "sound",
+    "role": "pad",
+    "register": "mid",
+    "wave": "sine",
+    "words": [
+     "warm",
+     "smooth",
+     "bright"
+    ],
+    "brightness": "bright",
+    "noisiness": "clean",
+    "attack": "medium",
+    "sustain": "long",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "synth",
+     "synth pad"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 2.0,
+   "n": 3,
+   "fp": 13,
+   "s": 15.36
+  },
+  {
+   "hint": "staccato organ",
+   "expect": {
+    "families_include": [
+     "organ"
+    ],
+    "sustain": "short"
+   },
+   "got": {
+    "route": "sound",
+    "role": "lead",
+    "register": "mid",
+    "wave": "sine",
+    "words": [
+     "warm",
+     "bright"
+    ],
+    "brightness": "bright",
+    "noisiness": "clean",
+    "attack": "sharp",
+    "sustain": "short",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "organ"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "guitar",
+     "bass"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 2.0,
+   "n": 2,
+   "fp": 14,
+   "s": 14.61
+  },
+  {
+   "hint": "choir aahs",
+   "expect": {
+    "families_include": [
+     "ensemble"
+    ],
+    "sustain": "long"
+   },
+   "got": {
+    "route": "sound",
+    "role": "pad",
+    "register": "mid",
+    "wave": "sine",
+    "words": [
+     "airy"
+    ],
+    "brightness": "bright",
+    "noisiness": "clean",
+    "attack": "soft",
+    "sustain": "long",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "synth",
+     "ensemble"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 2.0,
+   "n": 2,
+   "fp": 14,
+   "s": 14.21
+  },
+  {
+   "hint": "squelchy acid bass",
+   "expect": {
+    "role": "bass",
+    "families_include": [
+     "synth"
+    ],
+    "wave": "saw"
+   },
+   "got": {
+    "route": "drums",
+    "role": "bass",
+    "register": "low",
+    "wave": "sine",
+    "words": [
+     "gritty",
+     "dark",
+     "lo-fi"
+    ],
+    "brightness": "dark",
+    "noisiness": "noisy",
+    "attack": "sharp",
+    "sustain": "short",
+    "effects": {
+     "crush": "light",
+     "distort": "any",
+     "room": "any",
+     "delay": "any",
+     "vibrato": "any"
+    },
+    "families_include": [
+     "synth",
+     "synth fx"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 2.0,
+   "n": 3,
+   "fp": 9,
+   "s": 15.55
+  },
+  {
+   "hint": "smooth jazz sax",
+   "expect": {
+    "families_include": [
+     "reed"
+    ],
+    "words": [
+     "smooth"
+    ]
+   },
+   "got": {
+    "route": "melody",
+    "role": "lead",
+    "register": "mid",
+    "wave": "triangle",
+    "words": [
+     "smooth",
+     "bright"
+    ],
+    "brightness": "bright",
+    "noisiness": "clean",
+    "attack": "medium",
+    "sustain": "medium",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "synth",
+     "brass",
+     "reed"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 2.0,
+   "n": 2,
+   "fp": 14,
+   "s": 14.76
+  },
+  {
+   "hint": "harsh noisy lead",
+   "expect": {
+    "role": "lead",
+    "noisiness": "noisy",
+    "words": [
+     "gritty"
+    ]
+   },
+   "got": {
+    "route": "melody",
+    "role": "lead",
+    "register": "mid",
+    "wave": "noise",
+    "words": [
+     "gritty",
+     "bright",
+     "lo-fi"
+    ],
+    "brightness": "bright",
+    "noisiness": "noisy",
+    "attack": "sharp",
+    "sustain": "short",
+    "effects": {
+     "crush": "light",
+     "distort": "any",
+     "room": "any",
+     "delay": "any",
+     "vibrato": "any"
+    },
+    "families_include": [
+     "synth",
+     "percussive",
+     "sound fx"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 3.0,
+   "n": 3,
+   "fp": 9,
+   "s": 15.46
+  },
+  {
+   "hint": "breathy whisper texture",
+   "expect": {
+    "noisiness": "noisy"
+   },
+   "got": {
+    "route": "sound",
+    "role": "none",
+    "register": "mid",
+    "wave": "noise",
+    "words": [
+     "buzzy",
+     "airy",
+     "lo-fi"
+    ],
+    "brightness": "dark",
+    "noisiness": "some",
+    "attack": "soft",
+    "sustain": "long",
+    "effects": {
+     "crush": "light",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "synth",
+     "synth fx"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 0.0,
+   "n": 1,
+   "fp": 14,
+   "s": 14.96
+  },
+  {
+   "hint": "hollow woodwind",
+   "expect": {
+    "words": [
+     "hollow"
+    ],
+    "families_include": [
+     "reed"
+    ]
+   },
+   "got": {
+    "route": "melody",
+    "role": "lead",
+    "register": "mid",
+    "wave": "square",
+    "words": [
+     "hollow",
+     "wobbly"
+    ],
+    "brightness": "dark",
+    "noisiness": "some",
+    "attack": "sharp",
+    "sustain": "short",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "synth",
+     "brass"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 1.0,
+   "n": 2,
+   "fp": 14,
+   "s": 15.08
+  },
+  {
+   "hint": "big fat supersaw chords",
+   "expect": {
+    "role": "chords",
+    "words": [
+     "fat"
+    ],
+    "wave": "saw"
+   },
+   "got": {
+    "route": "melody",
+    "role": "pad",
+    "register": "high",
+    "wave": "square",
+    "words": [
+     "fat"
+    ],
+    "brightness": "bright",
+    "noisiness": "any",
+    "attack": "medium",
+    "sustain": "long",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "synth",
+     "synth pad"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 1.0,
+   "n": 3,
+   "fp": 12,
+   "s": 14.45
+  },
+  {
+   "hint": "subtle vibrato strings",
+   "expect": {
+    "families_include": [
+     "strings"
+    ],
+    "effects.vibrato": "light"
+   },
+   "got": {
+    "route": "melody",
+    "role": "lead",
+    "register": "mid",
+    "wave": "sine",
+    "words": [
+     "warm",
+     "smooth",
+     "plucky",
+     "punchy"
+    ],
+    "brightness": "bright",
+    "noisiness": "clean",
+    "attack": "medium",
+    "sustain": "medium",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "light"
+    },
+    "families_include": [
+     "strings",
+     "synth lead"
+    ],
+    "families_exclude": [
+     "acoustic",
+     "synth",
+     "ethnic",
+     "percussive"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 2.0,
+   "n": 2,
+   "fp": 14,
+   "s": 15.29
+  },
+  {
+   "hint": "no effects at all",
+   "expect": {
+    "effects.crush": "off",
+    "effects.distort": "off",
+    "effects.room": "off",
+    "effects.delay": "off"
+   },
+   "got": {
+    "route": "auto",
+    "role": "drums",
+    "register": "mid",
+    "wave": "square",
+    "words": [
+     "bright",
+     "clear",
+     "metallic",
+     "punchy"
+    ],
+    "brightness": "bright",
+    "noisiness": "clean",
+    "attack": "sharp",
+    "sustain": "short",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "chromatic perc",
+     "ensemble",
+     "brass",
+     "pipe"
+    ],
+    "families_exclude": [
+     "piano",
+     "organ",
+     "guitar",
+     "bass"
+    ],
+    "drum_kit": "acoustic"
+   },
+   "ok": 4.0,
+   "n": 4,
+   "fp": 12,
+   "s": 15.77
+  },
+  {
+   "hint": "tons of reverb",
+   "expect": {
+    "effects.room": "heavy"
+   },
+   "got": {
+    "route": "sound",
+    "role": "none",
+    "register": "any",
+    "wave": "any",
+    "words": [
+     "lo-fi"
+    ],
+    "brightness": "bright",
+    "noisiness": "any",
+    "attack": "soft",
+    "sustain": "long",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "heavy",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "synth",
+     "synth fx"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 1.0,
+   "n": 1,
+   "fp": 11,
+   "s": 14.47
+  },
+  {
+   "hint": "short percussive blip",
+   "expect": {
+    "attack": "sharp",
+    "sustain": "short"
+   },
+   "got": {
+    "route": "drums",
+    "role": "drums",
+    "register": "mid",
+    "wave": "square",
+    "words": [
+     "bright",
+     "punchy",
+     "wobbly"
+    ],
+    "brightness": "bright",
+    "noisiness": "some",
+    "attack": "sharp",
+    "sustain": "short",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "chromatic perc",
+     "synth pad",
+     "synth fx"
+    ],
+    "families_exclude": [
+     "piano",
+     "organ",
+     "guitar",
+     "bass"
+    ],
+    "drum_kit": "acoustic"
+   },
+   "ok": 2.0,
+   "n": 2,
+   "fp": 15,
+   "s": 15.98
+  },
+  {
+   "hint": "warm Rhodes",
+   "expect": {
+    "families_include": [
+     "piano"
+    ],
+    "words": [
+     "warm"
+    ]
+   },
+   "got": {
+    "route": "melody",
+    "role": "lead",
+    "register": "mid",
+    "wave": "square",
+    "words": [
+     "warm"
+    ],
+    "brightness": "neutral",
+    "noisiness": "clean",
+    "attack": "medium",
+    "sustain": "medium",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "organ",
+     "piano",
+     "chromatic perc"
+    ],
+    "families_exclude": [
+     "synth",
+     "acoustic",
+     "ethnic",
+     "percussive"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 2.0,
+   "n": 2,
+   "fp": 14,
+   "s": 15.57
+  },
+  {
+   "hint": "dark but very bright",
+   "expect": {
+    "brightness": "any"
+   },
+   "got": {
+    "route": "sound",
+    "role": "none",
+    "register": "low",
+    "wave": "noise",
+    "words": [
+     "dark",
+     "bright"
+    ],
+    "brightness": "dark",
+    "noisiness": "noisy",
+    "attack": "sharp",
+    "sustain": "short",
+    "effects": {
+     "crush": "light",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [],
+    "families_exclude": [
+     "acoustic"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 0.0,
+   "n": 1,
+   "fp": 13,
+   "s": 12.84
+  },
+  {
+   "hint": "glitchy bitcrushed fx",
+   "expect": {
+    "role": "fx",
+    "effects.crush": "heavy"
+   },
+   "got": {
+    "route": "sound",
+    "role": "fx",
+    "register": "any",
+    "wave": "any",
+    "words": [
+     "gritty",
+     "lo-fi"
+    ],
+    "brightness": "dark",
+    "noisiness": "noisy",
+    "attack": "sharp",
+    "sustain": "short",
+    "effects": {
+     "crush": "heavy",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "synth",
+     "synth fx"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 2.0,
+   "n": 2,
+   "fp": 12,
+   "s": 14.86
+  },
+  {
+   "hint": "marimba",
+   "expect": {
+    "families_include": [
+     "chromatic perc"
+    ]
+   },
+   "got": {
+    "route": "sound",
+    "role": "pad",
+    "register": "mid",
+    "wave": "sine",
+    "words": [
+     "warm"
+    ],
+    "brightness": "neutral",
+    "noisiness": "clean",
+    "attack": "medium",
+    "sustain": "long",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "chromatic perc",
+     "ensemble",
+     "synth pad"
+    ],
+    "families_exclude": [
+     "piano",
+     "organ",
+     "guitar",
+     "bass"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 1.0,
+   "n": 1,
+   "fp": 15,
+   "s": 14.43
+  },
+  {
+   "hint": "dreamy",
+   "expect": {
+    "words": [
+     "spacey"
+    ],
+    "effects.room": "light"
+   },
+   "got": {
+    "route": "sound",
+    "role": "none",
+    "register": "high",
+    "wave": "sine",
+    "words": [
+     "airy",
+     "spacey"
+    ],
+    "brightness": "bright",
+    "noisiness": "clean",
+    "attack": "soft",
+    "sustain": "long",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "synth",
+     "sound fx"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 1.0,
+   "n": 2,
+   "fp": 13,
+   "s": 14.6
+  },
+  {
+   "hint": "bass drum",
+   "expect": {
+    "route": "drums"
+   },
+   "got": {
+    "route": "drums",
+    "role": "bass",
+    "register": "low",
+    "wave": "square",
+    "words": [
+     "dark"
+    ],
+    "brightness": "dark",
+    "noisiness": "any",
+    "attack": "sharp",
+    "sustain": "short",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "bass",
+     "percussive"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "drum_kit": "acoustic"
+   },
+   "ok": 1.0,
+   "n": 1,
+   "fp": 15,
+   "s": 14.57
+  },
+  {
+   "hint": "not a piano, something synthy and airy",
+   "expect": {
+    "families_exclude": [
+     "piano"
+    ],
+    "families_include": [
+     "synth"
+    ],
+    "words": [
+     "airy"
+    ]
+   },
+   "got": {
+    "route": "melody",
+    "role": "lead",
+    "register": "high",
+    "wave": "sine",
+    "words": [
+     "airy"
+    ],
+    "brightness": "bright",
+    "noisiness": "clean",
+    "attack": "medium",
+    "sustain": "long",
+    "effects": {
+     "crush": "off",
+     "distort": "off",
+     "room": "off",
+     "delay": "off",
+     "vibrato": "off"
+    },
+    "families_include": [
+     "synth",
+     "synth lead",
+     "synth pad"
+    ],
+    "families_exclude": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar"
+    ],
+    "drum_kit": "any"
+   },
+   "ok": 3.0,
+   "n": 3,
+   "fp": 13,
+   "s": 15.22
+  }
+ ]
+}

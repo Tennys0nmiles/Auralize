@@ -53,6 +53,9 @@ class ScoreServer:
                     res[key] = np.frombuffer(base64.b64decode(res[key]), dtype=np.float32)
         return r
 
+    def samples(self, map_or_url, base=None):
+        return self._call(dict(op='samples', map=map_or_url, base=base))
+
     def features(self, x, sr=24000):
         b64 = base64.b64encode(np.asarray(x, np.float32).tobytes()).decode()
         r = self._call(dict(op='features', pcm=b64, sr=sr))

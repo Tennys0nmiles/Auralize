@@ -37,6 +37,10 @@ async function handle(job) {
     }));
     return { results: chunks.flatMap((c) => c.results), ms: performance.now() - t0, pageMs: chunks.map((c) => Math.round(c.ms)), scoreMs: chunks.map((c) => Math.round(c.scoreMs)), evalMs: chunks.map((c) => Math.round(c.evalMs ?? 0)), launchMs: chunks.map((c) => Math.round(c.launchMs ?? 0)), waitMs: chunks.map((c) => Math.round(c.waitMs ?? 0)) };
   }
+  if (job.op === 'samples') {
+    await Promise.all(pages.map((p) => p.samples(job.map, job.base)));
+    return { ok: true };
+  }
   if (job.op === 'features') {
     return pages[0].page.evaluate(([d, sr]) => window.auralize.featuresB64(d, sr), [job.pcm, job.sr ?? 24000]);
   }
