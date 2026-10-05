@@ -155,14 +155,16 @@ export function setTarget(id, samples, opts = {}) {
   // Optional per-user profile (L16): the take's noisiness is read on the user's own mmm..hhh scale and mapped
   // to a synth scale (tonal -8 .. noisy -1 log flatness); absolute brightness is compared against a synth
   // target computed from the user's ooh..eee scale (alphaTarget, dB). No profile = default behaviour.
-  const pr = o.profile;
+  // Without a profile a default voice scale is used (voices are always much noisier than synth tones, so raw
+  // flatness comparisons made the search add noise beds: owner, 'too much white noise/static').
+  const pr = o.profile ?? (o.mode === 'feat' ? { flat: { mmm: -6.5, hhh: -3.0 } } : null);
   if (pr && pr.flat && pr.flat.hhh > pr.flat.mmm) {
     for (let i = 0; i < feat.lflat.length; i++) {
       const q = Math.min(1, Math.max(0, (feat.lflat[i] - pr.flat.mmm) / (pr.flat.hhh - pr.flat.mmm)));
       feat.lflat[i] = -8 + 7 * q;
     }
   }
-  targets.set(id, { L, per, o, feat, featW, alphaTarget: pr ? pr.alphaTarget : undefined, flatMapped: !!(pr && pr.flat) });
+  targets.set(id, { L, per, o, feat, featW, alphaTarget: o.profile ? o.profile.alphaTarget : undefined, flatMapped: !!(pr && pr.flat) });
   const voiced = feat.f0c.filter((v) => !Number.isNaN(v));
   return { L, sizes: per.map((p) => [p.n, p.frames, p.bins, p.edges.length]), mode: o.mode ?? 'mss',
            feat: { attack: feat.attack, voicedFrac: voiced.length / Math.max(1, feat.f0c.length), f0frames: feat.f0c.length,
@@ -505,7 +507,9 @@ export function featLoss(T, C, w = FEAT_W, residual = false) {
       const cc = C.pw[i] > -60 ? C.cent[i] : mc + 3, cf = C.pw[i] > -60 ? C.lflat[i] : 0;
       dc = cc - mc - (T.cent[i] - mt);
       const dfl = cf - T.lflat[i];
-      df = (T.flatMapped ? Math.sign(dfl) * Math.max(0, Math.abs(dfl) - 1.5) : dfl) / 3;
+      // mapped targets: tonal end (-8) is one-sided (a cleaner, more tonal synth is never penalised)
+      if (T.flatMapped) df = (T.lflat[i] <= -7.5 && dfl < 0 ? 0 : Math.sign(dfl) * Math.max(0, Math.abs(dfl) - 1.5)) / 3;
+      else df = dfl / 3;
       sc += Math.abs(dc); sf += Math.abs(df);
     }
     if (res) { res.push(dc * cw); res.push(df * fw); }

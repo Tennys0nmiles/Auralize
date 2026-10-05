@@ -205,3 +205,41 @@ def add_example(f, cls):
     os.makedirs(os.path.dirname(CAL), exist_ok=True)
     with open(CAL, 'a') as fh:
         fh.write(json.dumps(dict(f=f, cls=cls)) + '\n')
+
+
+# ------------------------------------------------------------------------------------------- replicate
+def replicate(x, bpm=None, bars=None, countin=True, latency=0.0, profile=None, S24=None, S48=None, nopt=3):
+    """Synth-target Replicate (L8) for one take: line transcription (as in the Melody tab) + 3 diverse synth patches
+    fitted on a short excerpt (breath removed, noise capped for pitched takes), each rendered playing the whole line."""
+    import replicate_lines as RL
+    import step_b as B
+    xw, offset, t0 = window(x, bpm, bars, countin, latency)
+    grid = bool(bpm and bars)
+    if not grid:
+        dur = len(xw) / SR; bpm, bars = round(240 / max(0.5, dur), 3), 1
+    kind, events, vf = RL.line_events(xw, SR, bpm, bars, offset if grid else 0.0)
+    tuning = 0.0
+    if kind == 'notes' and events:
+        tuning = float(np.median([e['midi'] - round(e['midi']) for e in events]))
+        for e in events: e['midi'] = round(e['midi'] - tuning)
+    clock = B.Clock(__import__('time').time())
+    os.environ.setdefault('R1', '120'); os.environ.setdefault('R2', '400'); os.environ.setdefault('R3', '240')
+    B.R1, B.R2, B.R3, B.NOPT = int(os.environ['R1']), int(os.environ['R2']), int(os.environ['R3']), nopt
+    xs = xw[int((offset if grid else 0.0) * SR):]
+    res, pl, ex = RL.fit_excerpt(S24, S48, xs, events, kind, bpm, profile, nopt, clock)
+    xl = xs[:int((bars * 240 / bpm + 0.3) * SR)]
+    opts = dict(mode='feat')
+    if profile: opts['profile'] = RL.profile_for(S24, resample_poly(xl, 1, 2), profile)
+    tid = f'line{__import__("time").time_ns()}'
+    S24.set_target(tid, resample_poly(RL.clean_breath(xl)[0] if kind == 'notes' else xl, 1, 2), opts)
+    out = []
+    for r in res:
+        code = RL.line_code(r['search'].st, r['u'], events, bars, bpm, kind, tuning)
+        y = S48.render([code], bpm / 240, 0.3, cycles=bars)[0]
+        f = S24.score_audio(tid, resample_poly(y, 1, 2)) if len(y) else {'loss': 9.9}
+        out.append(dict(code=code, y=y, loss=round(f['loss'], 3), structure=r['search'].st.name, simplified=r['simplified']))
+    out.sort(key=lambda o: o['loss'])
+    pat = RL.bar_pattern(events, bars, kind, (lambda e: note_name(e['midi'])) if kind == 'notes' else (lambda e: 'x'))
+    notes = [dict(midi=e.get('midi'), s0=e.get('s0'), s1=e.get('s1'), t0=round(e['t0'], 3), t1=round(e['t1'], 3)) for e in events]
+    return dict(kind='replicate', line_kind=kind, events=len(events), notes=notes, pattern=pat, bpm=bpm, bars=bars, grid=grid, tuning=round(tuning, 2),
+                draft_s=getattr(clock, 'draft_s', None), excerpt=ex, options=out), xl

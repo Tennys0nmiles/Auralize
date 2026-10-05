@@ -21,6 +21,14 @@ os.makedirs(f'{LAB}/takes', exist_ok=True); os.makedirs(f'{LAB}/renders', exist_
 SAFE = re.compile(r'^[A-Za-z0-9_.-]{1,120}$')
 LOCK = threading.Lock()
 RENDER = None
+SCORE24 = None
+
+
+def scorer():
+    global SCORE24
+    if SCORE24 is None:
+        SCORE24 = F.ScoreServer(k=int(os.environ.get('LAB_PAGES', 4)), sr=24000, nice=5)
+    return SCORE24
 
 
 def renderer():
@@ -59,6 +67,22 @@ def run(tid, mode, opts):
     countin = bool(int(opts.get('countin', 1))); lat = float(opts.get('latency_ms', default_latency_ms())) / 1000.0
     params = opts.get('params') or {}
     t0 = time.time()
+    if mode == 'replicate':
+        prof = None
+        if int(opts.get('profile', 1)) and os.path.exists(PROFILE):
+            prof = json.load(open(PROFILE))
+        res, xl = A.replicate(x, bpm, bars, countin, lat, prof, scorer(), renderer())
+        res['analysis_s'] = round(time.time() - t0, 2)
+        files = {'orig': f'{tid}_orig.wav'}; norm_write(f'{LAB}/renders/{tid}_orig.wav', xl)
+        for i, o in enumerate(res['options']):
+            if len(o['y']):
+                norm_write(f'{LAB}/renders/{tid}_opt{i + 1}.wav', o['y']); files[f'opt{i + 1}'] = f'{tid}_opt{i + 1}.wav'
+            del o['y']
+        res['codes'] = {f'option {i + 1}': o['code'] for i, o in enumerate(res['options'])}
+        res.update(id=tid, mode=mode, files=files, render_s=0.0,
+                   opts=dict(bpm=bpm, bars=bars, countin=countin, latency_ms=round(lat * 1000), profile=bool(prof), params=params))
+        json.dump(res, open(f'{LAB}/takes/{tid}.json', 'w'), indent=1)
+        return res
     if mode == 'melody':
         res, xw = A.melody(x, bpm, bars, countin, lat, params)
         res['f0'] = f0_track(xw)
@@ -116,7 +140,7 @@ class H(BaseHTTPRequestHandler):
                 if f.endswith('.json'):
                     try:
                         r = json.load(open(f'{LAB}/takes/{f}'))
-                        out.append(dict(id=r['id'], mode=r['mode'], n=len(r.get('notes', r.get('hits', []))), opts=r.get('opts'),
+                        out.append(dict(id=r['id'], mode=r['mode'], n=len(r.get('notes', r.get('hits', r.get('options', [])))), opts=r.get('opts'),
                                         feedback=fb.get(r['id'])))
                     except Exception:
                         pass
@@ -140,7 +164,7 @@ class H(BaseHTTPRequestHandler):
                 y, sr = sf.read(io.BytesIO(body), always_2d=True)
                 sf.write(f'{LAB}/takes/{tid}.wav', y.mean(1).astype(np.float32), sr)
                 opts = dict(bpm=q.get('bpm'), bars=q.get('bars'), countin=q.get('countin', '1'), latency_ms=q.get('latency_ms', default_latency_ms()),
-                            params=json.loads(q.get('params', '{}')))
+                            params=json.loads(q.get('params', '{}')), profile=q.get('profile', '1'))
                 with LOCK:
                     return self._send(200, run(tid, mode, opts))
             if u.path == '/api/reanalyze':

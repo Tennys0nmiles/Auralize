@@ -97,8 +97,12 @@ TOGGLES = [('no distort', {'dist': 0.0}), ('no crush', {'crush': 16}), ('no room
            ('open noise filters', {'nhp': 20, 'nlp': 18000})]
 
 
+TOGGLE_EPS = {'no noise layer': 0.06, 'no osc noise': 0.06}  # prefer clean patches (owner: too much static)
+
+
 def simplify(search, eps=0.03, protect=()):
-    """Greedy: apply the cheapest toggle while the loss stays within (1+eps) x the best loss."""
+    """Greedy: apply the cheapest toggle while the loss stays within (1+eps) x the best loss
+    (noise toggles get a larger tolerance, TOGGLE_EPS)."""
     st = search.st; f0 = search.best[0]; u = search.best[1].copy(); applied = []
     cands = [(n, ch) for n, ch in TOGGLES if all(k in st.index for k in ch) and n not in protect]
     for _ in range(len(cands)):
@@ -108,8 +112,10 @@ def simplify(search, eps=0.03, protect=()):
             v = st.decode(u); v.update(ch); trial.append((n, st.encode(v, base=u)))
         if not trial: break
         f, _ = search.evaluate(np.array([t[1] for t in trial]))
-        i = int(np.argmin(f))
-        if f[i] > f0 * (1 + eps): break
+        # noise toggles are tried first if they fit their (larger) tolerance
+        noise_ok = [j for j, t in enumerate(trial) if t[0] in TOGGLE_EPS and f[j] <= f0 * (1 + TOGGLE_EPS[t[0]])]
+        i = noise_ok[0] if noise_ok else int(np.argmin(f))
+        if f[i] > f0 * (1 + TOGGLE_EPS.get(trial[i][0], eps)): break
         applied.append(trial[i][0]); u = trial[i][1]; f_u = f[i]
     if applied:
         search.simple = (float(f_u), u, applied)

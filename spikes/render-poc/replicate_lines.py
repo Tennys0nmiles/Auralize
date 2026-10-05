@@ -158,6 +158,27 @@ def line_events(xw, sr, bpm, bars, offset):
     return kind, events, vfrac
 
 
+def clean_breath(x, sr=48000, atten_db=-40.0):
+    """Pitched takes only: silence breath / background between voiced notes before scoring, so the search does not
+    reproduce it as a noise bed. Keeps 40 ms around voiced regions (consonant attacks, releases) and loud unvoiced
+    sounds (> -10 dB re peak: deliberate consonants). Returns (cleaned audio, fraction of frames silenced)."""
+    import librosa
+    y16 = resample_poly(x, 1, 3)
+    f0, vo, _ = librosa.pyin(y16, fmin=60, fmax=1000, sr=16000, frame_length=1024, hop_length=160)
+    if len(vo) == 0 or vo.mean() < 0.35:
+        return x, 0.0
+    fr = sr // 100
+    e = np.array([np.mean(x[i * fr:(i + 1) * fr] ** 2) for i in range(len(x) // fr)]) + 1e-12
+    db = 10 * np.log10(e / e.max()); n = min(len(db), len(vo))
+    keep = vo[:n].copy()
+    for i in np.where(vo[:n])[0]: keep[max(0, i - 4):i + 4] = True
+    breath = (~keep) & (db[:n] < -10)
+    g = np.repeat(np.where(breath, 10 ** (atten_db / 20), 1.0), fr)
+    g = np.convolve(g, np.ones(fr) / fr, mode='same')
+    y = x.copy(); m = min(len(y), len(g)); y[:m] *= g[:m]
+    return y, float(breath.mean())
+
+
 def loud_onsets(ldb, hop, rise=9, floor=-30, gap=0.07):
     """Note onsets from a loudness envelope (dB re peak): a rise of > rise dB above the minimum of the last
     80 ms, reaching above floor; at least gap s apart. Times are backed up to the start of the rise."""
@@ -251,8 +272,13 @@ def fit_excerpt(S, S48, xw, events, kind, bpm, profile, nopt, clock, hint=None):
     hint_fx = None
     if hint:  # text hint (L15): narrows templates / parameter ranges / effects; the audio still decides
         structs, _, hint_fx, _ = H.replicate_ranges(hint, structs)
-    x24 = resample_poly(xe, 1, 2)
+    xe_clean, breath_frac = clean_breath(xe) if kind == 'notes' else (xe, 0.0)
+    x24 = resample_poly(xe_clean, 1, 2)
     cps = 1.0 / dur; tail = max(0.05, len(x24) / 24000 - dur + 0.01)
+    # pitched takes: a quiet noise layer at most (a voice's breathiness is not the imitated synth's noise),
+    # unless the hint asks for noise
+    if kind == 'notes' and pl['pitched'] and not (hint and hint.get('noisiness') in ('some', 'noisy')):
+        structs = [s.variant(ranges=dict(s.ranges, ng=(0.0, 0.12), nz=(0.0, 0.08))) if s.tone else s for s in structs]
     opts = dict(mode='feat')
     if profile:
         opts['profile'] = profile_for(S, x24, profile)
@@ -285,7 +311,7 @@ def fit_excerpt(S, S48, xw, events, kind, bpm, profile, nopt, clock, hint=None):
             o.lm(B.R3 // 3)
         f_s, u_s, applied = B.simplify(o, protect=protect)
         res.append(dict(search=o, u=u_s, loss_excerpt=f_s, simplified=applied, descriptor=D.get(id(o)) or B.describe(o)))
-    return res, pl, dict(t_start=t_start, dur=dur, n_events=len(ex_ev))
+    return res, pl, dict(t_start=t_start, dur=dur, n_events=len(ex_ev), breath_silenced=round(breath_frac, 3))
 
 
 def diverse_options(S, tid, pool, pl, midi, cps, tail, clock, n=3, min_d=0.8):
@@ -365,7 +391,7 @@ def main():
         res, pl, ex = fit_excerpt(S, S48, xw[int(offset * 48000):], events, kind, bpm, prof_all, B.NOPT, clock, hint=hint)
         # whole-line render + score per option
         xl = xw[int(offset * 48000):int((offset + bars * 240 / bpm + 0.3) * 48000)]
-        xl24 = resample_poly(xl, 1, 2)
+        xl24 = resample_poly(clean_breath(xl)[0] if kind == 'notes' else xl, 1, 2)
         opts = dict(mode='feat')
         if prof_all: opts['profile'] = profile_for(S, xl24, prof_all)
         S.set_target(name, xl24, opts)
