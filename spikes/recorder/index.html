@@ -16,7 +16,7 @@ audio{height:32px;max-width:100%} input[type=text]{font:inherit;padding:4px 6px;
 <h1>Voice calibration + your imitations</h1>
 <p class="mut">About 1 minute for the calibration, then as many imitations as you like. Use your normal mic (laptop or headset)
 in your normal room. <b>Headphones recommended</b> for the two click prompts. Everything is saved locally to the SSD.</p>
-<p>Session: <input type="text" id="session"> <button id="init">Enable microphone</button></p>
+<p>Session: <input type="text" id="session"> <button id="init">Enable microphone</button> <button id="tone">Test sound</button></p>
 <div id="micinfo" class="mut"></div><div id="meter"><div></div></div>
 
 <h2>1 · Calibration</h2>
@@ -139,9 +139,25 @@ async function record(p, card) {
                         clickDuringTake: bars > 0 ? clickOn : undefined, peak: +peak.toFixed(3), recordedAt: new Date().toISOString()};
   await fetch(`/meta?session=${encodeURIComponent(session)}`, {method: 'POST', body: JSON.stringify(meta, null, 1)});
   const warn = peak > 0.99 ? ' <span class="bad">clipped, move back a little and redo</span>' : peak < 0.03 ? ' <span class="bad">very quiet, move closer and redo</span>' : ' <span class="ok">saved</span>';
-  st.innerHTML = `peak ${peak.toFixed(2)}${warn} <audio controls src="/rec/${session}/${name}.wav?${Date.now()}"></audio>`;
+  st.innerHTML = `peak ${peak.toFixed(2)} (${(20 * Math.log10(peak + 1e-9)).toFixed(0)} dB)${warn} <button class="play">▶ play (normalised)</button> <audio controls src="/rec/${session}/${name}.wav?${Date.now()}"></audio>`;
+  st.querySelector('.play').onclick = () => playNorm(out, sr);
   btn.textContent = 'Redo'; btn.disabled = false;
 }
+
+// play a take at a normalised level (quiet takes are hard to hear at low headphone volume)
+function playNorm(x, sr) {
+  const ac = ctx || new AudioContext();
+  let pk = 0; for (const v of x) pk = Math.max(pk, Math.abs(v));
+  const buf = ac.createBuffer(1, x.length, sr); buf.copyToChannel(x, 0);
+  const src = ac.createBufferSource(), g = ac.createGain(); g.gain.value = pk > 0 ? 0.8 / pk : 1;
+  src.buffer = buf; src.connect(g).connect(ac.destination); src.start();
+}
+document.getElementById('tone').onclick = () => {
+  const ac = ctx || new AudioContext(), t = ac.currentTime + 0.05;
+  [523.25, 659.25, 783.99].forEach((f, i) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t + i * 0.18); g.gain.exponentialRampToValueAtTime(0.4, t + i * 0.18 + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.18 + 0.5); o.connect(g).connect(ac.destination); o.start(t + i * 0.18); o.stop(t + i * 0.18 + 0.55); });
+};
 
 function addCard(where, p) {
   const c = document.createElement('div'); c.className = 'card';
