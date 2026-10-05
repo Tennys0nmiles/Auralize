@@ -4,9 +4,10 @@
  "version": 1,
  "words": {
   "buzzy": {
-   "code": "{P}.s(\"sawtooth\").lpf(4000).lpq(2)",
-   "round": 1,
-   "note": ""
+   "code": "{P}.s(\"sawtooth\").lpf(7000).lpq(4).distort(0.3)",
+   "round": 2,
+   "note": "",
+   "intensity": "strong"
   },
   "clear": {
    "code": "{P}.s(\"sine\").fm(0.3).fmh(2)",
@@ -14,9 +15,10 @@
    "note": ""
   },
   "warm": {
-   "code": "{P}.s(\"triangle\").lpf(1500).room(0.2)",
-   "round": 1,
-   "note": ""
+   "code": "{P}.s(\"triangle\").lpf(900).room(0.3).attack(0.03)",
+   "round": 2,
+   "note": "",
+   "intensity": "strong"
   },
   "bright": {
    "code": "{P}.s(\"sawtooth\").lpf(12000)",
@@ -36,8 +38,9 @@
   },
   "metallic": {
    "code": "{P}.s(\"square\").fm(2).fmh(3.5).decay(0.4).sustain(0)",
-   "round": 1,
-   "note": ""
+   "round": 2,
+   "note": "",
+   "intensity": "medium"
   },
   "hollow": {
    "code": "{P}.s(\"triangle\")",
@@ -46,8 +49,9 @@
   },
   "gritty": {
    "code": "{P}.s(\"sawtooth\").coarse(8)",
-   "round": 1,
-   "note": ""
+   "round": 2,
+   "note": "AB close",
+   "intensity": "medium"
   },
   "smooth": {
    "code": "{P}.s(\"sine\").attack(0.1).release(0.3)",
@@ -63,14 +67,16 @@
    }
   },
   "punchy": {
-   "code": "{P}.s(\"square\").penv(12).pdecay(0.03).decay(0.2).sustain(0.3)",
-   "round": 1,
-   "note": ""
+   "code": "{P}.s(\"square\").penv(6).pdecay(0.03).decay(0.2).sustain(0.3)",
+   "round": 2,
+   "note": "",
+   "intensity": "subtle"
   },
   "wobbly": {
    "code": "{P}.s(\"sawtooth\").vib(6).vibmod(1)",
-   "round": 1,
-   "note": ""
+   "round": 2,
+   "note": "C a bit too wobbly",
+   "intensity": "medium"
   },
   "glassy": {
    "code": "{P}.s(\"triangle\").fm(2).fmh(7).decay(1.2).sustain(0).room(0.3)",
@@ -79,12 +85,14 @@
    "alternates": {
     "chimey/bell": "{P}.s(\"sine\").fm(1).fmh(3.5).decay(1).sustain(0)"
    },
-   "todo": "less harsh, more reverb, delicate"
+   "todo": "round 3: sharp tinkling 'flicked glass' (words_v3_glassy); round 2 too soft/reverby, round 1 B too harsh",
+   "definition": "Owner: sharper, tinkling, like flicking a glass."
   },
   "fat": {
-   "code": "{P}.s(\"sawtooth\").lpf(1800).distort(0.3).superimpose(x => x.add(note(-12)))",
-   "round": 1,
-   "note": ""
+   "code": "{P}.s(\"supersaw\").unison(7).detune(0.25).lpf(2000).distort(0.3).superimpose(x => x.add(note(-12)))",
+   "round": 2,
+   "note": "",
+   "intensity": "strong"
   },
   "thin": {
    "code": "{P}.s(\"sawtooth\").hpf(2000)",

@@ -1,0 +1,11 @@
+{
+ "_about": "Round 3, glassy only. Owner: 'sharper, tinkling, think flicking a glass'. Physics: a few-ms broadband click, then a high, nearly pure ring (~1-2 kHz) of ~0.5-1 s with inharmonic overtones (~1 : 2.76 : 5.40) that decay faster; dry, close.",
+ "phrase": "note(\"c3 e3 g3 c4\")",
+ "words": {
+  "glassy": [
+   "{P}.add(note(24)).s(\"sine\").fm(3).fmh(3.5).fmdecay(0.12).fmsustain(0).attack(0.001).decay(0.7).sustain(0).release(0.3).room(0.12).gain(0.7)",
+   "stack({P}.add(note(24)).s(\"sine\").attack(0.001).decay(0.9).sustain(0).release(0.3), {P}.add(note(41.58)).s(\"sine\").attack(0.001).decay(0.35).sustain(0).gain(0.35), {P}.add(note(53.2)).s(\"sine\").attack(0.001).decay(0.12).sustain(0).gain(0.2), s(\"white*4\").hpf(7000).attack(0.001).decay(0.008).sustain(0).gain(0.25)).room(0.1)",
+   "{P}.add(note(36)).s(\"triangle\").fm(1.5).fmh(2.76).fmdecay(0.08).fmsustain(0.1).attack(0.001).decay(0.5).sustain(0).release(0.2).hpf(800).gain(0.6)"
+  ]
+ }
+}
