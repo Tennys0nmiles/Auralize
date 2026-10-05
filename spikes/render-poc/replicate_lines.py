@@ -369,9 +369,51 @@ def line_code(st, u, events, bars, bpm, kind, tuning):
     if kind == 'notes':
         pat = bar_pattern(events, bars, kind, lambda e: note_name(e['midi']))
         base = re.sub(r'note\((?:"[^"]*"|[0-9.]+)\)', f'note("{pat}")' + (f'.add(note({det:.2f}))' if abs(det) >= 0.05 else ''), base, count=1)
+    else:  # hits: a tone layer plays on the line's hits too, at its fitted pitch (it kept the excerpt's own pattern before)
+        m = re.search(r'note\("?\s*([0-9.]+)', base)
+        if m:
+            pitch = m.group(1)
+            base = re.sub(r'note\((?:"[^"]*"|[0-9.]+)\)', f'note("{bar_pattern(events, bars, kind, lambda e: pitch)}")', base, count=1)
     rhythm = bar_pattern(events, bars, kind, lambda e: 'x')
     base = re.sub(r's\("(white|pink)(@[^"]*)?[^"]*"\)', lambda m: f's("{rhythm.replace("x", m.group(1))}")', base)
     return f'setcps({bpm}/60/4)\n' + base
+
+
+def tame_noise(code, S, cps, cycles, max_db=None, tail=0.3):
+    """Pitched lines: keep any sustained noise bed at least |max_db| dB below the whole sound (default -24 dB).
+    The per-parameter cap (ng <= 0.12) is absolute, so with a quiet fitted tone a full-band bed could sit only ~5 dB
+    below it: audible static (owner, 2026-10-05). Measures the bed's share by rendering with and without it, then
+    scales its .gain(). Short attack clicks (sustain ~0, decay < 0.1 s) are left alone. Returns (code, bed level dB
+    before, after) or (code, None, None) if there is no bed."""
+    max_db = float(os.environ.get('NOISE_MAX_DB', -24)) if max_db is None else max_db
+    lines = code.split('\n')
+    def is_bed(l):
+        if not re.match(r'\s*s\("[^"]*(white|pink|brown)', l): return False
+        sus = re.search(r'\.sustain\(([0-9.e-]+)\)', l); dec = re.search(r'\.decay\(([0-9.e-]+)\)', l)
+        return not (sus and float(sus.group(1)) < 0.05 and dec and float(dec.group(1)) < 0.1)
+    beds = [i for i, l in enumerate(lines) if is_bed(l)]
+    if not beds:
+        return code, None, None
+    def without(ix):
+        out = [l for i, l in enumerate(lines) if i not in ix]
+        txt = '\n'.join(out)
+        return re.sub(r',\s*\n\)', '\n)', txt)   # no dangling comma before the stack's closing paren
+    def share(c_all, c_wo):
+        a, b = S.render([c_all, c_wo], cps, tail, cycles=cycles)
+        n = min(len(a), len(b))
+        if n == 0: return None
+        return 10 * np.log10(((a[:n] - b[:n]) ** 2).sum() / ((a[:n] ** 2).sum() + 1e-12) + 1e-12)
+    wo = without(set(beds))
+    before = share(code, wo)
+    if before is None or before <= max_db:
+        return code, before, before
+    g = 10 ** ((max_db - before) / 20) * 0.9          # bed amplitude scales with its gain
+    for i in beds:
+        m = re.search(r'\.gain\(([0-9.e-]+)\)', lines[i])
+        if m: lines[i] = lines[i].replace(m.group(0), f'.gain({float(m.group(1)) * g:.3g})', 1)
+        else: lines[i] = lines[i].rstrip(',') + f'.gain({g:.3g})' + (',' if lines[i].rstrip().endswith(',') else '')
+    new = '\n'.join(lines)
+    return new, before, share(new, wo)
 
 
 def fit_excerpt(S, S48, xw, events, kind, bpm, profile, nopt, clock, hint=None):
@@ -551,10 +593,14 @@ def main():
         cps = bpm / 240; outs = []
         for r in res:
             code = line_code(r['search'].st, r['u'], events, bars, bpm, kind, tuning)
+            bed = (None, None)
+            if kind == 'notes' and not (hint and hint.get('noisiness') in ('some', 'noisy')):
+                code, *bed = tame_noise(code, S, cps, bars)
             y48 = S48.render([code], cps, 0.3, cycles=bars)[0]
             f_line = S.score_audio(name, resample_poly(y48, 1, 2))
             outs.append(dict(code=code, y=y48, loss_line=f_line['loss'], parts=f_line.get('parts'), loss_excerpt=r['loss_excerpt'],
-                             structure=r['search'].st.name, simplified=r['simplified'], descriptor={k: round(v, 3) for k, v in r['descriptor'].items()}))
+                             structure=r['search'].st.name, simplified=r['simplified'], descriptor={k: round(v, 3) for k, v in r['descriptor'].items()},
+                             noise_bed_db=[None if b is None else round(b, 1) for b in bed]))
         if hint and hint.get('words'):  # the owner-picked library patch for each hinted word, playing this line
             pat = bar_pattern(events, bars, kind, lambda e: note_name(e['midi'])) if kind == 'notes' else bar_pattern(events, bars, kind, lambda e: 'c3')
             for w, lc in H.library_codes(hint['words'][:1], f'note("{pat}")'):
@@ -579,7 +625,9 @@ def main():
         rows.append(row)
         print(json.dumps(dict(take=name, label=p['label'], kind=kind, events=len(events), options=[(o['tag'], o['structure'], round(o['loss_line'], 3)) for o in outs],
                               draft_s=row['draft_s'], wall=row['wall_s'])), flush=True)
-        json.dump(rows, open(f'{a.out}/results_{a.tag or ("prof" if prof_all else "noprof")}.json', 'w'), indent=1)
+        rf = f'{a.out}/results_{a.tag or ("prof" if prof_all else "noprof")}.json'
+        keep = [r for r in json.load(open(rf)) if r['take'] not in {x['take'] for x in rows}] if os.path.exists(rf) and a.only else []
+        json.dump(sorted(keep + rows, key=lambda r: r['take']), open(rf, 'w'), indent=1)   # --only runs merge into the existing file
     S.close(); S48.close()
 
 

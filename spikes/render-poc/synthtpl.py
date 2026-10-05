@@ -32,6 +32,12 @@ class P:
         return float((v - self.lo) / (self.hi - self.lo))
 
 
+def wt(x):
+    """A mini-notation @ weight as an integer in hundredths. Weights are relative, so this keeps the timing, and Strudel
+    renders integer weights fast: float weights like 0.2 become huge binary fractions (288 ms vs 26 ms per render)."""
+    return str(max(1, int(round(x * 100))))
+
+
 def fmt(v, sig=3):
     if abs(v) >= 100:
         return f'{v:.0f}'
@@ -124,15 +130,15 @@ class Structure:
             def pat(vals, f=fmt):
                 if weights is None:
                     return f(vals[0])
-                return '"' + ' '.join(f'{f(x)}@{fmt(w, 2)}' for x, w in zip(vals, weights)) + '"'
+                return '"' + ' '.join(f'{f(x)}@{wt(w)}' for x, w in zip(vals, weights)) + '"'
 
             if self.notes:
                 # one event per analysed note (rests as ~), all sharing the patch below
                 items, t0 = [], 0.0
                 for m, st0, du in self.notes:
-                    if st0 - t0 > 0.01: items.append(f'~@{fmt(st0 - t0, 2)}')
-                    items.append(f'{m + v["detune"]:.2f}@{fmt(du, 2)}'); t0 = st0 + du
-                if 1 - t0 > 0.01: items.append(f'~@{fmt(1 - t0, 2)}')
+                    if st0 - t0 > 0.01: items.append(f'~@{wt(st0 - t0)}')
+                    items.append(f'{m + v["detune"]:.2f}@{wt(du)}'); t0 = st0 + du
+                if 1 - t0 > 0.01: items.append(f'~@{wt(1 - t0)}')
                 t = f'note("{" ".join(items)}").s("{self.wave}")' + amp
             else:
                 notes = [s[0] for s in segs]
@@ -158,9 +164,9 @@ class Structure:
                 return f'"{name}"'
             items, t0 = [], 0.0
             for _, st0, du in self.notes:
-                if st0 - t0 > 0.01: items.append(f'~@{fmt(st0 - t0, 2)}')
-                items.append(f'{name}@{fmt(du, 2)}'); t0 = st0 + du
-            if 1 - t0 > 0.01: items.append(f'~@{fmt(1 - t0, 2)}')
+                if st0 - t0 > 0.01: items.append(f'~@{wt(st0 - t0)}')
+                items.append(f'{name}@{wt(du)}'); t0 = st0 + du
+            if 1 - t0 > 0.01: items.append(f'~@{wt(1 - t0)}')
             return '"' + ' '.join(items) + '"'
 
         if self.noise and (v['ng'] >= 0.005 or not self.tone):

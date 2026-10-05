@@ -20,6 +20,8 @@ Everything below is committed and pushed.
 4. **Melody tab:** hum or sing a couple of lines at a BPM, then rate them.
 
 Everything lands in `/mnt/data/Auralize/lab/feedback.jsonl`. The next session reads it from there.
+(Two feedback lines and 8 takes from my own headless UI tests had leaked into the real Lab earlier in the session. They were moved to
+`/mnt/data/Auralize/lab/tests_backup/`. Tests now use a scratch Lab: `AURALIZE_LAB=<dir> bash apps/lab/restart.sh 8771`.)
 
 ### Melody transcription (benchmarks: `spikes/notes-bench/`)
 New tempo-mode benchmark `bench_grid.py`:
@@ -79,7 +81,23 @@ What changed, all in `replicate_lines.py`:
 - **Root cause of the worst cases:** when the short fit excerpt looked unpitched, the pitched-take protections were skipped. That allowed noise-only patches, e.g. "notone+pink" for the buzzy lazer take, and uncapped noise.
   - **Fixed:** a line that transcribes as notes is pitched, so it gets no noise-only patches and the noise caps always apply.
   - The final line is played in tune: the fitted detune only absorbed the singer's tuning offset.
-- **lines_v3 results:** see "Update" below once filled.
+- **Second cause:** the noise cap was an absolute gain (0.12). Next to a quiet fitted tone, a full-band bed still sat ~5 dB below the sound.
+  - **Fixed:** `tame_noise()` renders the final line with and without each sustained noise bed and scales it to ≤ −24 dB of the whole. Attack clicks are left alone.
+  - It's used in both the batch and the Lab Replicate.
+- **Also fixed:**
+  - fractional mini-notation weights (`@0.2`) made some search renders 10× slower (imit_04: 302 s → 31 s); weights are now integers;
+  - "hits" lines kept the excerpt's note pattern on their tone layer.
+- **lines_v3, all 30 options on the 5 pitched takes (both conditions), vs lines_v2:**
+
+  | measure | lines_v2 | lines_v3 |
+  |---|---|---|
+  | gap level | −17 dB (11/30 louder than −40 dB) | digital silence (0/30) |
+  | excess flatness vs the take | +5.6 dB | +1.9 dB |
+  | HF energy vs the take | 3.7× | 1.2× |
+  | oscillator noise > 0.1 | 11/30 | 0/30 |
+
+  Noise beds are now present in 20/30 options, but all are ≤ −24 dB.
+- Renders: `/mnt/data/Auralize/renders/lines_v3`, queued in the Lab's Review tab (14 Replicate items: 7 takes × with/without profile, blind).
 
 ### Step C (instrument from voice) on VocalSketch
 - **Data:** 483 imitations of 24 acoustic instruments (`eval_vocalsketch.py`; `/mnt/data/Auralize/units/vs_eval.log`).
@@ -104,7 +122,7 @@ What changed, all in `replicate_lines.py`:
    - train a small onset/offset model on CC-BY data (vocadito, AVP-style hums);
    - check ROSVOT and others' licences;
    - keep onset-first as the shipped fallback.
-4. **Replicate:** imit_04 (free 4 s "splunky") takes ~300 s; investigate. Long releases fill gaps (check the gap metric in v3).
+4. **Replicate:** gaps are clean now. Next, check the owner's picks and "too noisy" tags per condition (with vs without profile).
 5. **D15 hints:** sparse-schema results are in `spikes/hints/results/sparse_*.json` (summary below when filled).
 
 ## Session 3 status (2026-10-05, paused for the night)

@@ -203,6 +203,8 @@ def replicate(x, bpm=None, bars=None, countin=True, latency=0.0, profile=None, S
     out = []
     for r in res:
         code = RL.line_code(r['search'].st, r['u'], events, bars, bpm, kind, tuning)
+        if kind == 'notes':  # keep any sustained noise bed >= 24 dB below the sound (no background static)
+            code, *_ = RL.tame_noise(code, S24, bpm / 240, bars)
         y = S48.render([code], bpm / 240, 0.3, cycles=bars)[0]
         f = S24.score_audio(tid, resample_poly(y, 1, 2)) if len(y) else {'loss': 9.9}
         out.append(dict(code=code, y=y, loss=round(f['loss'], 3), structure=r['search'].st.name, simplified=r['simplified']))
