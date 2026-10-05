@@ -13,7 +13,9 @@ _2026-10-05. Evidence for every claim is in [RESEARCH.md](RESEARCH.md) and [rese
 | Click | Through headphones | Keeps the click out of the take |
 | Routing | The user picks the mode; an AudioSet tagger (CED-tiny / EfficientAT, ~1–3 ms) can suggest it (hum / whistle / beatbox / noise) | Auto-detection is a nice-to-have |
 
-## 1. Replicate: the recording itself as Strudel code
+## 1. Replicate: the synth sound the voice imitates, as Strudel code
+
+_Goal revised 2026-10-05 (DECISIONS L8): output should sound like a synth, not a voice. The loss compares imitation-relevant features rather than full spectral detail, and templates are synth-only. Sections below predate the change where they mention formants or voice colour._
 
 ### Candidate approaches
 

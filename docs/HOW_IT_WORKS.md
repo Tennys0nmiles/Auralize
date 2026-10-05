@@ -45,6 +45,11 @@ Two basic tools come up again and again:
 
 ## 2. Replicate: "make code that sounds like this whoosh"
 
+> **Goal revised (DECISIONS L8, 2026-10-05):** the result should sound like the *synth sound
+> you were imitating*, not like your voice. The method below is the first spike, which still
+> matched the voice's exact spectrum; the next version scores imitation-relevant features
+> (pitch movement, loudness shape, brightness, noisiness, attack) and uses synth-only templates.
+
 **The idea:** guess some code, render it, compare it with your recording, improve the guess,
 repeat. This is called *analysis-by-synthesis*. It's how Synplant's Genopatch works, and the
 research says it's the approach that works on real-world sounds.
