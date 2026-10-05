@@ -23,6 +23,7 @@ export class BrowserRenderer {
     this.recycleEvery = recycleEvery;
     this.renders = 0;
     this.sampleCalls = [];
+    this.targets = new Map(); // id -> [b64, opts], re-sent after page recycling
     this.root = root; // folder served at ORIGIN (http://localhost:7357/)
     this.sharedBrowser = browser;
     this.sampleRate = sampleRate;
@@ -79,6 +80,18 @@ export class BrowserRenderer {
     this.renders = 0;
     await this.start();
     for (const [m, b] of calls) await this.samples(m, b);
+    for (const [id, [b64, o]] of this.targets) await this.page.evaluate(([i, d, oo]) => window.auralize.setTargetB64(i, d, oo), [id, b64, o]);
+  }
+  // Cache a target (float32 PCM as base64) in the page for in-page scoring.
+  async setTarget(id, b64, opts = {}) {
+    this.targets.set(id, [b64, opts]);
+    return this.page.evaluate(([i, d, oo]) => window.auralize.setTargetB64(i, d, oo), [id, b64, opts]);
+  }
+  // Render + score a batch in the page (pipelined). Counts towards page recycling.
+  async scoreBatch(id, codes, opts = {}) {
+    if (this.recycleEvery && this.renders + codes.length > this.recycleEvery) await this.recycle();
+    this.renders += codes.length;
+    return this.page.evaluate(([i, c, o]) => window.auralize.scoreCodes(i, c, o), [id, codes, { sampleRate: this.sampleRate, ...opts }]);
   }
   async render(code, opts = {}) {
     if (this.recycleEvery && ++this.renders > this.recycleEvery) await this.recycle();

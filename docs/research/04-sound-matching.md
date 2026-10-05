@@ -792,6 +792,57 @@ Partial results so far [M] (scratchpad `bench/pilot2.py`; 3 band-passed saw laye
 
 ---
 
+### 5.7 Session-3 Step A: fast scoring (in-page loss, cached target, 24 kHz) [M]
+**What changed** (`spikes/render-poc/`: `src/score.mjs`, `scoreCodes` in `src/render-core.mjs`, `score-server.mjs`, `fastfit.py`, `step_a.py`, `bench/bench_score.py`):
+1. **Target cached once per page** (`setTarget`): its STFT magnitudes, norms and log-magnitudes at each resolution. The spike recomputed them for every candidate.
+2. **Scoring moved into the render page.**
+   - A JS real FFT (radix-2, n/2 complex + split) computes the loss next to the render, so only numbers leave the page, not audio.
+   - The JS loss equals the Python `mss()` to ≤ 2.4e-7 on identical audio (fast `log` approximation included).
+   - Every page scores its own share of the batch, so scoring runs in parallel.
+3. **24 kHz renders and 3 resolutions** (FFT 1024/256/64 = the 43/11/2.7 ms windows of the 48 kHz 2048/512/128 set).
+4. **Render/score overlap:**
+   - Inside a page, render i+1 is scheduled and started before render i is scored; each context gets its own audio controller, reset explicitly.
+   - Gain: +40% on 1 page (76 → 106 candidates/s), nothing measurable on 4 pages, which already overlap each other.
+5. **Fast analysis:** a vectorised YIN at 16 kHz replaces `librosa.pyin`.
+   - 4–10 ms instead of 33–55 ms per sound, with the same f0 to < 1 Hz.
+   - It also fixes the spike's closed-hi-hat analysis bug: pYIN called it pitched at 1,000 Hz; YIN calls it unpitched.
+
+**Throughput** (laptop, 4 pages at `nice 10`, batches of 16 as CMA-ES uses; `bench/bench_score.py`):
+
+| target | session-2 path (48 kHz render → audio to Python → 5-res loss) | in-page, 24 kHz, 3-res |
+|---|---|---|
+| 1.03 s sung note | 45.5 candidates/s | 239 (pipelined 220–281) |
+| 0.43 s beatbox kick | 96 | 389 |
+
+**Per-candidate cost in one page** (1 s target): evaluate code 0.9 ms, schedule 1.4 ms, render 5.3 ms (1.7 ms of it not hidden when pipelined), score 4.0 ms.
+- The score is now FFT-bound: 2.8 of 3.7 ms in Node, ~10 µs per 1,024-point frame.
+- The next 2× would come from fewer frames (hop n/2) or dropping the 64-point resolution. That changes the loss, so it's left to the Step B loss.
+
+**Time to quality.** `step_a.py`: 10 spike sounds × {CMA-ES, CMA-ES 304 + LM} × 2 seeds × 3,000 renders. Clock starts when recording finishes, so analysis and target caching are included. Mean best loss (24 kHz 3-res scale):
+
+| | @1 s | @2 s | @5 s | @10 s | @250 | @500 | @1000 | @1500 | @3000 | stall rule fires at |
+|---|---|---|---|---|---|---|---|---|---|---|
+| CMA-ES | 2.154 | 2.043 | 1.927 | 1.852 | 2.081 | 1.998 | 1.917 | 1.869 | 1.816 | 1,433 renders / 7.9 s |
+| CMA-ES + LM | 2.150 | 2.016 | 1.886 | 1.823 | 2.081 | 1.917 | 1.874 | 1.835 | 1.794 | 1,291 renders / 7.8 s |
+
+What the table shows:
+- **First draft after ~1 s, refined result after ~5–8 s, on 4 laptop pages.**
+  - 1 s gives roughly the spike's 250-render quality, which took ~6 s in session 2.
+  - 2 s gives its 500-render quality.
+  - The stall rule (< 0.5% gain over the last 400 renders) stops at ~1,300–1,400 renders, ~8 s.
+  - The session-2 loop needed ~35 s for 1,500 renders.
+- **LM polish helps a little at equal budget:**
+  - −4% at 500 renders, −2% at 1,000, −1% at 3,000 on the search loss;
+  - better on 6/10 sounds and worse on 4;
+  - The Jacobian is finite differences on a pooled log-band residual: 1 + n + 4 renders per iteration, with 4 damping values tried in parallel and steps accepted on the true loss.
+  - Worth keeping as a cheap final stage, not a game changer.
+- **Caveat:**
+  - **Percussive targets:** the 24 kHz/3-res proxy transfers to the 48 kHz/5-res loss (kick 1.46–1.54 vs session-2 1.44; closed hat 2.26–2.34 vs 2.40; open hat 2.08 vs 2.21).
+  - **Sustained sung notes:** it doesn't (e.g. vocadito_4 2.17–2.24 vs 1.85), because content above 12 kHz and the 85 ms resolution are invisible to it.
+  - This matters only for the old literal loss. Step B's feature loss (§5.8) is defined at 24 kHz, and its final check scores the 48 kHz superdough render resampled to 24 kHz.
+
+Results: `/mnt/data/Auralize/renders/step_a/` (results.json with traces; fit WAVs and `.strudel` per method).
+
 ## 6. Code compactness vs fidelity
 
 ### 6.1 What others found

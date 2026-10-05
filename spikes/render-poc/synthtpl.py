@@ -1,0 +1,235 @@
+"""Session 3, Step B: synth-only Replicate templates (DECISIONS L8: the synth the voice imitated).
+
+A Structure is a code shape with named continuous parameters, each mapped from u in [0,1]
+(linear or log). Layers: a tone oscillator (wave choice is part of the structure), an optional noise
+layer, an optional transient click, optional effects, and optionally 2 time segments for glides.
+No vowel filters, no formant band-pass stacks.
+
+Pitch contour per segment uses superdough's pitch envelope (helpers.mjs getPitchEnvelope):
+start a, peak b, end c (semitones re the note) -> penv = b - a, panchor = -a / penv,
+psustain = (c - a) / (b - a)  (superdough clamps psustain <= 1 only, so c may pass a).
+"""
+import numpy as np
+
+WAVES = ['sine', 'triangle', 'sawtooth', 'square', 'supersaw']
+
+
+class P:
+    def __init__(self, name, lo, hi, scale='lin', init=None):
+        self.name, self.lo, self.hi, self.scale = name, lo, hi, scale
+        self.init = init
+
+    def dec(self, u):
+        u = min(1.0, max(0.0, float(u)))
+        if self.scale == 'log':
+            return float(np.exp(np.log(self.lo) + u * (np.log(self.hi) - np.log(self.lo))))
+        return float(self.lo + u * (self.hi - self.lo))
+
+    def enc(self, v):
+        v = min(self.hi, max(self.lo, float(v)))
+        if self.scale == 'log':
+            return float((np.log(v) - np.log(self.lo)) / (np.log(self.hi) - np.log(self.lo)))
+        return float((v - self.lo) / (self.hi - self.lo))
+
+
+def fmt(v, sig=3):
+    if abs(v) >= 100:
+        return f'{v:.0f}'
+    s = f'{v:.{sig}g}'
+    return s
+
+
+AMP = [P('att', 0.001, 0.5, 'log'), P('dec', 0.005, 2.0, 'log'), P('sus', 0, 1), P('rel', 0.005, 1.0, 'log')]
+TONE = [P('detune', -0.5, 0.5), P('pa', -24, 24), P('pb', -24, 24), P('pc', -1, 1),
+        P('patt', 0.001, 1.0, 'log'), P('pdec', 0.001, 2.0, 'log'),
+        P('vib', 0.5, 12, 'log'), P('vibmod', 0, 2),
+        P('cut', 60, 18000, 'log'), P('lpq', 0, 15), P('lpenv', -4, 6), P('lpa', 0.001, 1.0, 'log'),
+        P('lpd', 0.005, 2.0, 'log'), P('lps', 0, 1),
+        P('fm', 0, 10), P('fmh', 0.25, 8, 'log'), P('fmd', 0.005, 2.0, 'log'), P('fms', 0, 1),
+        P('nz', 0, 1)]
+NOISE = [P('ng', 0, 1.5), P('nhp', 20, 8000, 'log'), P('nlp', 200, 18000, 'log'), P('nenv', -4, 6),
+         P('nla', 0.001, 1.0, 'log'), P('nld', 0.005, 2.0, 'log'), P('nls', 0, 1),
+         P('natt', 0.001, 0.5, 'log'), P('ndec', 0.005, 2.0, 'log'), P('nsus', 0, 1)]
+CLICK = [P('kg', 0, 1.5), P('kdec', 0.003, 0.08, 'log'), P('khp', 200, 10000, 'log')]
+FX = [P('dist', 0, 2), P('crush', 2, 16, 'log'), P('coarse', 1, 24, 'log'), P('room', 0, 0.9),
+      P('delay', 0, 0.7), P('dtime', 0.03, 0.5, 'log'), P('dfb', 0, 0.8)]
+SEG2 = [P('split', 0.15, 0.85), P('pa2', -24, 24), P('pb2', -24, 24), P('pc2', -1, 1),
+        P('patt2', 0.001, 1.0, 'log'), P('pdec2', 0.001, 2.0, 'log'), P('jump2', -24, 24)]
+
+
+class Structure:
+    def __init__(self, wave='sawtooth', noise=True, click=False, fx=False, seg2=False, noise_type='white', tone=True):
+        self.wave, self.noise, self.click, self.fx, self.seg2, self.noise_type, self.tone = wave, noise, click, fx, seg2, noise_type, tone
+        self.params = (list(AMP) if tone else [AMP[3]]) + (list(TONE) if tone else []) + (list(NOISE) if noise else []) + \
+            (list(CLICK) if click else []) + (list(FX) if fx else []) + (list(SEG2) if seg2 and tone else [])
+        self.index = {p.name: i for i, p in enumerate(self.params)}
+
+    @property
+    def name(self):
+        bits = [self.wave if self.tone else 'notone']
+        if self.noise: bits.append(f'+{self.noise_type}')
+        if self.click: bits.append('+click')
+        if self.seg2: bits.append('+seg2')
+        if self.fx: bits.append('+fx')
+        return ''.join(bits)
+
+    @property
+    def n(self):
+        return len(self.params)
+
+    def decode(self, u):
+        return {p.name: p.dec(u[i]) for i, p in enumerate(self.params)}
+
+    def encode(self, vals, base=None):
+        u = np.full(self.n, 0.5) if base is None else np.array(base, float)
+        for k, v in vals.items():
+            if k in self.index:
+                u[self.index[k]] = self.params[self.index[k]].enc(v)
+        return u
+
+    # ---- code generation ---------------------------------------------------------------
+    @staticmethod
+    def _pitch(a, b, c):
+        pe = b - a
+        if abs(pe) < 0.05:
+            return None
+        return pe, -a / pe, (c - a) / pe
+
+    def code(self, u, midi):
+        v = self.decode(u)
+        layers = []
+        if self.tone:
+            amp = f'.attack({fmt(v["att"])}).decay({fmt(v["dec"])}).sustain({fmt(v["sus"])}).release({fmt(v["rel"])})'
+            n1 = midi + v['detune']
+            segs = [(n1, v['pa'], v['pb'], v['pa'] + v['pc'] * (v['pb'] - v['pa']), v['patt'], v['pdec'])]
+            weights = None
+            if self.seg2:
+                n2 = n1 + v['jump2']
+                segs.append((n2, v['pa2'], v['pb2'], v['pa2'] + v['pc2'] * (v['pb2'] - v['pa2']), v['patt2'], v['pdec2']))
+                weights = [v['split'], 1 - v['split']]
+
+            def pat(vals, f=fmt):
+                if weights is None:
+                    return f(vals[0])
+                return '"' + ' '.join(f'{f(x)}@{fmt(w, 2)}' for x, w in zip(vals, weights)) + '"'
+
+            notes = [s[0] for s in segs]
+            t = f'note({pat(notes, lambda x: f"{x:.2f}")}).s("{self.wave}")' + amp
+            pitch = [self._pitch(s[1], s[2], s[3]) for s in segs]
+            if any(p is not None for p in pitch):
+                pe = [p[0] if p else 0 for p in pitch]; an = [p[1] if p else 0 for p in pitch]; ps = [p[2] if p else 1 for p in pitch]
+                t += f'.penv({pat(pe)}).panchor({pat(an)}).psustain({pat(ps)}).pattack({pat([s[4] for s in segs])}).pdecay({pat([s[5] for s in segs])})'
+            if v['vibmod'] >= 0.02:
+                t += f'.vib({fmt(v["vib"])}).vibmod({fmt(v["vibmod"])})'
+            t += f'.lpf({fmt(v["cut"])})'
+            if v['lpq'] >= 0.3:
+                t += f'.lpq({fmt(v["lpq"])})'
+            if abs(v['lpenv']) >= 0.05:
+                t += f'.lpenv({fmt(v["lpenv"])}).lpattack({fmt(v["lpa"])}).lpdecay({fmt(v["lpd"])}).lpsustain({fmt(v["lps"])})'
+            if v['fm'] >= 0.05:
+                t += f'.fm({fmt(v["fm"])}).fmh({fmt(v["fmh"])}).fmdecay({fmt(v["fmd"])}).fmsustain({fmt(v["fms"])})'
+            if v['nz'] >= 0.02:
+                t += f'.noise({fmt(v["nz"])})'
+            layers.append(t)
+        if self.noise and (v['ng'] >= 0.005 or not self.tone):
+            nl = (f's("{self.noise_type}").gain({fmt(v["ng"])}).attack({fmt(v["natt"])}).decay({fmt(v["ndec"])})'
+                  f'.sustain({fmt(v["nsus"])}).release({fmt(v["rel"])}).hpf({fmt(v["nhp"])}).lpf({fmt(v["nlp"])})')
+            if abs(v['nenv']) >= 0.05:
+                nl += f'.lpenv({fmt(v["nenv"])}).lpattack({fmt(v["nla"])}).lpdecay({fmt(v["nld"])}).lpsustain({fmt(v["nls"])})'
+            layers.append(nl)
+        if self.click and v['kg'] >= 0.005:
+            layers.append(f's("white").gain({fmt(v["kg"])}).attack(0.001).decay({fmt(v["kdec"])}).sustain(0).release(0.005).hpf({fmt(v["khp"])})')
+        body = layers[0] if len(layers) == 1 else 'stack(\n  ' + ',\n  '.join(layers) + '\n)'
+        if self.fx:
+            if v['dist'] >= 0.05: body += f'.distort({fmt(v["dist"])})'
+            if v['crush'] < 15: body += f'.crush({fmt(v["crush"])})'
+            if v['coarse'] >= 1.5: body += f'.coarse({fmt(v["coarse"])})'
+            if v['room'] >= 0.02: body += f'.room({fmt(v["room"])})'
+            if v['delay'] >= 0.02: body += f'.delay({fmt(v["delay"])}).delaytime({fmt(v["dtime"])}).delayfeedback({fmt(v["dfb"])})'
+        return body
+
+
+# ---- analysis -> structures + initial values ------------------------------------------------
+def fit_contour(f0_st, t, base):
+    """3-point contour (a, b, c relative to base, peak time, settle time) from an f0 track in semitones."""
+    ok = ~np.isnan(f0_st)
+    if ok.sum() < 3:
+        return dict(pa=0, pb=0, pc=1, patt=0.01, pdec=0.1)
+    d = f0_st[ok] - base; tt = t[ok]
+    a = float(np.median(d[:2]))
+    k = int(np.argmax(np.abs(d)))
+    b = float(d[k]); tp = float(tt[k] - tt[0])
+    c = float(np.median(d[-3:]))
+    if abs(b - a) < 0.3:  # flat: no envelope
+        return dict(pa=0, pb=0, pc=1, patt=0.01, pdec=0.1)
+    if tp < 0.03:  # extreme at the start: jump to it, then glide to the end value
+        a, tp = b * 0.98, 0.002
+    pc = float(np.clip((c - a) / (b - a), -1, 1))
+    settle = float(tt[-1] - tt[k]) if k < len(tt) - 1 else 0.05
+    return dict(pa=a, pb=b, pc=pc, patt=max(0.001, tp), pdec=max(0.005, settle * 0.6))
+
+
+def vibrato(f0_st, hop_s):
+    ok = ~np.isnan(f0_st)
+    if ok.sum() < 20:
+        return 5.0, 0.0
+    d = f0_st[ok] - np.convolve(f0_st[ok], np.ones(9) / 9, mode='same')
+    d = d[4:-4]
+    if len(d) < 16:
+        return 5.0, 0.0
+    sp = np.abs(np.fft.rfft(d * np.hanning(len(d)))); fr = np.fft.rfftfreq(len(d), hop_s)
+    band = (fr >= 3) & (fr <= 10)
+    if not band.any():
+        return 5.0, 0.0
+    rate = float(fr[band][np.argmax(sp[band])])
+    depth = float(np.std(d) * np.sqrt(2))
+    return rate, depth if depth > 0.08 else 0.0
+
+
+def plan(x, sr, info, yin):
+    """Pick candidate structures and initial values from the analysis of the (onset-aligned) take."""
+    import librosa
+    hop = 256
+    seg = x[: int((info['off'] - info['on']) * sr) + 1]
+    y16 = __import__('scipy.signal', fromlist=['resample_poly']).resample_poly(seg, 1, 3)
+    f0, voiced = yin(y16, sr // 3)
+    f0_st = 12 * np.log2(np.where(voiced, f0, np.nan) / 440) + 69
+    t = np.arange(len(f0)) * hop / (sr // 3)
+    vfrac = float(voiced.mean()) if len(voiced) else 0.0
+    pitched = vfrac > 0.3
+    dur = info['off'] - info['on']
+    base = float(np.nanmedian(f0_st[len(f0_st) // 3:])) if pitched and np.any(voiced[len(f0_st) // 3:]) else info['midi']
+    cont = fit_contour(f0_st, t, base) if pitched else dict(pa=0, pb=0, pc=1, patt=0.01, pdec=0.1)
+    vr, vd = vibrato(f0_st, hop / (sr // 3)) if pitched else (5.0, 0.0)
+    rms = librosa.feature.rms(y=seg, frame_length=1024, hop_length=240)[0] + 1e-9
+    pk = int(np.argmax(rms)); env = rms / rms[pk]
+    # attack as in the page's features: 20 ms frames, 5 ms hop, first > -30 dB to first > -3 dB re peak
+    fl, lh = int(0.02 * sr), int(0.005 * sr)
+    e = np.array([np.mean(seg[i:i + fl] ** 2) for i in range(0, max(1, len(seg) - fl), lh)]) + 1e-12
+    ldb = 10 * np.log10(e / e.max())
+    att = max(0.001, (int(np.argmax(ldb > -3)) - int(np.argmax(ldb > -30))) * lh / sr)
+    sus = float(np.median(env[int(len(env) * 0.6):int(len(env) * 0.8) + 1])) if len(env) > 5 else 0.5
+    below = np.where(env[pk:] < max(sus * 1.1, 0.05))[0]
+    dec = max(0.01, (below[0] if len(below) else len(env) - pk) * 240 / sr)
+    S = np.abs(librosa.stft(seg, n_fft=1024, hop_length=256)) ** 2
+    cent = float(np.sum(librosa.feature.spectral_centroid(S=np.sqrt(S), sr=sr)[0] * S.sum(0)) / (S.sum() + 1e-12))
+    flat = float(np.median(librosa.feature.spectral_flatness(S=np.sqrt(S))))
+    sharp = att < 0.02
+    vals = dict(att=att, dec=dec, sus=float(np.clip(sus, 0, 1)), rel=0.05, detune=0.0, vib=vr, vibmod=vd, **cont,
+                cut=float(np.clip(cent * 3, 200, 16000)), lpq=0.5, lpenv=0.0, lpa=0.01, lpd=0.2, lps=0.5,
+                fm=0.0, fmh=1.0, fmd=0.2, fms=0.5, nz=0.0,
+                ng=0.05 if pitched else 0.8, nhp=max(20, cent / 4), nlp=min(18000, cent * 4), nenv=0.0, nla=0.01, nld=0.2, nls=0.5,
+                natt=att, ndec=dec, nsus=float(np.clip(sus, 0, 1)),
+                kg=0.3 if sharp else 0.0, kdec=0.015, khp=2000,
+                dist=0.0, crush=16, coarse=1, room=0.0, delay=0.0, dtime=0.12, dfb=0.3,
+                split=0.5, pa2=0, pb2=0, pc2=1, patt2=0.01, pdec2=0.1, jump2=0)
+    structs = []
+    if pitched:
+        for w in ['sine', 'triangle', 'sawtooth', 'square']:
+            structs.append(Structure(wave=w, noise=True, click=sharp))
+    else:
+        structs.append(Structure(tone=False, noise=True, click=sharp, noise_type='white'))
+        structs.append(Structure(tone=False, noise=True, click=sharp, noise_type='pink'))
+        structs.append(Structure(wave='sine', noise=True, click=sharp))
+        structs.append(Structure(wave='triangle', noise=True, click=sharp))
+    return dict(structs=structs, vals=vals, midi=base, pitched=pitched, vfrac=vfrac, sharp=sharp, centroid=cent, flatness=flat, dur=dur)

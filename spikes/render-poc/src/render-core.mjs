@@ -32,6 +32,8 @@ import {
 import { SuperdoughAudioController } from 'superdough/superdoughoutput.mjs';
 import { getNoiseBuffer } from 'superdough/noise.mjs';
 import { installSeededRandom } from './seed.mjs';
+import { setTarget, scoreSamples, targetLength, hasTarget, stftMag } from './score.mjs';
+export { setTarget, scoreSamples, targetLength, hasTarget, stftMag };
 const nativeRandom = Math.random;
 
 export { core, mini, tonal, webaudio, samples };
@@ -294,6 +296,101 @@ export async function renderCodeBatch(codes, { slot = 1, cycles = 1, cps, isolat
   r.items = items.map((_, i) => r.channels.map((ch) => ch.slice(i * n, (i + 1) * n)));
   r.timings.evalMs = evalMs;
   return r;
+}
+
+// ---- pipelined render + score (session 3, Step A) ---------------------------------------------
+// Schedules a one-cycle pattern into its own OfflineAudioContext and starts rendering; returns the
+// rendering promise without awaiting it, so the caller can score the previous candidate on the main
+// thread while the audio thread renders this one. Each context gets its own controller, which is
+// reset explicitly after its render (the global resetGlobalEffects() would hit the newest one).
+async function launchPattern(pattern, { cps = 0.5, begin = 0, end = 1, tail = 0.05, sampleRate = 24000, seed = 1, channels = 2, worklets = 'auto', maxPolyphony = 128 } = {}) {
+  await init({ sampleRate });
+  const length = Math.ceil(((end - begin) / cps + tail) * sampleRate);
+  const haps = pattern.queryArc(begin, end, { _cps: cps }).filter((h) => h.hasOnset()).sort((x, y) => x.whole.begin.valueOf() - y.whole.begin.valueOf());
+  const events = haps.map((hap) => {
+    hap.ensureObjectValue();
+    return { value: hap.value, onset: (hap.whole.begin.valueOf() - begin) / cps, dur: hap.duration / cps, cps, cycle: hap.whole.begin.valueOf() };
+  });
+  const useWorklets = worklets === 'always' || (worklets === 'auto' && events.some((ev) => needsWorklets(ev.value)));
+  if (seed == null) Math.random = nativeRandom;
+  else installSeededRandom(seed);
+  const ctx = new OfflineAudioContext(channels, length, sampleRate);
+  switchContext(ctx);
+  const ctl = new SuperdoughAudioController(ctx);
+  setSuperdoughAudioController(ctl);
+  resetSeenKeys();
+  setMaxPolyphony(maxPolyphony);
+  if (useWorklets) await loadWorklets();
+  for (const ev of events) await superdough(ev.value, ev.onset, ev.dur, ev.cps, ev.cycle);
+  await waitForIRs();
+  return { p: ctx.startRendering(), ctl, length };
+}
+
+function b64f32(f32) {
+  const u8 = new Uint8Array(f32.buffer, f32.byteOffset, f32.byteLength);
+  let s = '';
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+export function b64ToF32(b64) {
+  const bin = atob(b64), u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return new Float32Array(u8.buffer);
+}
+// Score raw audio (base64 float32 at the target's rate) against a cached target, e.g. a 48 kHz
+// re-render resampled to 24 kHz, so final checks use the same feature definitions as the search.
+export function scoreAudioB64(id, b64, opts = {}) {
+  const s = scoreSamples(id, Float64Array.from(b64ToF32(b64)), opts);
+  return { loss: s.loss, parts: s.parts, sc: s.sc, logl1: s.logl1 };
+}
+export function setTargetB64(id, b64, opts) {
+  return setTarget(id, Float64Array.from(b64ToF32(b64)), opts);
+}
+
+// Render and score `codes` against cached target `id`. Returns per code {loss, sc, logl1}
+// (+ residual: base64 float32, + audio: base64 float32 left channel when requested).
+export async function scoreCodes(id, codes, { cps, tail = 0.05, seed = 1, residual = false, audio = false, sampleRate = 24000, pipeline = true } = {}) {
+  if (!hasTarget(id)) throw new Error(`unknown target ${id}`);
+  const t0 = performance.now();
+  const tm = { evalMs: 0, launchMs: 0, waitMs: 0 };
+  const launch = async (code) => {
+    try {
+      const a = performance.now();
+      const { pattern, cps: c0 } = await evaluateCode(code);
+      const b = performance.now();
+      const r = await launchPattern(pattern, { cps: cps ?? c0, tail, sampleRate, seed });
+      tm.evalMs += b - a; tm.launchMs += performance.now() - b;
+      return r;
+    } catch (e) {
+      return { error: String(e?.message ?? e) };
+    }
+  };
+  const out = [];
+  let scoreMs = 0;
+  let cur = await launch(codes[0]);
+  for (let i = 0; i < codes.length; i++) {
+    let buf = null, err = cur.error;
+    if (!err) {
+      const w = performance.now();
+      try { buf = await cur.p; } catch (e) { err = String(e?.message ?? e); }
+      tm.waitMs += performance.now() - w;
+      try { cur.ctl.reset(); } catch {}
+    }
+    const nextP = i + 1 < codes.length ? (pipeline ? launch(codes[i + 1]) : null) : null;
+    const next = pipeline ? (nextP ? await nextP : null) : null;
+    if (buf) {
+      const ts = performance.now();
+      const x = buf.getChannelData(0);
+      const s = scoreSamples(id, x, { residual });
+      scoreMs += performance.now() - ts;
+      const r = { loss: s.loss, sc: s.sc, logl1: s.logl1, parts: s.parts };
+      if (residual) r.residual = b64f32(s.residual);
+      if (audio) r.audio = b64f32(x);
+      out.push(r);
+    } else out.push({ loss: 1e9, error: err });
+    cur = pipeline ? next : (i + 1 < codes.length ? await launch(codes[i + 1]) : null);
+  }
+  return { results: out, ms: performance.now() - t0, scoreMs, ...tm };
 }
 
 export { silence };
