@@ -1,0 +1,14 @@
+{
+ "_about": "Owner 3-option picks, 2026-10-05, on /mnt/data/Auralize/renders/step_b_v5/pick.html. tag = which option was picked (opt1 = lowest loss / default).",
+ "beatbox_HHclosed": {"pick": "A", "tag": "opt2", "like": "5", "note": "dont edit based on me leaving these reviews this is a good spread where all good but varied so user can pick"},
+ "beatbox_HHopened": {"note": "these not different enough. should be pretty different sounds not just actually very close to each other in the space"},
+ "beatbox_Kick": {"pick": "B", "tag": "opt2", "like": "4", "note": "other two seem to have registered two separate notes? had discrete switch when there wasnt one"},
+ "beatbox_Snare": {"pick": "B", "tag": "opt2", "note": "A and C too close. None sound much like a snare but its ok they shouldnt be using synthesizer for drums then", "like": "4"},
+ "hum_F01_0143_0002_1": {"pick": "C", "tag": "opt1", "like": "4", "note": "good variance of fits"},
+ "hum_F01_0195_0002_1_D": {"pick": "A", "tag": "opt1", "like": "5", "note": "A and C too similar"},
+ "sung_vocadito_2": {"pick": "C", "tag": "opt1", "like": "5", "note": "good variance with one buzzy one not. I think an issue is none of these samples have a person trying to make a buzzy synth sound so we dont have a good measure for whether thats done well. This clean tone matches C well, A and B are quite buzzy."},
+ "sung_vocadito_37": {"pick": "C", "tag": "opt2", "like": "4", "note": "Good variance with A and C, B is a lot like C"},
+ "sung_vocadito_39": {"pick": "B", "tag": "opt2", "like": "4", "note": "all pretty close to equally good, decent variance too"},
+ "sung_vocadito_4": {"note": "good variance all three nice sound maybe its better at low tones", "pick": "A", "tag": "opt2"},
+ "_owner_notes": "Keep the three options decently varied (keeping notes/rhythm where feasible). Test longer recordings: in practice users record a line of a track, a bar or several bars."
+}

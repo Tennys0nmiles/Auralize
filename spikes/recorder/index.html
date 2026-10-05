@@ -22,8 +22,10 @@ in your normal room. <b>Headphones recommended</b> for the two click prompts. Ev
 <h2>1 · Calibration</h2>
 <div id="calib"></div>
 <h2>2 · Your imitations (test set)</h2>
-<p class="mut">Imitate synth sounds the way you would in the app: a laser zap, a deep 808, a wobble bass, a bright pluck, a pad
-swell, a riser… Type what you were going for first. That label is what we compare the fit against.</p>
+<p class="mut">Imitate synth sounds the way you would in the app: single sounds (a laser zap, a deep 808, a riser…) and
+<b>lines of a track</b> (a bassline, a lead riff, a pad part over 1–4 bars). Type what you were going for first; that label is
+what we compare the fit against. For lines, pick the length and tempo: you get a 1-bar count-in, and the click keeps going during the
+take unless you untick it (headphones avoid click bleed).</p>
 <div id="imit"></div>
 <p><button id="more">+ another imitation</button></p>
 
@@ -97,9 +99,20 @@ async function record(p, card) {
   const session = $('#session').value.trim();
   if (p.label !== undefined) { p.label = card.querySelector('input').value.trim(); if (!p.label) { st.innerHTML = '<span class="bad">Type what you are imitating first.</span>'; return; } }
   btn.disabled = true; chunks = [];
-  const beat = 60 / BPM, start = ctx.currentTime + 0.5;
+  // imitation slots: free 4 s, or N bars at a tempo with a 1-bar count-in (click optional during the take)
+  let bars = 0, bpm = BPM, clickOn = true;
+  if (p.label !== undefined) {
+    bars = +card.querySelector('.len').value; bpm = +card.querySelector('.bpm').value || BPM; clickOn = card.querySelector('.clk').checked;
+  }
+  const beat = 60 / bpm, start = ctx.currentTime + 0.5;
   let t0 = start, t1, clicks = [];
-  if (p.click) {
+  if (bars > 0) {
+    const nb = 4 + 4 * bars;
+    for (let k = 0; k < nb; k++) { if (k < 4 || clickOn) clickAt(start + k * beat, k % 4 === 0); clicks.push(+(k * beat).toFixed(4)); }
+    t1 = start + nb * beat + 0.8;
+    st.textContent = 'count-in…';
+    setTimeout(() => (st.textContent = `go! (${bars} bar${bars > 1 ? 's' : ''})`), (0.5 + 4 * beat) * 1000);
+  } else if (p.click) {
     for (let k = 0; k < 8; k++) { clickAt(start + k * beat, k % 4 === 0); clicks.push(+(k * beat).toFixed(4)); }
     t1 = start + 8 * beat + 0.6;
     st.textContent = 'count-in…';
@@ -120,8 +133,10 @@ async function record(p, card) {
   let peak = 0; for (const x of out) peak = Math.max(peak, Math.abs(x));
   const name = p.id;
   await fetch(`/save?session=${encodeURIComponent(session)}&name=${encodeURIComponent(name)}`, {method: 'POST', body: wav16(out, sr)});
-  meta.prompts[name] = {text: p.text, seconds: +(t1 - t0).toFixed(3), label: p.label, clickTimes: p.click ? clicks : undefined,
-                        countIn: p.click ? 4 : undefined, bpm: p.click ? BPM : undefined, peak: +peak.toFixed(3), recordedAt: new Date().toISOString()};
+  const timed = p.click || bars > 0;
+  meta.prompts[name] = {text: p.text, seconds: +(t1 - t0).toFixed(3), label: p.label, clickTimes: timed ? clicks : undefined,
+                        countIn: timed ? 4 : undefined, bpm: timed ? bpm : undefined, bars: bars || undefined,
+                        clickDuringTake: bars > 0 ? clickOn : undefined, peak: +peak.toFixed(3), recordedAt: new Date().toISOString()};
   await fetch(`/meta?session=${encodeURIComponent(session)}`, {method: 'POST', body: JSON.stringify(meta, null, 1)});
   const warn = peak > 0.99 ? ' <span class="bad">clipped, move back a little and redo</span>' : peak < 0.03 ? ' <span class="bad">very quiet, move closer and redo</span>' : ' <span class="ok">saved</span>';
   st.innerHTML = `peak ${peak.toFixed(2)}${warn} <audio controls src="/rec/${session}/${name}.wav?${Date.now()}"></audio>`;
@@ -130,7 +145,9 @@ async function record(p, card) {
 
 function addCard(where, p) {
   const c = document.createElement('div'); c.className = 'card';
-  c.innerHTML = `<div>${p.label !== undefined ? `<input type="text" placeholder="what are you imitating? e.g. laser zap">` : p.text}</div>
+  const lenCtl = p.label !== undefined ? ` <select class="len"><option value="0">free, 4 s</option><option value="1">1 bar</option><option value="2" selected>2 bars</option><option value="4">4 bars</option><option value="8">8 bars</option></select>
+    at <input type="number" class="bpm" value="90" min="50" max="200" style="width:4.5em"> BPM <label class="mut"><input type="checkbox" class="clk" checked> click during take</label>` : '';
+  c.innerHTML = `<div>${p.label !== undefined ? `<input type="text" placeholder="what are you imitating? e.g. laser zap, bassline">` + lenCtl : p.text}</div>
     <button class="rec" ${ctx ? '' : 'disabled'}>Record</button><div class="status"></div>`;
   c.querySelector('button').onclick = () => record(p, c);
   where.appendChild(c);
@@ -138,7 +155,7 @@ function addCard(where, p) {
 CALIB.forEach((p) => addCard($('#calib'), p));
 let ni = 0;
 const addImit = () => { ni++; addCard($('#imit'), {id: `imit_${String(ni).padStart(2, '0')}`, text: 'imitation', sec: 4, label: ''}); };
-for (let i = 0; i < 6; i++) addImit();
+for (let i = 0; i < 8; i++) addImit();
 $('#more').onclick = addImit;
 </script>
 </body></html>
