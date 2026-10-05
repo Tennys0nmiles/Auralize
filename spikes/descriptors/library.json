@@ -79,13 +79,12 @@
    "intensity": "medium"
   },
   "glassy": {
-   "code": "{P}.s(\"triangle\").fm(2).fmh(7).decay(1.2).sustain(0).room(0.3)",
-   "round": 1,
-   "note": "A very much chimey/bell-sounding. B most glassy but is too harsh it should have more reverb and be delicate sounding?",
+   "code": "{P}.add(note(24)).s(\"sine\").fm(3).fmh(3.5).fmdecay(0.12).fmsustain(0).attack(0.001).decay(0.7).sustain(0).release(0.3).room(0.12).gain(0.7)",
+   "round": 3,
+   "note": "Owner: A best (FM ting two octaves up; bright FM partial dies in ~0.1 s, pure ring remains).",
    "alternates": {
     "chimey/bell": "{P}.s(\"sine\").fm(1).fmh(3.5).decay(1).sustain(0)"
    },
-   "todo": "round 3: sharp tinkling 'flicked glass' (words_v3_glassy); round 2 too soft/reverby, round 1 B too harsh",
    "definition": "Owner: sharper, tinkling, like flicking a glass."
   },
   "fat": {
