@@ -123,7 +123,10 @@ What changed, all in `replicate_lines.py`:
    - check ROSVOT and others' licences;
    - keep onset-first as the shipped fallback.
 4. **Replicate:** gaps are clean now. Next, check the owner's picks and "too noisy" tags per condition (with vs without profile).
-5. **D15 hints:** sparse-schema results are in `spikes/hints/results/sparse_*.json` (summary below when filled).
+5. **D15 hints:** all 5 local models are weak with the sparse format (`spikes/hints/hint_eval_sparse.py`):
+   - best is Qwen3-4B: field accuracy 0.69, 19% invented constraints, 3/50 fully right, ~15 s per hint on the laptop CPU;
+   - the dense format invented constraints 86% of the time;
+   - recommendation: an online model via the user's key (DECISIONS D15). Test one hosted model when the owner gives a key.
 
 ## Session 3 status (2026-10-05, paused for the night)
 Owner stopped for the night mid-session. Everything below is committed; big files are on the SSD.

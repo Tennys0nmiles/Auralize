@@ -91,7 +91,24 @@ taught hits per sound it reaches 0.82–0.86 (`rhythm_bench.py`).
 **Recommendation:** make a 20-second "teach your kick, snare, hat" step part of first use of drum mode (next to L16
 voice calibration), skippable.
 
-### D15. Which local LLM reads text hints? — OPEN (decided by a prototype eval)
+### D15. Which LLM reads text hints? — OPEN; the eval says local models are too weak
+**Measured (session 3 part 2, `spikes/hints/`; 50 hints including vague, slangy and contradictory ones; laptop CPU, 4 threads, shared with other jobs):**
+
+| model | format | field accuracy | invented constraints | fully right (of 50) | median latency |
+|---|---|---|---|---|---|
+| Granite-3.3-2B | dense | 0.80 | 86% | — | 15 s |
+| Granite-3.3-2B | sparse | 0.46 | 23% | 1 | 13 s |
+| Qwen3-1.7B | sparse | 0.53 | 16% | 3 | 8 s |
+| Qwen3-4B | sparse | 0.69 | 19% | 3 | 15 s |
+| Phi-4-mini | sparse | 0.55 | 25% | 1 | 15 s |
+| SmolLM3-3B | sparse | 0.41 | 17% | 1 | 7 s |
+
+None is good enough, and all are slow. This agrees with the owner's concern ("small local models … very bad and slow").
+**Recommendation (changed):** read hints with an online model through the user's own API key (L3 already allows
+BYOK), e.g. a small fast hosted model. Keep the hint box off when there's no key, or offer Qwen3-4B as a clearly
+labelled "offline, rough" fallback. Next step: run the same eval against one hosted model once the owner provides a key.
+
+Original framing (kept for history):
 Candidates with shippable licences: Qwen3-1.7B or Qwen3-4B (Apache-2.0), Phi-4-mini (MIT), SmolLM3-3B, Granite-3.3-2B (Apache-2.0). Trade-off: bigger understands more unusual descriptions; smaller downloads faster (~1 vs ~2.5 GB) and answers faster on the laptop CPU.
 **Recommendation:** build a ~50-hint eval (hint → expected constraints, including vague, slangy and contradictory hints), test 2–3 candidates on the laptop, and ship the smallest that passes. Download on first use of the hint box, not with the installer.
 

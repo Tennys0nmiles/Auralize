@@ -1,0 +1,2186 @@
+{
+ "summary": {
+  "model": "Phi-4-mini-instruct-Q4_K_M.gguf",
+  "format": "sparse",
+  "size_gb": 2.49,
+  "threads": 4,
+  "load_s": 120.1,
+  "field_acc": 0.554,
+  "false_constraint_rate": 0.25,
+  "exact_hints": 1,
+  "latency_median_s": 14.54,
+  "latency_max_s": 21.41
+ },
+ "rows": [
+  {
+   "hint": "drums",
+   "expect": {
+    "route": "drums",
+    "role": "drums"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "route",
+      "value": "drums"
+     },
+     {
+      "field": "role",
+      "value": "drums"
+     },
+     {
+      "field": "family_exclude",
+      "value": "acoustic"
+     }
+    ]
+   },
+   "ok": 2.0,
+   "n": 2,
+   "fp": 1,
+   "s": 7.0
+  },
+  {
+   "hint": "techno synth",
+   "expect": {
+    "families_include": [
+     "synth"
+    ]
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "route",
+      "value": "sound"
+     },
+     {
+      "field": "role",
+      "value": "pad"
+     },
+     {
+      "field": "register",
+      "value": "mid"
+     },
+     {
+      "field": "family_include",
+      "value": "synth pad"
+     },
+     {
+      "field": "family_exclude",
+      "value": "acoustic"
+     },
+     {
+      "field": "drum_kit",
+      "value": "lofi"
+     }
+    ]
+   },
+   "ok": 0.0,
+   "n": 1,
+   "fp": 5,
+   "s": 12.33
+  },
+  {
+   "hint": "heavy bass sound, low bit depth, crunchy",
+   "expect": {
+    "role": "bass",
+    "register": "low",
+    "effects.crush": "heavy",
+    "words": [
+     "gritty"
+    ]
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "role",
+      "value": "bass"
+     },
+     {
+      "field": "register",
+      "value": "low"
+     },
+     {
+      "field": "crush",
+      "value": "heavy"
+     },
+     {
+      "field": "crush",
+      "value": "off"
+     },
+     {
+      "field": "crush",
+      "value": "off"
+     },
+     {
+      "field": "crush",
+      "value": "off"
+     },
+     {
+      "field": "crush",
+      "value": "off"
+     },
+     {
+      "field": "crush",
+      "value": "off"
+     }
+    ]
+   },
+   "ok": 2.0,
+   "n": 4,
+   "fp": 0,
+   "s": 15.74
+  },
+  {
+   "hint": "airy pad",
+   "expect": {
+    "role": "pad",
+    "words": [
+     "airy"
+    ],
+    "attack": "soft",
+    "sustain": "long"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "route",
+      "value": "sound"
+     },
+     {
+      "field": "role",
+      "value": "pad"
+     },
+     {
+      "field": "register",
+      "value": "high"
+     },
+     {
+      "field": "word",
+      "value": "airy"
+     },
+     {
+      "field": "brightness",
+      "value": "bright"
+     },
+     {
+      "field": "noisiness",
+      "value": "clean"
+     },
+     {
+      "field": "attack",
+      "value": "soft"
+     },
+     {
+      "field": "sustain",
+      "value": "long"
+     }
+    ]
+   },
+   "ok": 4.0,
+   "n": 4,
+   "fp": 4,
+   "s": 14.22
+  },
+  {
+   "hint": "plucky bell",
+   "expect": {
+    "role": "pluck",
+    "words": [
+     "plucky"
+    ],
+    "attack": "sharp",
+    "families_include": [
+     "chromatic perc"
+    ]
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "route",
+      "value": "sound"
+     },
+     {
+      "field": "role",
+      "value": "fx"
+     },
+     {
+      "field": "register",
+      "value": "high"
+     },
+     {
+      "field": "word",
+      "value": "plucky"
+     },
+     {
+      "field": "family_exclude",
+      "value": "piano"
+     },
+     {
+      "field": "family_exclude",
+      "value": "strings"
+     },
+     {
+      "field": "family_exclude",
+      "value": "brass"
+     },
+     {
+      "field": "family_exclude",
+      "value": "reed"
+     }
+    ]
+   },
+   "ok": 1.0,
+   "n": 4,
+   "fp": 3,
+   "s": 15.19
+  },
+  {
+   "hint": "warm fat bass",
+   "expect": {
+    "role": "bass",
+    "register": "low",
+    "words": [
+     "warm",
+     "fat"
+    ]
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "register",
+      "value": "low"
+     },
+     {
+      "field": "role",
+      "value": "bass"
+     },
+     {
+      "field": "brightness",
+      "value": "dark"
+     },
+     {
+      "field": "family_exclude",
+      "value": "synth"
+     },
+     {
+      "field": "family_include",
+      "value": "bass"
+     },
+     {
+      "field": "register",
+      "value": "low"
+     },
+     {
+      "field": "brightness",
+      "value": "dark"
+     },
+     {
+      "field": "family_include",
+      "value": "bass"
+     }
+    ]
+   },
+   "ok": 2.0,
+   "n": 3,
+   "fp": 3,
+   "s": 14.81
+  },
+  {
+   "hint": "bright buzzy lead",
+   "expect": {
+    "role": "lead",
+    "words": [
+     "bright",
+     "buzzy"
+    ],
+    "brightness": "bright"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "role",
+      "value": "lead"
+     },
+     {
+      "field": "brightness",
+      "value": "bright"
+     },
+     {
+      "field": "word",
+      "value": "buzzy"
+     },
+     {
+      "field": "register",
+      "value": "high"
+     },
+     {
+      "field": "crush",
+      "value": "off"
+     },
+     {
+      "field": "distort",
+      "value": "off"
+     },
+     {
+      "field": "room",
+      "value": "off"
+     },
+     {
+      "field": "delay",
+      "value": "off"
+     }
+    ]
+   },
+   "ok": 2.5,
+   "n": 3,
+   "fp": 5,
+   "s": 14.82
+  },
+  {
+   "hint": "808 kick",
+   "expect": {
+    "route": "drums",
+    "drum_kit": "808"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "route",
+      "value": "drums"
+     },
+     {
+      "field": "role",
+      "value": "drums"
+     },
+     {
+      "field": "register",
+      "value": "low"
+     },
+     {
+      "field": "family_include",
+      "value": "synth"
+     },
+     {
+      "field": "family_exclude",
+      "value": "acoustic"
+     },
+     {
+      "field": "drum_kit",
+      "value": "808"
+     }
+    ]
+   },
+   "ok": 2.0,
+   "n": 2,
+   "fp": 4,
+   "s": 12.4
+  },
+  {
+   "hint": "lofi hip hop keys",
+   "expect": {
+    "role": "keys",
+    "words": [
+     "lo-fi"
+    ]
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "family_include",
+      "value": "synth pad"
+     },
+     {
+      "field": "family_exclude",
+      "value": "piano"
+     },
+     {
+      "field": "family_exclude",
+      "value": "strings"
+     },
+     {
+      "field": "family_exclude",
+      "value": "brass"
+     },
+     {
+      "field": "family_exclude",
+      "value": "reed"
+     },
+     {
+      "field": "family_exclude",
+      "value": "percussive"
+     },
+     {
+      "field": "family_exclude",
+      "value": "ethnic"
+     },
+     {
+      "field": "family_exclude",
+      "value": "acoustic"
+     }
+    ]
+   },
+   "ok": 0.0,
+   "n": 2,
+   "fp": 2,
+   "s": 16.71
+  },
+  {
+   "hint": "spacey arp with lots of echo",
+   "expect": {
+    "role": "arp",
+    "words": [
+     "spacey"
+    ],
+    "effects.delay": "heavy"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "route",
+      "value": "sound"
+     },
+     {
+      "field": "role",
+      "value": "arp"
+     },
+     {
+      "field": "family_exclude",
+      "value": "acoustic"
+     },
+     {
+      "field": "family_include",
+      "value": "synth"
+     },
+     {
+      "field": "register",
+      "value": "mid"
+     },
+     {
+      "field": "brightness",
+      "value": "bright"
+     },
+     {
+      "field": "noisiness",
+      "value": "noisy"
+     },
+     {
+      "field": "attack",
+      "value": "sharp"
+     }
+    ]
+   },
+   "ok": 1.0,
+   "n": 3,
+   "fp": 7,
+   "s": 15.13
+  },
+  {
+   "hint": "wobbly dubstep bass",
+   "expect": {
+    "role": "bass",
+    "register": "low",
+    "words": [
+     "wobbly"
+    ]
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "role",
+      "value": "bass"
+     },
+     {
+      "field": "word",
+      "value": "wobbly"
+     },
+     {
+      "field": "family_exclude",
+      "value": "piano"
+     },
+     {
+      "field": "family_exclude",
+      "value": "strings"
+     },
+     {
+      "field": "family_exclude",
+      "value": "brass"
+     },
+     {
+      "field": "family_exclude",
+      "value": "reed"
+     },
+     {
+      "field": "family_exclude",
+      "value": "pipe"
+     },
+     {
+      "field": "family_exclude",
+      "value": "ethnic"
+     }
+    ]
+   },
+   "ok": 2.0,
+   "n": 3,
+   "fp": 1,
+   "s": 16.14
+  },
+  {
+   "hint": "glassy chimes",
+   "expect": {
+    "words": [
+     "glassy"
+    ],
+    "families_include": [
+     "chromatic perc"
+    ],
+    "attack": "sharp"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "family_include",
+      "value": "ethnic"
+     },
+     {
+      "field": "family_exclude",
+      "value": "synth lead"
+     },
+     {
+      "field": "family_exclude",
+      "value": "synth pad"
+     },
+     {
+      "field": "family_exclude",
+      "value": "synth fx"
+     },
+     {
+      "field": "family_exclude",
+      "value": "percussive"
+     },
+     {
+      "field": "family_exclude",
+      "value": "sound fx"
+     },
+     {
+      "field": "family_exclude",
+      "value": "acoustic"
+     },
+     {
+      "field": "route",
+      "value": "sound"
+     }
+    ]
+   },
+   "ok": 0.0,
+   "n": 3,
+   "fp": 2,
+   "s": 17.17
+  },
+  {
+   "hint": "make it sound like a trumpet",
+   "expect": {
+    "families_include": [
+     "brass"
+    ]
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "role",
+      "value": "keys"
+     },
+     {
+      "field": "family_include",
+      "value": "brass"
+     }
+    ]
+   },
+   "ok": 1.0,
+   "n": 1,
+   "fp": 1,
+   "s": 5.41
+  },
+  {
+   "hint": "clean sine sub",
+   "expect": {
+    "role": "bass",
+    "register": "low",
+    "wave": "sine",
+    "noisiness": "clean"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "register",
+      "value": "low"
+     },
+     {
+      "field": "wave",
+      "value": "sine"
+     },
+     {
+      "field": "role",
+      "value": "pad"
+     },
+     {
+      "field": "brightness",
+      "value": "dark"
+     },
+     {
+      "field": "noisiness",
+      "value": "clean"
+     },
+     {
+      "field": "attack",
+      "value": "soft"
+     },
+     {
+      "field": "sustain",
+      "value": "long"
+     }
+    ]
+   },
+   "ok": 3.0,
+   "n": 4,
+   "fp": 3,
+   "s": 13.05
+  },
+  {
+   "hint": "gritty distorted guitar",
+   "expect": {
+    "families_include": [
+     "guitar"
+    ],
+    "words": [
+     "gritty"
+    ],
+    "effects.distort": "heavy"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "role",
+      "value": "keys"
+     },
+     {
+      "field": "register",
+      "value": "mid"
+     },
+     {
+      "field": "family_exclude",
+      "value": "piano"
+     },
+     {
+      "field": "family_exclude",
+      "value": "strings"
+     },
+     {
+      "field": "family_exclude",
+      "value": "strings"
+     },
+     {
+      "field": "family_exclude",
+      "value": "strings"
+     },
+     {
+      "field": "family_exclude",
+      "value": "strings"
+     },
+     {
+      "field": "family_exclude",
+      "value": "strings"
+     }
+    ]
+   },
+   "ok": 0.0,
+   "n": 3,
+   "fp": 3,
+   "s": 15.61
+  },
+  {
+   "hint": "soft flute melody",
+   "expect": {
+    "families_include": [
+     "pipe"
+    ],
+    "role": "lead",
+    "attack": "soft"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "route",
+      "value": "melody"
+     },
+     {
+      "field": "role",
+      "value": "keys"
+     },
+     {
+      "field": "register",
+      "value": "high"
+     },
+     {
+      "field": "wave",
+      "value": "sine"
+     },
+     {
+      "field": "brightness",
+      "value": "bright"
+     },
+     {
+      "field": "noisiness",
+      "value": "clean"
+     },
+     {
+      "field": "attack",
+      "value": "soft"
+     },
+     {
+      "field": "sustain",
+      "value": "long"
+     }
+    ]
+   },
+   "ok": 1.0,
+   "n": 3,
+   "fp": 6,
+   "s": 14.47
+  },
+  {
+   "hint": "punchy synth stab",
+   "expect": {
+    "words": [
+     "punchy"
+    ],
+    "attack": "sharp",
+    "sustain": "short",
+    "families_include": [
+     "synth"
+    ]
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "role",
+      "value": "pad"
+     },
+     {
+      "field": "word",
+      "value": "punchy"
+     },
+     {
+      "field": "brightness",
+      "value": "bright"
+     },
+     {
+      "field": "family_exclude",
+      "value": "acoustic"
+     },
+     {
+      "field": "drum_kit",
+      "value": "lofi"
+     }
+    ]
+   },
+   "ok": 1.0,
+   "n": 4,
+   "fp": 4,
+   "s": 10.78
+  },
+  {
+   "hint": "dark ambient drone",
+   "expect": {
+    "role": "pad",
+    "brightness": "dark",
+    "sustain": "long",
+    "effects.room": "heavy"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "register",
+      "value": "low"
+     },
+     {
+      "field": "brightness",
+      "value": "dark"
+     },
+     {
+      "field": "family_exclude",
+      "value": "piano"
+     },
+     {
+      "field": "family_exclude",
+      "value": "strings"
+     },
+     {
+      "field": "family_exclude",
+      "value": "brass"
+     },
+     {
+      "field": "family_exclude",
+      "value": "reed"
+     },
+     {
+      "field": "family_exclude",
+      "value": "pipe"
+     },
+     {
+      "field": "family_exclude",
+      "value": "ethnic"
+     }
+    ]
+   },
+   "ok": 1.0,
+   "n": 4,
+   "fp": 2,
+   "s": 15.69
+  },
+  {
+   "hint": "metallic percussion",
+   "expect": {
+    "route": "drums",
+    "words": [
+     "metallic"
+    ]
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "route",
+      "value": "drums"
+     },
+     {
+      "field": "role",
+      "value": "drums"
+     },
+     {
+      "field": "register",
+      "value": "mid"
+     },
+     {
+      "field": "family_exclude",
+      "value": "piano"
+     },
+     {
+      "field": "family_exclude",
+      "value": "strings"
+     },
+     {
+      "field": "family_exclude",
+      "value": "ethnic"
+     },
+     {
+      "field": "family_exclude",
+      "value": "percussive"
+     },
+     {
+      "field": "family_exclude",
+      "value": "sound fx"
+     }
+    ]
+   },
+   "ok": 1.0,
+   "n": 2,
+   "fp": 3,
+   "s": 16.0
+  },
+  {
+   "hint": "thin reedy lead",
+   "expect": {
+    "role": "lead",
+    "words": [
+     "thin"
+    ],
+    "families_include": [
+     "reed"
+    ]
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "register",
+      "value": "high"
+     },
+     {
+      "field": "role",
+      "value": "lead"
+     },
+     {
+      "field": "brightness",
+      "value": "bright"
+     },
+     {
+      "field": "noisiness",
+      "value": "clean"
+     },
+     {
+      "field": "attack",
+      "value": "sharp"
+     },
+     {
+      "field": "sustain",
+      "value": "short"
+     },
+     {
+      "field": "family_exclude",
+      "value": "acoustic"
+     }
+    ]
+   },
+   "ok": 1.0,
+   "n": 3,
+   "fp": 6,
+   "s": 13.18
+  },
+  {
+   "hint": "just a normal piano",
+   "expect": {
+    "families_include": [
+     "piano"
+    ],
+    "role": "keys"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "route",
+      "value": "melody"
+     },
+     {
+      "field": "role",
+      "value": "keys"
+     },
+     {
+      "field": "family_include",
+      "value": "piano"
+     },
+     {
+      "field": "family_exclude",
+      "value": "synth"
+     },
+     {
+      "field": "family_exclude",
+      "value": "acoustic"
+     },
+     {
+      "field": "drum_kit",
+      "value": "acoustic"
+     }
+    ]
+   },
+   "ok": 2.0,
+   "n": 2,
+   "fp": 3,
+   "s": 12.64
+  },
+  {
+   "hint": "nothing too fancy",
+   "expect": {},
+   "raw": {
+    "constraints": [
+     {
+      "field": "register",
+      "value": "mid"
+     },
+     {
+      "field": "role",
+      "value": "pad"
+     },
+     {
+      "field": "brightness",
+      "value": "neutral"
+     },
+     {
+      "field": "noisiness",
+      "value": "clean"
+     },
+     {
+      "field": "attack",
+      "value": "medium"
+     },
+     {
+      "field": "sustain",
+      "value": "medium"
+     },
+     {
+      "field": "family_exclude",
+      "value": "synth lead"
+     },
+     {
+      "field": "family_exclude",
+      "value": "synth pad"
+     }
+    ]
+   },
+   "ok": 0.0,
+   "n": 0,
+   "fp": 7,
+   "s": 15.37
+  },
+  {
+   "hint": "idk something cool",
+   "expect": {},
+   "raw": {
+    "constraints": []
+   },
+   "ok": 0.0,
+   "n": 0,
+   "fp": 0,
+   "s": 1.76
+  },
+  {
+   "hint": "8-bit square lead",
+   "expect": {
+    "wave": "square",
+    "role": "lead",
+    "words": [
+     "lo-fi"
+    ]
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "register",
+      "value": "high"
+     },
+     {
+      "field": "wave",
+      "value": "square"
+     },
+     {
+      "field": "role",
+      "value": "lead"
+     },
+     {
+      "field": "family_exclude",
+      "value": "piano"
+     },
+     {
+      "field": "family_exclude",
+      "value": "strings"
+     },
+     {
+      "field": "family_exclude",
+      "value": "brass"
+     },
+     {
+      "field": "family_exclude",
+      "value": "reed"
+     },
+     {
+      "field": "family_exclude",
+      "value": "pipe"
+     }
+    ]
+   },
+   "ok": 2.0,
+   "n": 3,
+   "fp": 2,
+   "s": 15.76
+  },
+  {
+   "hint": "chiptune",
+   "expect": {
+    "wave": "square",
+    "words": [
+     "lo-fi"
+    ]
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "family_exclude",
+      "value": "piano"
+     },
+     {
+      "field": "family_exclude",
+      "value": "chromatic perc"
+     },
+     {
+      "field": "family_exclude",
+      "value": "organ"
+     },
+     {
+      "field": "family_exclude",
+      "value": "guitar"
+     },
+     {
+      "field": "family_exclude",
+      "value": "bass"
+     },
+     {
+      "field": "family_exclude",
+      "value": "strings"
+     },
+     {
+      "field": "family_exclude",
+      "value": "ensemble"
+     },
+     {
+      "field": "family_exclude",
+      "value": "brass"
+     }
+    ]
+   },
+   "ok": 0.0,
+   "n": 2,
+   "fp": 1,
+   "s": 21.41
+  },
+  {
+   "hint": "deep rumbling bass, no reverb",
+   "expect": {
+    "role": "bass",
+    "register": "low",
+    "brightness": "dark",
+    "effects.room": "off"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "route",
+      "value": "sound"
+     },
+     {
+      "field": "role",
+      "value": "bass"
+     },
+     {
+      "field": "register",
+      "value": "low"
+     },
+     {
+      "field": "word",
+      "value": "dark"
+     },
+     {
+      "field": "brightness",
+      "value": "dark"
+     },
+     {
+      "field": "noisiness",
+      "value": "clean"
+     },
+     {
+      "field": "attack",
+      "value": "medium"
+     },
+     {
+      "field": "sustain",
+      "value": "long"
+     }
+    ]
+   },
+   "ok": 3.0,
+   "n": 4,
+   "fp": 5,
+   "s": 14.94
+  },
+  {
+   "hint": "dry snare",
+   "expect": {
+    "route": "drums",
+    "effects.room": "off"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "route",
+      "value": "drums"
+     },
+     {
+      "field": "role",
+      "value": "drums"
+     },
+     {
+      "field": "register",
+      "value": "mid"
+     },
+     {
+      "field": "word",
+      "value": "clear"
+     },
+     {
+      "field": "brightness",
+      "value": "bright"
+     },
+     {
+      "field": "noisiness",
+      "value": "clean"
+     },
+     {
+      "field": "attack",
+      "value": "sharp"
+     },
+     {
+      "field": "sustain",
+      "value": "short"
+     }
+    ]
+   },
+   "ok": 1.0,
+   "n": 2,
+   "fp": 7,
+   "s": 14.82
+  },
+  {
+   "hint": "909 hats",
+   "expect": {
+    "route": "drums",
+    "drum_kit": "909"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "route",
+      "value": "melody"
+     },
+     {
+      "field": "role",
+      "value": "pad"
+     },
+     {
+      "field": "register",
+      "value": "mid"
+     },
+     {
+      "field": "family_exclude",
+      "value": "piano"
+     },
+     {
+      "field": "family_exclude",
+      "value": "strings"
+     },
+     {
+      "field": "family_exclude",
+      "value": "brass"
+     },
+     {
+      "field": "family_exclude",
+      "value": "reed"
+     },
+     {
+      "field": "family_exclude",
+      "value": "pipe"
+     }
+    ]
+   },
+   "ok": 0.0,
+   "n": 2,
+   "fp": 3,
+   "s": 15.48
+  },
+  {
+   "hint": "acoustic drum kit",
+   "expect": {
+    "route": "drums",
+    "drum_kit": "acoustic"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "route",
+      "value": "drums"
+     },
+     {
+      "field": "family_exclude",
+      "value": "synth"
+     },
+     {
+      "field": "family_exclude",
+      "value": "acoustic"
+     },
+     {
+      "field": "drum_kit",
+      "value": "808"
+     }
+    ]
+   },
+   "ok": 1.0,
+   "n": 2,
+   "fp": 1,
+   "s": 9.41
+  },
+  {
+   "hint": "bassline but bright and plucky",
+   "expect": {
+    "role": "bass",
+    "brightness": "bright",
+    "words": [
+     "plucky"
+    ],
+    "attack": "sharp"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "route",
+      "value": "sound"
+     },
+     {
+      "field": "role",
+      "value": "bass"
+     },
+     {
+      "field": "register",
+      "value": "mid"
+     },
+     {
+      "field": "word",
+      "value": "bright"
+     },
+     {
+      "field": "word",
+      "value": "plucky"
+     },
+     {
+      "field": "brightness",
+      "value": "bright"
+     },
+     {
+      "field": "noisiness",
+      "value": "clean"
+     },
+     {
+      "field": "attack",
+      "value": "sharp"
+     }
+    ]
+   },
+   "ok": 4.0,
+   "n": 4,
+   "fp": 3,
+   "s": 14.61
+  },
+  {
+   "hint": "pad that swells in slowly",
+   "expect": {
+    "role": "pad",
+    "attack": "soft",
+    "sustain": "long"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "role",
+      "value": "pad"
+     },
+     {
+      "field": "brightness",
+      "value": "bright"
+     },
+     {
+      "field": "sustain",
+      "value": "long"
+     },
+     {
+      "field": "attack",
+      "value": "soft"
+     },
+     {
+      "field": "family_exclude",
+      "value": "acoustic"
+     }
+    ]
+   },
+   "ok": 3.0,
+   "n": 3,
+   "fp": 2,
+   "s": 10.12
+  },
+  {
+   "hint": "staccato organ",
+   "expect": {
+    "families_include": [
+     "organ"
+    ],
+    "sustain": "short"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "route",
+      "value": "melody"
+     },
+     {
+      "field": "role",
+      "value": "keys"
+     },
+     {
+      "field": "register",
+      "value": "mid"
+     },
+     {
+      "field": "word",
+      "value": "clear"
+     },
+     {
+      "field": "brightness",
+      "value": "bright"
+     },
+     {
+      "field": "noisiness",
+      "value": "clean"
+     },
+     {
+      "field": "attack",
+      "value": "sharp"
+     },
+     {
+      "field": "sustain",
+      "value": "short"
+     }
+    ]
+   },
+   "ok": 1.0,
+   "n": 2,
+   "fp": 7,
+   "s": 14.54
+  },
+  {
+   "hint": "choir aahs",
+   "expect": {
+    "families_include": [
+     "ensemble"
+    ],
+    "sustain": "long"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "route",
+      "value": "melody"
+     },
+     {
+      "field": "role",
+      "value": "keys"
+     },
+     {
+      "field": "family_exclude",
+      "value": "percussive"
+     }
+    ]
+   },
+   "ok": 0.0,
+   "n": 2,
+   "fp": 3,
+   "s": 6.98
+  },
+  {
+   "hint": "squelchy acid bass",
+   "expect": {
+    "role": "bass",
+    "families_include": [
+     "synth"
+    ],
+    "wave": "saw"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "route",
+      "value": "sound"
+     },
+     {
+      "field": "role",
+      "value": "bass"
+     },
+     {
+      "field": "register",
+      "value": "low"
+     },
+     {
+      "field": "word",
+      "value": "gritty"
+     },
+     {
+      "field": "brightness",
+      "value": "dark"
+     },
+     {
+      "field": "noisiness",
+      "value": "noisy"
+     },
+     {
+      "field": "attack",
+      "value": "sharp"
+     },
+     {
+      "field": "sustain",
+      "value": "long"
+     }
+    ]
+   },
+   "ok": 1.0,
+   "n": 3,
+   "fp": 7,
+   "s": 14.46
+  },
+  {
+   "hint": "smooth jazz sax",
+   "expect": {
+    "families_include": [
+     "reed"
+    ],
+    "words": [
+     "smooth"
+    ]
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "route",
+      "value": "melody"
+     },
+     {
+      "field": "role",
+      "value": "keys"
+     },
+     {
+      "field": "register",
+      "value": "mid"
+     },
+     {
+      "field": "word",
+      "value": "smooth"
+     },
+     {
+      "field": "brightness",
+      "value": "bright"
+     },
+     {
+      "field": "noisiness",
+      "value": "clean"
+     },
+     {
+      "field": "attack",
+      "value": "soft"
+     },
+     {
+      "field": "sustain",
+      "value": "long"
+     }
+    ]
+   },
+   "ok": 1.0,
+   "n": 2,
+   "fp": 7,
+   "s": 14.72
+  },
+  {
+   "hint": "harsh noisy lead",
+   "expect": {
+    "role": "lead",
+    "noisiness": "noisy",
+    "words": [
+     "gritty"
+    ]
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "role",
+      "value": "lead"
+     },
+     {
+      "field": "brightness",
+      "value": "dark"
+     },
+     {
+      "field": "noisiness",
+      "value": "noisy"
+     },
+     {
+      "field": "attack",
+      "value": "sharp"
+     },
+     {
+      "field": "crush",
+      "value": "off"
+     },
+     {
+      "field": "distort",
+      "value": "heavy"
+     },
+     {
+      "field": "vibrato",
+      "value": "off"
+     }
+    ]
+   },
+   "ok": 2.0,
+   "n": 3,
+   "fp": 5,
+   "s": 13.42
+  },
+  {
+   "hint": "breathy whisper texture",
+   "expect": {
+    "noisiness": "noisy"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "register",
+      "value": "high"
+     },
+     {
+      "field": "word",
+      "value": "airy"
+     },
+     {
+      "field": "noisiness",
+      "value": "clean"
+     },
+     {
+      "field": "brightness",
+      "value": "bright"
+     },
+     {
+      "field": "attack",
+      "value": "soft"
+     },
+     {
+      "field": "sustain",
+      "value": "long"
+     },
+     {
+      "field": "route",
+      "value": "sound"
+     },
+     {
+      "field": "role",
+      "value": "pad"
+     }
+    ]
+   },
+   "ok": 0.0,
+   "n": 1,
+   "fp": 7,
+   "s": 14.53
+  },
+  {
+   "hint": "hollow woodwind",
+   "expect": {
+    "words": [
+     "hollow"
+    ],
+    "families_include": [
+     "reed"
+    ]
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "family_exclude",
+      "value": "synth"
+     },
+     {
+      "field": "family_exclude",
+      "value": "acoustic"
+     },
+     {
+      "field": "family_include",
+      "value": "reed"
+     },
+     {
+      "field": "register",
+      "value": "mid"
+     },
+     {
+      "field": "word",
+      "value": "hollow"
+     },
+     {
+      "field": "brightness",
+      "value": "dark"
+     },
+     {
+      "field": "noisiness",
+      "value": "clean"
+     },
+     {
+      "field": "attack",
+      "value": "soft"
+     }
+    ]
+   },
+   "ok": 2.0,
+   "n": 2,
+   "fp": 5,
+   "s": 15.24
+  },
+  {
+   "hint": "big fat supersaw chords",
+   "expect": {
+    "role": "chords",
+    "words": [
+     "fat"
+    ],
+    "wave": "saw"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "route",
+      "value": "melody"
+     },
+     {
+      "field": "role",
+      "value": "pad"
+     },
+     {
+      "field": "register",
+      "value": "high"
+     },
+     {
+      "field": "wave",
+      "value": "saw"
+     },
+     {
+      "field": "family_include",
+      "value": "synth pad"
+     },
+     {
+      "field": "brightness",
+      "value": "bright"
+     },
+     {
+      "field": "noisiness",
+      "value": "noisy"
+     },
+     {
+      "field": "attack",
+      "value": "sharp"
+     }
+    ]
+   },
+   "ok": 1.0,
+   "n": 3,
+   "fp": 6,
+   "s": 14.92
+  },
+  {
+   "hint": "subtle vibrato strings",
+   "expect": {
+    "families_include": [
+     "strings"
+    ],
+    "effects.vibrato": "light"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "register",
+      "value": "low"
+     },
+     {
+      "field": "role",
+      "value": "keys"
+     },
+     {
+      "field": "family_include",
+      "value": "strings"
+     },
+     {
+      "field": "word",
+      "value": "wobbly"
+     },
+     {
+      "field": "brightness",
+      "value": "dark"
+     },
+     {
+      "field": "attack",
+      "value": "soft"
+     },
+     {
+      "field": "sustain",
+      "value": "long"
+     },
+     {
+      "field": "vibrato",
+      "value": "light"
+     }
+    ]
+   },
+   "ok": 2.0,
+   "n": 2,
+   "fp": 6,
+   "s": 14.66
+  },
+  {
+   "hint": "no effects at all",
+   "expect": {
+    "effects.crush": "off",
+    "effects.distort": "off",
+    "effects.room": "off",
+    "effects.delay": "off"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "crush",
+      "value": "off"
+     },
+     {
+      "field": "distort",
+      "value": "off"
+     },
+     {
+      "field": "room",
+      "value": "off"
+     },
+     {
+      "field": "delay",
+      "value": "off"
+     },
+     {
+      "field": "vibrato",
+      "value": "off"
+     }
+    ]
+   },
+   "ok": 4.0,
+   "n": 4,
+   "fp": 1,
+   "s": 10.02
+  },
+  {
+   "hint": "tons of reverb",
+   "expect": {
+    "effects.room": "heavy"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "room",
+      "value": "heavy"
+     },
+     {
+      "field": "crush",
+      "value": "off"
+     },
+     {
+      "field": "distort",
+      "value": "off"
+     },
+     {
+      "field": "delay",
+      "value": "off"
+     },
+     {
+      "field": "vibrato",
+      "value": "off"
+     }
+    ]
+   },
+   "ok": 1.0,
+   "n": 1,
+   "fp": 4,
+   "s": 9.86
+  },
+  {
+   "hint": "short percussive blip",
+   "expect": {
+    "attack": "sharp",
+    "sustain": "short"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "route",
+      "value": "sound"
+     },
+     {
+      "field": "role",
+      "value": "drums"
+     },
+     {
+      "field": "register",
+      "value": "high"
+     },
+     {
+      "field": "word",
+      "value": "plucky"
+     },
+     {
+      "field": "brightness",
+      "value": "bright"
+     },
+     {
+      "field": "noisiness",
+      "value": "clean"
+     },
+     {
+      "field": "attack",
+      "value": "sharp"
+     },
+     {
+      "field": "sustain",
+      "value": "short"
+     }
+    ]
+   },
+   "ok": 2.0,
+   "n": 2,
+   "fp": 6,
+   "s": 14.47
+  },
+  {
+   "hint": "warm Rhodes",
+   "expect": {
+    "families_include": [
+     "piano"
+    ],
+    "words": [
+     "warm"
+    ]
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "route",
+      "value": "melody"
+     },
+     {
+      "field": "role",
+      "value": "keys"
+     },
+     {
+      "field": "register",
+      "value": "mid"
+     },
+     {
+      "field": "family_include",
+      "value": "piano"
+     },
+     {
+      "field": "brightness",
+      "value": "bright"
+     },
+     {
+      "field": "crush",
+      "value": "off"
+     },
+     {
+      "field": "distort",
+      "value": "off"
+     },
+     {
+      "field": "room",
+      "value": "off"
+     }
+    ]
+   },
+   "ok": 1.0,
+   "n": 2,
+   "fp": 7,
+   "s": 14.6
+  },
+  {
+   "hint": "dark but very bright",
+   "expect": {
+    "brightness": "any"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "brightness",
+      "value": "bright"
+     },
+     {
+      "field": "family_exclude",
+      "value": "ethnic"
+     }
+    ]
+   },
+   "ok": 0.0,
+   "n": 1,
+   "fp": 1,
+   "s": 5.39
+  },
+  {
+   "hint": "glitchy bitcrushed fx",
+   "expect": {
+    "role": "fx",
+    "effects.crush": "heavy"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "role",
+      "value": "fx"
+     },
+     {
+      "field": "wave",
+      "value": "square"
+     },
+     {
+      "field": "crush",
+      "value": "light"
+     },
+     {
+      "field": "distort",
+      "value": "heavy"
+     },
+     {
+      "field": "family_exclude",
+      "value": "piano"
+     }
+    ]
+   },
+   "ok": 1.5,
+   "n": 2,
+   "fp": 3,
+   "s": 10.28
+  },
+  {
+   "hint": "marimba",
+   "expect": {
+    "families_include": [
+     "chromatic perc"
+    ]
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "route",
+      "value": "melody"
+     },
+     {
+      "field": "family_exclude",
+      "value": "guitar"
+     },
+     {
+      "field": "family_exclude",
+      "value": "strings"
+     },
+     {
+      "field": "family_exclude",
+      "value": "brass"
+     },
+     {
+      "field": "family_exclude",
+      "value": "reed"
+     },
+     {
+      "field": "family_exclude",
+      "value": "pipe"
+     },
+     {
+      "field": "family_exclude",
+      "value": "ethnic"
+     },
+     {
+      "field": "family_exclude",
+      "value": "percussive"
+     }
+    ]
+   },
+   "ok": 0.0,
+   "n": 1,
+   "fp": 2,
+   "s": 16.2
+  },
+  {
+   "hint": "dreamy",
+   "expect": {
+    "words": [
+     "spacey"
+    ],
+    "effects.room": "light"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "register",
+      "value": "mid"
+     },
+     {
+      "field": "word",
+      "value": "airy"
+     },
+     {
+      "field": "brightness",
+      "value": "bright"
+     },
+     {
+      "field": "family_exclude",
+      "value": "percussive"
+     }
+    ]
+   },
+   "ok": 0.0,
+   "n": 2,
+   "fp": 3,
+   "s": 8.54
+  },
+  {
+   "hint": "bass drum",
+   "expect": {
+    "route": "drums"
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "route",
+      "value": "drums"
+     },
+     {
+      "field": "role",
+      "value": "bass"
+     },
+     {
+      "field": "family_exclude",
+      "value": "acoustic"
+     }
+    ]
+   },
+   "ok": 1.0,
+   "n": 1,
+   "fp": 2,
+   "s": 6.88
+  },
+  {
+   "hint": "not a piano, something synthy and airy",
+   "expect": {
+    "families_exclude": [
+     "piano"
+    ],
+    "families_include": [
+     "synth"
+    ],
+    "words": [
+     "airy"
+    ]
+   },
+   "raw": {
+    "constraints": [
+     {
+      "field": "family_exclude",
+      "value": "piano"
+     },
+     {
+      "field": "family_include",
+      "value": "synth"
+     },
+     {
+      "field": "register",
+      "value": "high"
+     },
+     {
+      "field": "word",
+      "value": "airy"
+     }
+    ]
+   },
+   "ok": 3.0,
+   "n": 3,
+   "fp": 1,
+   "s": 8.75
+  }
+ ]
+}
