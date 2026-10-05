@@ -53,12 +53,17 @@ class ScoreServer:
                     res[key] = np.frombuffer(base64.b64decode(res[key]), dtype=np.float32)
         return r
 
+    def features(self, x, sr=24000):
+        b64 = base64.b64encode(np.asarray(x, np.float32).tobytes()).decode()
+        r = self._call(dict(op='features', pcm=b64, sr=sr))
+        return {k: (np.array([np.nan if v is None else v for v in r[k]]) if isinstance(r[k], list) else r[k]) for k in r}
+
     def score_audio(self, tid, x, opts=None):
         b64 = base64.b64encode(np.asarray(x, np.float32).tobytes()).decode()
         return self._call(dict(op='scoreaudio', id=tid, pcm=b64, opts=opts or {}))
 
-    def render(self, codes, cps, tail):
-        r = self._call(dict(op='render', codes=list(codes), cps=cps, tail=tail))
+    def render(self, codes, cps, tail, cycles=1):
+        r = self._call(dict(op='render', codes=list(codes), cps=cps, tail=tail, cycles=cycles))
         return [np.frombuffer(base64.b64decode(a), dtype=np.float32).astype(np.float64) for a in r['audio']]
 
     def close(self):

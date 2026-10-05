@@ -359,7 +359,8 @@ def plan(x, sr, info, yin):
                 split=0.5, pa2=0, pb2=0, pc2=1, patt2=0.01, pdec2=0.1, jump2=0)
     # notes: split at pitch steps / loudness dips; >= 2 notes -> one event per note, shared patch
     env_t = np.arange(len(ldb)) * lh / sr + fl / (2 * sr)
-    notes = segment_notes(f0_st, voiced, t, ldb, env_t) if pitched else []
+    # short percussive hits (a 'bumm' kick) are one event: their quick pitch drop is not two notes (owner, round 3)
+    notes = segment_notes(f0_st, voiced, t, ldb, env_t) if pitched and not (dur < 0.5 and att < 0.03) else []
     note_rel = [(m, a / dur, (b - a) / dur) for m, a, b in notes] if len(notes) >= 2 else None
     # within-note pitch bend of the take (semitones), used to protect pitch envelopes in simplification
     if note_rel:

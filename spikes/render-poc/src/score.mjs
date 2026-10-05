@@ -152,7 +152,17 @@ export function setTarget(id, samples, opts = {}) {
   });
   const feat = featuresOf(samples, L, o.sr);
   const featW = { ...FEAT_W, ...(o.featW ?? {}) };
-  targets.set(id, { L, per, o, feat, featW });
+  // Optional per-user profile (L16): the take's noisiness is read on the user's own mmm..hhh scale and mapped
+  // to a synth scale (tonal -8 .. noisy -1 log flatness); absolute brightness is compared against a synth
+  // target computed from the user's ooh..eee scale (alphaTarget, dB). No profile = default behaviour.
+  const pr = o.profile;
+  if (pr && pr.flat && pr.flat.hhh > pr.flat.mmm) {
+    for (let i = 0; i < feat.lflat.length; i++) {
+      const q = Math.min(1, Math.max(0, (feat.lflat[i] - pr.flat.mmm) / (pr.flat.hhh - pr.flat.mmm)));
+      feat.lflat[i] = -8 + 7 * q;
+    }
+  }
+  targets.set(id, { L, per, o, feat, featW, alphaTarget: pr ? pr.alphaTarget : undefined, flatMapped: !!(pr && pr.flat) });
   const voiced = feat.f0c.filter((v) => !Number.isNaN(v));
   return { L, sizes: per.map((p) => [p.n, p.frames, p.bins, p.edges.length]), mode: o.mode ?? 'mss',
            feat: { attack: feat.attack, voicedFrac: voiced.length / Math.max(1, feat.f0c.length), f0frames: feat.f0c.length,
@@ -389,24 +399,42 @@ export function featuresOf(x, L, sr = 24000) {
     if (loud[f] > peak) peak = loud[f];
   }
   for (let f = 0; f < nl; f++) loud[f] = Math.max(-60, loud[f] - peak);
-  // attack: first frame above -30 dB to first frame above -3 dB
-  let a0 = -1, a1 = -1;
-  for (let f = 0; f < nl; f++) {
-    if (a0 < 0 && loud[f] > -30) a0 = f;
-    if (a1 < 0 && loud[f] > -3) { a1 = f; break; }
+  // attack: median over note onsets (a rise above -30 dB after a dip) of the time to within 3 dB of the
+  // local peak (next 200 ms). For a single sound this is the -30 -> -3 dB rise; for lines it's per note.
+  const atks = [];
+  let armed = true;
+  for (let f = 1; f < nl; f++) {
+    if (loud[f] < -35) armed = true;
+    let dip = loud[f]; for (let k = Math.max(0, f - 16); k < f; k++) dip = Math.min(dip, loud[k]);
+    if ((armed && loud[f] > -30) || (loud[f] > -25 && loud[f] - dip > 12 && armed !== 'off')) {
+      const end = Math.min(nl, f + Math.round(0.2 * sr / lh));
+      let pk = -60, pi = f;
+      for (let k = f; k < end; k++) if (loud[k] > pk) { pk = loud[k]; pi = k; }
+      let k3 = f; while (k3 < pi && loud[k3] < pk - 3) k3++;
+      atks.push(Math.max(0, (k3 - f) * lh) / sr);
+      armed = false;
+      f = pi; // skip to the peak of this note
+      continue;
+    }
   }
-  const attack = Math.max(0, (a1 - a0) * lh) / sr;
+  atks.sort((a, b) => a - b);
+  const attack = atks.length ? atks[atks.length >> 1] : 0;
   // spectral centroid (log2 Hz) and log flatness from a 1024-point STFT, hop 256
   const { mag, frames, bins } = stftMag(x, 1024, L);
-  const cent = new Float64Array(frames), lflat = new Float64Array(frames), pw = new Float64Array(frames);
+  const cent = new Float64Array(frames), lflat = new Float64Array(frames), pw = new Float64Array(frames), alpha = new Float64Array(frames);
   const kLo = Math.max(1, Math.round((90 * 1024) / sr)), kHi = Math.min(bins - 1, Math.round((10000 * 1024) / sr));
+  const kA0 = Math.round((1500 * 1024) / sr), kA1 = Math.min(bins - 1, Math.round((6000 * 1024) / sr));
   let pmax = 0;
   for (let f = 0; f < frames; f++) {
-    let p = 0, pc = 0, lg = 0;
+    let p = 0, pc = 0, lg = 0, pa = 0;
     for (let k = kLo; k <= kHi; k++) {
       const v = mag[f * bins + k] * mag[f * bins + k] + 1e-12;
       p += v; pc += v * k; lg += Math.log(v);
+      if (k >= kA0 && k <= kA1) pa += v;
     }
+    // upper-band energy ratio (1.5-6 kHz vs 90 Hz-10 kHz), a voice-brightness measure that orders
+    // ooh < ahh < eee correctly (the power centroid does not: "ee" has a strong low F1); floor -45 dB
+    alpha[f] = Math.max(-45, 10 * Math.log10(pa / p));
     const nk = kHi - kLo + 1;
     cent[f] = Math.log2(((pc / p) * sr) / 1024);
     lflat[f] = lg / nk - Math.log(p / nk);
@@ -426,7 +454,7 @@ export function featuresOf(x, L, sr = 24000) {
   const lastOk = Math.floor((L / 3 - 0.03 * 8000 - 2 * 200) / 120);
   const raw = f0.map((v, i) => (Number.isNaN(v) || i > lastOk ? NaN : 1200 * Math.log2(v / 440)));
   const f0c = median3(octaveFix(raw));
-  return { loud, attack, cent, lflat, pw, f0c };
+  return { loud, attack, cent, lflat, pw, f0c, alpha };
 }
 
 export const FEAT_W = { loud: 1, f0: 1.5, voicing: 0.5, cent: 1, centAbs: 0.8, flat: 0.7, att: 0.5 };
@@ -475,13 +503,21 @@ export function featLoss(T, C, w = FEAT_W, residual = false) {
     if (mask[i]) {
       // a silent candidate frame gets the worst plausible values instead of garbage
       const cc = C.pw[i] > -60 ? C.cent[i] : mc + 3, cf = C.pw[i] > -60 ? C.lflat[i] : 0;
-      dc = cc - mc - (T.cent[i] - mt); df = (cf - T.lflat[i]) / 3;
+      dc = cc - mc - (T.cent[i] - mt);
+      const dfl = cf - T.lflat[i];
+      df = (T.flatMapped ? Math.sign(dfl) * Math.max(0, Math.abs(dfl) - 1.5) : dfl) / 3;
       sc += Math.abs(dc); sf += Math.abs(df);
     }
     if (res) { res.push(dc * cw); res.push(df * fw); }
   }
   const cent = nm ? sc / nm : 0, flat = nm ? sf / nm : 0;
-  const centAbs = Math.max(0, Math.abs(ac - at) - 0.3); // dead zone +-0.3 octave (was 0.5; round 1: bright 'ee' fit too dark)
+  let centAbs = Math.max(0, Math.abs(ac - at) - 0.3); // dead zone +-0.3 octave (was 0.5; round 1: bright 'ee' fit too dark)
+  if (T.alphaTarget !== undefined && C.alpha) { // profile: candidate brightness vs the user-mapped synth target (dB)
+    let wa2 = 0, am = 0;
+    for (let i = 0; i < nf; i++) if (mask[i] && C.pw[i] > -60) { const q = 10 ** (0.03 * T.pw[i]); wa2 += q; am += q * C.alpha[i]; }
+    am = wa2 > 0 ? am / wa2 : -45;
+    centAbs = Math.max(0, Math.abs(am - T.alphaTarget) - 3) / 10;
+  }
   if (res) res.push(centAbs * Math.sqrt(w.centAbs));
   // f0 contour: per frame, semitone error / 2 (clipped at an octave) where both are voiced;
   // 0.5 per frame where exactly one of them is voiced (voicing term)

@@ -1,0 +1,15 @@
+{
+ "_about": "Round 2: fixes from picks_v1 notes (airy: less noise; glassy: delicate, more reverb) and intensity variants (A subtle, B the round-1 pick, C stronger; order shown is fixed, which one is the round-1 pick is not revealed on the page).",
+ "phrase": "note(\"c3 e3 g3 c4\")",
+ "words": {
+  "airy":    ["{P}.s(\"sine\").noise(0.12).attack(0.15).room(0.3)", "{P}.s(\"triangle\").noise(0.08).lpf(3000).attack(0.12).room(0.35)", "stack({P}.s(\"sine\").attack(0.15), s(\"white*4\").hpf(4000).gain(0.05).attack(0.15).release(0.2)).room(0.3)"],
+  "glassy":  ["{P}.s(\"sine\").fm(1.2).fmh(7).decay(1.5).sustain(0).room(0.6).gain(0.7)", "{P}.s(\"triangle\").fm(1).fmh(7).lpf(6000).decay(1.5).sustain(0).room(0.6)", "{P}.s(\"sine\").fm(0.8).fmh(5).attack(0.01).decay(1.8).sustain(0).room(0.7).roomsize(0.8)"],
+  "buzzy":   ["{P}.s(\"sawtooth\").lpf(2500)", "{P}.s(\"sawtooth\").lpf(4000).lpq(2)", "{P}.s(\"sawtooth\").lpf(7000).lpq(4).distort(0.3)"],
+  "warm":    ["{P}.s(\"triangle\").lpf(2500).room(0.15)", "{P}.s(\"triangle\").lpf(1500).room(0.2)", "{P}.s(\"triangle\").lpf(900).room(0.3).attack(0.03)"],
+  "gritty":  ["{P}.s(\"sawtooth\").coarse(4)", "{P}.s(\"sawtooth\").coarse(8)", "{P}.s(\"sawtooth\").coarse(16).crush(6)"],
+  "wobbly":  ["{P}.s(\"sawtooth\").vib(5).vibmod(0.4)", "{P}.s(\"sawtooth\").vib(6).vibmod(1)", "{P}.s(\"sawtooth\").vib(7).vibmod(2)"],
+  "fat":     ["{P}.s(\"sawtooth\").lpf(1800).superimpose(x => x.add(note(-12)))", "{P}.s(\"sawtooth\").lpf(1800).distort(0.3).superimpose(x => x.add(note(-12)))", "{P}.s(\"supersaw\").unison(7).detune(0.25).lpf(2000).distort(0.3).superimpose(x => x.add(note(-12)))"],
+  "punchy":  ["{P}.s(\"square\").penv(6).pdecay(0.03).decay(0.2).sustain(0.3)", "{P}.s(\"square\").penv(12).pdecay(0.03).decay(0.2).sustain(0.3)", "{P}.s(\"square\").penv(18).pdecay(0.02).decay(0.15).sustain(0.25).distort(0.4)"],
+  "metallic":["{P}.s(\"square\").fm(1).fmh(3.5).decay(0.4).sustain(0)", "{P}.s(\"square\").fm(2).fmh(3.5).decay(0.4).sustain(0)", "{P}.s(\"square\").fm(4).fmh(3.5).decay(0.4).sustain(0)"]
+ }
+}

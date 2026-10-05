@@ -32,7 +32,7 @@ import {
 import { SuperdoughAudioController } from 'superdough/superdoughoutput.mjs';
 import { getNoiseBuffer } from 'superdough/noise.mjs';
 import { installSeededRandom } from './seed.mjs';
-import { setTarget, scoreSamples, targetLength, hasTarget, stftMag, decimate2 } from './score.mjs';
+import { setTarget, scoreSamples, targetLength, hasTarget, stftMag, decimate2, featuresOf } from './score.mjs';
 export { setTarget, scoreSamples, targetLength, hasTarget, stftMag };
 const nativeRandom = Math.random;
 
@@ -342,6 +342,13 @@ export function b64ToF32(b64) {
 export function scoreAudioB64(id, b64, opts = {}) {
   const s = scoreSamples(id, Float64Array.from(b64ToF32(b64)), opts);
   return { loss: s.loss, parts: s.parts, sc: s.sc, logl1: s.logl1 };
+}
+// Raw feature tracks (same definitions as the loss) for analysis, e.g. building a user's calibration profile.
+export function featuresB64(b64, sr = 24000) {
+  const x = Float64Array.from(b64ToF32(b64));
+  const F = featuresOf(x, x.length, sr);
+  const arr = (a) => Array.from(a, (v) => (Number.isNaN(v) ? null : +v.toFixed(5)));
+  return { attack: F.attack, loud: arr(F.loud), cent: arr(F.cent), lflat: arr(F.lflat), pw: arr(F.pw), f0c: arr(F.f0c), alpha: arr(F.alpha) };
 }
 export function setTargetB64(id, b64, opts) {
   return setTarget(id, Float64Array.from(b64ToF32(b64)), opts);

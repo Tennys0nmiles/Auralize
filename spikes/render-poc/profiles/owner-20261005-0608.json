@@ -1,0 +1,66 @@
+{
+ "user": "owner",
+ "session": "owner-20261005-0608",
+ "created": "2026-10-05 06:50",
+ "note": "Per-user calibration profile (L16). Optional input to the search; not a global default.",
+ "noise_floor_dbfs": -77.2,
+ "brightness_oct_above_f0": {
+  "ooh": 1.298,
+  "ahh": 2.1,
+  "eee": 1.768
+ },
+ "alpha_db": {
+  "ooh": -26.65,
+  "ahh": -20.64,
+  "eee": -14.68
+ },
+ "log_flatness": {
+  "mmm": -6.295,
+  "hhh": -2.886
+ },
+ "comfort_midi": 44.19,
+ "range_midi": [
+  40.16,
+  63.87
+ ],
+ "wobble": {
+  "drift_st_per_s": -0.047,
+  "jitter_cents": 12.5,
+  "vibrato_depth_st": 0.0,
+  "vibrato_rate_hz": null
+ },
+ "timing": {
+  "offset_ms": 230,
+  "spread_ms": 26,
+  "per_syllable": {
+   "ta": {
+    "offsets_ms": [
+     243
+    ],
+    "onsets_in_count_in": 0,
+    "attack_ms": [
+     75
+    ]
+   },
+   "ma": {
+    "offsets_ms": [
+     223,
+     172,
+     230,
+     238
+    ],
+    "onsets_in_count_in": 0,
+    "attack_ms": [
+     105,
+     115,
+     100,
+     60
+    ]
+   }
+  }
+ },
+ "attack_ms": {
+  "ta": 75,
+  "ma": 102
+ }
+}

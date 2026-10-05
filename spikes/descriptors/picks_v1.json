@@ -1,0 +1,12 @@
+{
+ "_about": "Owner picks on words_v1 (2026-10-05): best of 3 Strudel patches per timbre word. 'Pretty good overall.'",
+ "buzzy": {"pick": "A"}, "clear": {"pick": "C"}, "warm": {"pick": "B"}, "bright": {"pick": "A"},
+ "dark": {"pick": "B", "note": "B and C the same"},
+ "airy": {"pick": "C", "note": "while c is best all three have way too big a spread/static noise filling the background"},
+ "metallic": {"pick": "B"}, "hollow": {"pick": "B"}, "gritty": {"pick": "C"}, "smooth": {"pick": "A"},
+ "plucky": {"pick": "C", "note": "B also plucky but is a cleaner pluck"}, "punchy": {"pick": "B"}, "wobbly": {"pick": "A"},
+ "glassy": {"pick": "B", "note": "A very much chimey/bell-sounding. B most glassy but is too harsh it should have more reverb and be delicate sounding?"},
+ "fat": {"pick": "B"}, "thin": {"pick": "A", "note": "A and B same, all three fine"},
+ "lo-fi": {"pick": "C", "note": "A and C both decent"},
+ "spacey": {"pick": "C", "note": "C and A spacey in different ways: A more tech-buzz space, C is like open galaxy space"}
+}

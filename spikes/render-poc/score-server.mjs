@@ -37,6 +37,9 @@ async function handle(job) {
     }));
     return { results: chunks.flatMap((c) => c.results), ms: performance.now() - t0, pageMs: chunks.map((c) => Math.round(c.ms)), scoreMs: chunks.map((c) => Math.round(c.scoreMs)), evalMs: chunks.map((c) => Math.round(c.evalMs ?? 0)), launchMs: chunks.map((c) => Math.round(c.launchMs ?? 0)), waitMs: chunks.map((c) => Math.round(c.waitMs ?? 0)) };
   }
+  if (job.op === 'features') {
+    return pages[0].page.evaluate(([d, sr]) => window.auralize.featuresB64(d, sr), [job.pcm, job.sr ?? 24000]);
+  }
   if (job.op === 'scoreaudio') {
     return pages[0].page.evaluate(([i, d, o]) => window.auralize.scoreAudioB64(i, d, o), [job.id, job.pcm, job.opts ?? {}]);
   }
@@ -46,7 +49,7 @@ async function handle(job) {
     await Promise.all(pages.map(async (p) => {
       while (next < job.codes.length) {
         const i = next++;
-        const r = await p.render(job.codes[i], { begin: 0, end: 1, cps: job.cps, tail: job.tail, seed: job.seed ?? 1 });
+        const r = await p.render(job.codes[i], { begin: 0, end: job.cycles ?? 1, cps: job.cps, tail: job.tail, seed: job.seed ?? 1 });
         out[i] = Buffer.from(r.channels[0].buffer, r.channels[0].byteOffset, r.channels[0].byteLength).toString('base64');
       }
     }));

@@ -1,0 +1,112 @@
+{
+ "_about": "Timbre-word reference library (L15 grounding). code = owner-picked patch on the shared phrase {P}; alternates/senses noted. Updated per round.",
+ "phrase": "note(\"c3 e3 g3 c4\")",
+ "version": 1,
+ "words": {
+  "buzzy": {
+   "code": "{P}.s(\"sawtooth\").lpf(4000).lpq(2)",
+   "round": 1,
+   "note": ""
+  },
+  "clear": {
+   "code": "{P}.s(\"sine\").fm(0.3).fmh(2)",
+   "round": 1,
+   "note": ""
+  },
+  "warm": {
+   "code": "{P}.s(\"triangle\").lpf(1500).room(0.2)",
+   "round": 1,
+   "note": ""
+  },
+  "bright": {
+   "code": "{P}.s(\"sawtooth\").lpf(12000)",
+   "round": 1,
+   "note": ""
+  },
+  "dark": {
+   "code": "{P}.s(\"triangle\").lpf(600)",
+   "round": 1,
+   "note": "B and C the same"
+  },
+  "airy": {
+   "code": "{P}.s(\"sine\").noise(0.3).attack(0.2).room(0.4)",
+   "round": 1,
+   "note": "while c is best all three have way too big a spread/static noise filling the background",
+   "todo": "much less background noise"
+  },
+  "metallic": {
+   "code": "{P}.s(\"square\").fm(2).fmh(3.5).decay(0.4).sustain(0)",
+   "round": 1,
+   "note": ""
+  },
+  "hollow": {
+   "code": "{P}.s(\"triangle\")",
+   "round": 1,
+   "note": ""
+  },
+  "gritty": {
+   "code": "{P}.s(\"sawtooth\").coarse(8)",
+   "round": 1,
+   "note": ""
+  },
+  "smooth": {
+   "code": "{P}.s(\"sine\").attack(0.1).release(0.3)",
+   "round": 1,
+   "note": ""
+  },
+  "plucky": {
+   "code": "{P}.s(\"square\").decay(0.1).sustain(0).lpf(2000)",
+   "round": 1,
+   "note": "B also plucky but is a cleaner pluck",
+   "alternates": {
+    "cleaner pluck": "{P}.s(\"triangle\").decay(0.2).sustain(0)"
+   }
+  },
+  "punchy": {
+   "code": "{P}.s(\"square\").penv(12).pdecay(0.03).decay(0.2).sustain(0.3)",
+   "round": 1,
+   "note": ""
+  },
+  "wobbly": {
+   "code": "{P}.s(\"sawtooth\").vib(6).vibmod(1)",
+   "round": 1,
+   "note": ""
+  },
+  "glassy": {
+   "code": "{P}.s(\"triangle\").fm(2).fmh(7).decay(1.2).sustain(0).room(0.3)",
+   "round": 1,
+   "note": "A very much chimey/bell-sounding. B most glassy but is too harsh it should have more reverb and be delicate sounding?",
+   "alternates": {
+    "chimey/bell": "{P}.s(\"sine\").fm(1).fmh(3.5).decay(1).sustain(0)"
+   },
+   "todo": "less harsh, more reverb, delicate"
+  },
+  "fat": {
+   "code": "{P}.s(\"sawtooth\").lpf(1800).distort(0.3).superimpose(x => x.add(note(-12)))",
+   "round": 1,
+   "note": ""
+  },
+  "thin": {
+   "code": "{P}.s(\"sawtooth\").hpf(2000)",
+   "round": 1,
+   "note": "A and B same, all three fine"
+  },
+  "lo-fi": {
+   "code": "{P}.s(\"square\").coarse(12).room(0.3)",
+   "round": 1,
+   "note": "A and C both decent",
+   "alternates": {
+    "also decent": "{P}.s(\"sawtooth\").crush(4).coarse(4)"
+   }
+  },
+  "spacey": {
+   "code": "{P}.s(\"triangle\").vib(0.5).vibmod(0.3).room(0.9).attack(0.3)",
+   "round": 1,
+   "note": "C and A spacey in different ways: A more tech-buzz space, C is like open galaxy space",
+   "senses": {
+    "open galaxy space": "{P}.s(\"triangle\").vib(0.5).vibmod(0.3).room(0.9).attack(0.3)",
+    "tech-buzz space": "{P}.s(\"supersaw\").unison(5).detune(0.2).lpf(2000).room(0.8).roomsize(0.9)"
+   }
+  }
+ }
+}

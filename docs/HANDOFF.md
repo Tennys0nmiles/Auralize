@@ -98,6 +98,9 @@ Owner stopped for the night mid-session. Everything below is committed; big file
 - **Scope:**
   - the real use case is **lines of a track (1+ bars)**, not 1-second clips;
   - brightness etc. are only imitated relative to the user's own voice, hence calibration.
+- **Calibration is per user and optional, never hardwired.** The owner's profile is a test of
+  personalization, at most a seed for a default baseline until more voices exist. The pipeline
+  takes a profile file as input. Evaluate with vs without a profile.
 - **Housekeeping:**
   - watch token use;
   - avoid subagents unless asked;
