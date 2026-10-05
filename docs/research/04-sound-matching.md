@@ -939,6 +939,52 @@ What it shows:
 
 Results: `/mnt/data/Auralize/renders/pod1/` (all pod runs), `/mnt/data/Auralize/renders/step_b_final/` (best of the two final runs per sound, chosen by the 48 kHz check, with `listen.html`), and `spikes/render-poc/results/step_b_*.json`.
 
+### 5.9 Listening round 1 (owner, 2026-10-05) and the fixes it led to
+**Ratings** ("Could the voice be imitating this synth?" 1–5, on the preview page, i.e. the laptop
+Step B run before simplification; raw JSON in `spikes/render-poc/results/listen_round1_preview.json`):
+- **5:** closed hat, kick, vocadito_4.
+- **4:** snare, vocadito_2, vocadito_37, vocadito_39.
+- **2:** open hat, hum 0143.
+- **1:** hum 0195.
+- **New fit vs the session-2 literal fit:** new preferred 7 times, old once (vocadito_2), "same" once.
+
+What the comments said, and what was changed (`synthtpl.py`, `step_b.py`, `score.mjs`):
+
+| comment | cause | fix |
+|---|---|---|
+| "voice was two discrete clear notes, fit had significant vibrato and legato slide" (both hums) | one-event templates can't play two notes, so the search faked the step with vibrato and slides | **note segmentation**: stable pitch plateaus (±0.6 st for ≥ 80 ms) become separate notes when they differ by ≥ 1 st and the change takes < 120 ms (a step, not a glide), or when the voice re-articulates (unvoiced gap > 50 ms or a > 9 dB loudness dip). The tone layer then plays `note("69.08@0.32 72.25@0.6 ~@0.075")` with one shared patch; a single-event structure still competes in case the split is wrong |
+| "new seems to consistently read voices as wavering far more than they do" (vocadito_2) | vibrato was initialised from the std of detrended f0, which is mostly jitter; octave errors in the analysis's own YIN inflated it further | vibrato only when a 3.5–9 Hz peak clearly dominates the contour spectrum (> 4× median) and is > 0.12 st deep; depth capped at 1.2× the measured value (0.1 st if none), rate at ±1.5 Hz of the measured rate; octave fix in the analysis too; a 3-frame median on both f0 tracks so jitter isn't a target |
+| "static sound because the clip cuts off … read as a high pitch spike at the end" (vocadito_37) | test excerpts end mid-note; the cut is a click with a garbage pitch | 20 ms fade-out when a take doesn't end in silence; pitch ignored in the last 30 ms of both tracks |
+| "would want the fit to bend a bit more like her 'ehwhyyy'" (vocadito_39) | the simplification pass can drop a pitch envelope worth < 3% of the loss | `no pitch env` is protected when the take bends ≥ 0.7 st inside a note; `no vibrato` is protected when vibrato was detected |
+
+Plus the **48 kHz final stage** from §5.8 point 4: the LM polish and the simplification now score 48 kHz renders (the playback rate, pages initialised at 48 kHz), decimated in the page by a 63-tap low-pass to the 24 kHz features. The broad rounds stay at 24 kHz.
+
+**Ratings of the final round-1 page** (pod v2, best of 2 runs; `results/listen_round1_final.json`):
+- **5:** closed hat, kick, snare, vocadito_2, vocadito_37, vocadito_4.
+- **4:** open hat, vocadito_39.
+- **3:** hum 0143.
+- **2:** hum 0195.
+- **Mean 4.3**, against 3.6 on the preview page.
+- New preferred over session 2 on 8/10; the rest "same".
+
+Remaining comments:
+- the hums still slide instead of stepping;
+- "she is doing 'da da' so the sting on each synth note should be more";
+- vocadito_37 "sounds more like 'oh/ooh' than the audio's bright 'ee'";
+- vocadito_39 "voice 'eh-whyy', fit just 'whyyy'".
+
+**v3/v4 changes** (`results/step_b_local_v3.json`, `_v4.json`):
+- **v3** = the table above.
+- **v3 → v4, from the second set of comments:**
+  - **No single-event fallback once clear notes are found.** In v3 the fallback won hum 0143 on the loss: a slide costs the pitch term very little but sounds wrong.
+  - **Re-triggered layers.** In multi-note takes the click and noise layers fire on every note (`s("white@0.32 white@0.6 ~@0.075")`), giving each "da" its own onset; multi-note takes always get a click option.
+  - **Absolute brightness:** dead zone ±0.5 → ±0.3 octave, weight 0.5 → 0.8.
+- **v4 result:** both hums now play discrete notes, e.g. `note("67.25@0.58 63.76@0.28 ~@0.14")`. The listening page compares v4 against the version rated above.
+- **Costs and caveats:**
+  - Laptop wall time with 2 restarts, the 48 kHz final stage and per-note layers is 14–117 s per sound, which is too slow; speed work is listed in §5.8 point 5.
+  - Some drum losses came out worse than the rated v2 versions: run-to-run variance and the stricter brightness term.
+  - vocadito_37 reaches "ee" brightness with `distort(2)` on a triangle, which may sound harsh. A brighter wave would be the more natural fix, and it's a listening question.
+
 ## 6. Code compactness vs fidelity
 
 ### 6.1 What others found

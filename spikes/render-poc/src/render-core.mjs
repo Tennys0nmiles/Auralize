@@ -32,7 +32,7 @@ import {
 import { SuperdoughAudioController } from 'superdough/superdoughoutput.mjs';
 import { getNoiseBuffer } from 'superdough/noise.mjs';
 import { installSeededRandom } from './seed.mjs';
-import { setTarget, scoreSamples, targetLength, hasTarget, stftMag } from './score.mjs';
+import { setTarget, scoreSamples, targetLength, hasTarget, stftMag, decimate2 } from './score.mjs';
 export { setTarget, scoreSamples, targetLength, hasTarget, stftMag };
 const nativeRandom = Math.random;
 
@@ -349,8 +349,9 @@ export function setTargetB64(id, b64, opts) {
 
 // Render and score `codes` against cached target `id`. Returns per code {loss, sc, logl1}
 // (+ residual: base64 float32, + audio: base64 float32 left channel when requested).
-export async function scoreCodes(id, codes, { cps, tail = 0.05, seed = 1, residual = false, audio = false, sampleRate = 24000, pipeline = true } = {}) {
+export async function scoreCodes(id, codes, { cps, tail = 0.05, seed = 1, residual = false, audio = false, sampleRate = 24000, pipeline = true, targetRate = 24000 } = {}) {
   if (!hasTarget(id)) throw new Error(`unknown target ${id}`);
+  const decimateBy = Math.round(sampleRate / targetRate);
   const t0 = performance.now();
   const tm = { evalMs: 0, launchMs: 0, waitMs: 0 };
   const launch = async (code) => {
@@ -381,7 +382,9 @@ export async function scoreCodes(id, codes, { cps, tail = 0.05, seed = 1, residu
     if (buf) {
       const ts = performance.now();
       const x = buf.getChannelData(0);
-      const s = scoreSamples(id, x, { residual });
+      // rendered at 2x the target rate (48 kHz playback rate) -> decimate to the target's 24 kHz features
+      const xs = decimateBy === 2 ? decimate2(x) : x;
+      const s = scoreSamples(id, xs, { residual });
       scoreMs += performance.now() - ts;
       const r = { loss: s.loss, sc: s.sc, logl1: s.logl1, parts: s.parts };
       if (residual) r.residual = b64f32(s.residual);

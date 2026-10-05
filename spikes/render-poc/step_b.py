@@ -97,10 +97,10 @@ TOGGLES = [('no distort', {'dist': 0.0}), ('no crush', {'crush': 16}), ('no room
            ('open noise filters', {'nhp': 20, 'nlp': 18000})]
 
 
-def simplify(search, eps=0.03):
+def simplify(search, eps=0.03, protect=()):
     """Greedy: apply the cheapest toggle while the loss stays within (1+eps) x the best loss."""
     st = search.st; f0 = search.best[0]; u = search.best[1].copy(); applied = []
-    cands = [(n, ch) for n, ch in TOGGLES if all(k in st.index for k in ch)]
+    cands = [(n, ch) for n, ch in TOGGLES if all(k in st.index for k in ch) and n not in protect]
     for _ in range(len(cands)):
         trial = []
         for n, ch in cands:
@@ -132,7 +132,7 @@ class Clock:
 
 def main():
     S = F.ScoreServer(k=K, sr=24000, nice=NICE)
-    S48 = F.ScoreServer(k=2, sr=48000, nice=NICE)
+    S48 = F.ScoreServer(k=int(os.environ.get('K48', K)), sr=48000, nice=NICE)
     rows = []
     for path in [p for p in sorted(glob.glob(f'{SRC}/*_target.wav')) if os.environ.get('ONLY', '') in p]:
         name = os.path.basename(path)[:-11]
@@ -144,6 +144,8 @@ def main():
         end_db = 20 * np.log10(np.sqrt(np.mean(x48a[-2400:] ** 2)) / (np.max(np.abs(x48a)) + 1e-9) + 1e-9)
         if end_db < -35:  # the take ends in silence: pad 150 ms so release tails are scored
             x48a = np.concatenate([x48a, np.zeros(7200)])
+        else:  # cut off mid-sound (test clips): 20 ms fade-out so the cut is not a click to imitate
+            x48a = x48a.copy(); x48a[-960:] *= np.linspace(1, 0, 960)
         x24 = resample_poly(x48a, 1, 2)
         cps = 1.0 / max(0.05, pl['dur']); tail = max(0.05, len(x24) / 24000 - 1 / cps + 0.01)
         tinfo = S.set_target(name, x24, dict(mode='feat'))
@@ -172,16 +174,22 @@ def main():
         r2 = {s.st.name: round(s.best[0], 4) for s in keep}
         win = min(keep, key=lambda s: s.best[0])
         before_lm = win.best[0]
+        # final stage on 48 kHz renders (the playback rate), decimated in the page to the 24 kHz features:
+        # FM, distortion and filters near 12 kHz behave differently at 24 kHz
+        loss24_search = win.best[0]
+        S48.set_target(name, x24, dict(mode='feat', sr=24000))
+        win.S = S48; win.best = (np.inf, win.best[1], None)
         iters = win.lm(R3)
         loss_full = win.best[0]; code_full = win.st.code(win.best[1], midi)
-        f_s, best_u, applied = simplify(win)
+        protect = (['no pitch env'] if pl['bend'] >= 0.7 else []) + (['no vibrato'] if pl['vib_depth'] > 0 else [])
+        f_s, best_u, applied = simplify(win, protect=protect)
         c = win.st.code(best_u, midi)
         # final check on real superdough at 48 kHz
         y48 = S48.render([c], cps, max(0.05, len(x48a) / 48000 - 1 / cps + 0.01))[0]
         f48 = S.score_audio(name, resample_poly(y48, 1, 2))  # 48 kHz superdough render, scored with the 24 kHz features
         wall = time.time() - t0
         row = dict(target=name, pitched=pl['pitched'], vfrac=round(pl['vfrac'], 2), sharp=pl['sharp'], midi=round(midi, 2),
-                   prep_s=round(t_prep, 3), round1=r1, round2=r2, winner=win.st.name, loss_before_lm=round(before_lm, 4),
+                   prep_s=round(t_prep, 3), round1=r1, round2=r2, winner=win.st.name, loss_before_lm=round(before_lm, 4), loss24_search=round(loss24_search, 4), notes=pl['notes'], bend=round(pl['bend'], 2), vib_depth=round(pl['vib_depth'], 2), protect=protect,
                    loss24=round(f_s, 4), loss24_full=round(loss_full, 4), simplified=applied, code_full=code_full, padded=bool(end_db < -35), lm_iters=iters, parts24=win.best[2], loss48=round(f48['loss'], 4), parts48=f48.get('parts'),
                    renders=clock.n, wall_s=round(wall, 2), best_at={s: clock.at(s) for s in (1, 2, 5, 10)}, code=c,
                    trace=clock.trace[::max(1, len(clock.trace) // 50)])

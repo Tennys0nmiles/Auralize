@@ -1,0 +1,13 @@
+{
+ "_about": "Owner ratings, 2026-10-05, on the PREVIEW page (laptop Step B run, before simplification): /mnt/data/Auralize/renders/step_b_local/listen.html. like = 'Could the voice be imitating this synth?' 1-5; ab = new vs session-2 literal fit.",
+ "beatbox_HHclosed": {"ab": "new", "note": "New significantly better than session-2", "like": "5"},
+ "beatbox_HHopened": {"like": "2", "ab": "same"},
+ "beatbox_Kick": {"like": "5", "ab": "new"},
+ "beatbox_Snare": {"like": "4", "ab": "new"},
+ "hum_F01_0143_0002_1": {"like": "2", "note": "voice was two discrete clear notes, fit had significant vibrato and legato slide"},
+ "hum_F01_0195_0002_1_D": {"like": "1", "note": "fit was vibrato slide down instead of distinct notes, not right color. Probably affected because her voice so high though"},
+ "sung_vocadito_2": {"ab": "old", "like": "4", "note": "old got constant note and accurate pitch better. New seems to consistently read voices as wavering far more than they do"},
+ "sung_vocadito_37": {"ab": "new", "like": "4", "note": "short static sound that occurs because audio clip ends/cuts off (just an artifact of clip ending) being read as high pitch spike at end by the fit"},
+ "sung_vocadito_39": {"ab": "new", "like": "4", "note": "would actually want fit to bend a bit more like her audio 'ehwhyyy' does instead of being quite so straight. still pretty good"},
+ "sung_vocadito_4": {"ab": "new", "like": "5"}
+}

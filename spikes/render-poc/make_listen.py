@@ -6,7 +6,8 @@ import html, json, os, sys
 
 d = sys.argv[1]
 R = json.load(open(os.path.join(d, 'results.json')))
-s2 = '/mnt/data/Auralize/renders/cmaes'
+s2 = sys.argv[2] if len(sys.argv) > 2 else '/mnt/data/Auralize/renders/cmaes'
+cmp_label = sys.argv[3] if len(sys.argv) > 3 else 'Session-2 literal fit (old loss)'
 rows = []
 for r in R:
     n = r['target']
@@ -19,12 +20,12 @@ for r in R:
   <div class="grid">
     <div><div class="lbl">Your voice (target)</div><audio controls preload="none" src="{n}_target.wav"></audio></div>
     <div><div class="lbl">Synth fit (Step B, {html.escape(r['winner'])})</div><audio controls preload="none" src="{n}_fit.wav"></audio></div>
-    {f'<div><div class="lbl">Session-2 literal fit (old loss)</div><audio controls preload="none" src="file://{old}"></audio></div>' if os.path.exists(old) else ''}
+    {f'<div><div class="lbl">{html.escape(cmp_label)}</div><audio controls preload="none" src="file://{old}"></audio></div>' if os.path.exists(old) else ''}
   </div>
   <details><summary>Strudel code &middot; loss {r['loss48']:.3f} &middot; {r['renders']} renders in {r['wall_s']:.1f} s</summary><pre>{html.escape(code)}</pre><p class="parts">{html.escape(parts)}</p></details>
   <div class="rate">
     <label title="1 = no relation · 3 = right idea, details off · 5 = clearly the sound being imitated">Could the voice be imitating this synth? (1 no relation … 5 clearly) <select data-k="like"><option></option>{''.join(f'<option>{i}</option>' for i in range(1, 6))}</select></label>
-    <label>Better than the old fit? <select data-k="ab"><option></option><option>new</option><option>same</option><option>old</option></select></label>
+    <label>Better than the comparison? <select data-k="ab"><option></option><option>new</option><option>same</option><option>old</option></select></label>
     <label>Note <input data-k="note" size="40"></label>
   </div>
 </section>''')

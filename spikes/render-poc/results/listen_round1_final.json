@@ -1,0 +1,13 @@
+{
+ "_about": "Owner ratings, 2026-10-05, on the FINAL Step B page (pod v2: lockstep, 2 restarts, simplification, tail padding; best of 2 runs by 48 kHz check): /mnt/data/Auralize/renders/step_b_final/listen.html. like = 'Could the voice be imitating this synth?' 1-5; ab = new vs session-2 literal fit.",
+ "beatbox_HHclosed": {"like": "5", "ab": "new"},
+ "beatbox_HHopened": {"like": "4", "ab": "new", "note": "pitch and stinginess is a bit off (should be a bit more) but I think thats just because its a drum voice sound and this is for synths so thats fine"},
+ "beatbox_Kick": {"ab": "new", "like": "5"},
+ "beatbox_Snare": {"ab": "new", "like": "5"},
+ "hum_F01_0143_0002_1": {"note": "Better at handling the moving note than before! even though I think it is a bit of a slide. Does this come from it being able to adjust wobble frequency? Also she is doing 'da da' so the sting on each synth note should be more if possible. (Audio does clip at end tho making the spike)", "ab": "new", "like": "3"},
+ "hum_F01_0195_0002_1_D": {"note": "slide instead of discrete notes", "ab": "same", "like": "2"},
+ "sung_vocadito_2": {"like": "5", "ab": "same"},
+ "sung_vocadito_37": {"like": "5", "ab": "new", "note": "fit sounds a bit more like an 'oh' or 'ooh' than the audios bright 'ee'"},
+ "sung_vocadito_39": {"note": "pretty close to what id imagine they are emulating. a bit off in that voice 'eh-whyy' while fit sort of just 'whyyy'", "ab": "new", "like": "4"},
+ "sung_vocadito_4": {"ab": "new", "like": "5"}
+}

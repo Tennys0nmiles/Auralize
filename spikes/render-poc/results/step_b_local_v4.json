@@ -1,0 +1,736 @@
+[
+{
+"target": "beatbox_HHclosed",
+"pitched": false,
+"vfrac": 0.0,
+"sharp": true,
+"midi": 45.0,
+"prep_s": 0.774,
+"round1": {
+"notone+white+click": 3.0437,
+"notone+pink+click": 2.2959,
+"sine+white+click": 2.6456,
+"triangle+white+click": 2.0131
+},
+"round2": {
+"triangle+white+click": 1.6886,
+"notone+pink+click": 1.7159,
+"triangle+white+click+fx": 1.4916
+},
+"winner": "triangle+white+click+fx",
+"loss_before_lm": 1.4916,
+"loss24_search": 1.4916,
+"notes": [],
+"bend": 0.0,
+"vib_depth": 0.0,
+"protect": [],
+"loss24": 1.4218,
+"loss24_full": 1.4401,
+"simplified": [
+"no resonance",
+"no noise filter env",
+"no crush",
+"no room",
+"no distort",
+"no FM",
+"short release"
+],
+"code_full": "stack(\n  note(45.30).s(\"triangle\").attack(0.089).decay(0.0652).sustain(0.154).release(0.113).penv(-14.4).panchor(0.469).psustain(0.727).pattack(0.0052).pdecay(0.0212).vib(3.73).vibmod(1.36).lpf(60).lpq(2.78).lpenv(-3.57).lpattack(0.108).lpdecay(2).lpsustain(0).fm(3.61).fmh(7.59).fmdecay(0.005).fmsustain(0.00117).noise(0.741),\n  s(\"white\").gain(1.5).attack(0.001).decay(0.0931).sustain(0).release(0.113).hpf(6743).lpf(13449).lpenv(-4).lpattack(0.001).lpdecay(0.005).lpsustain(0),\n  s(\"white\").gain(1.5).attack(0.001).decay(0.0465).sustain(0).release(0.005).hpf(4342)\n).delay(0.391).delaytime(0.0406).delayfeedback(0.542)",
+"padded": true,
+"lm_iters": 8,
+"parts24": {
+"loud": 0.4839249571268148,
+"f0": 0,
+"voicing": 0.02702702702702703,
+"cent": 0.34569037005191083,
+"centAbs": 0,
+"flat": 0.18538303344258508,
+"att": 0.792481250360578
+},
+"loss48": 1.4205,
+"parts48": {
+"loud": 0.4636720048546561,
+"f0": 0,
+"voicing": 0.05405405405405406,
+"cent": 0.37104000401454695,
+"centAbs": 0.015048862615537228,
+"flat": 0.21493171342569073,
+"att": 0.792481250360578
+},
+"renders": 3661,
+"wall_s": 14.0,
+"best_at": {
+"1": null,
+"2": 2.6456,
+"5": 1.5485,
+"10": 1.5485
+},
+"code": "stack(\n  note(45.30).s(\"triangle\").attack(0.089).decay(0.0652).sustain(0.154).release(0.08).penv(-14.4).panchor(0.469).psustain(0.727).pattack(0.0052).pdecay(0.0212).vib(3.73).vibmod(1.36).lpf(60).lpenv(-3.57).lpattack(0.108).lpdecay(2).lpsustain(0).noise(0.741),\n  s(\"white\").gain(1.5).attack(0.001).decay(0.0931).sustain(0).release(0.08).hpf(6743).lpf(13449),\n  s(\"white\").gain(1.5).attack(0.001).decay(0.0465).sustain(0).release(0.005).hpf(4342)\n).delay(0.391).delaytime(0.0406).delayfeedback(0.542)"
+},
+{
+"target": "beatbox_HHopened",
+"pitched": true,
+"vfrac": 0.45,
+"sharp": false,
+"midi": 56.34,
+"prep_s": 0.026,
+"round1": {
+"sine+white": 3.3709,
+"triangle+white": 3.253,
+"sawtooth+white": 3.3996,
+"square+white": 2.8834
+},
+"round2": {
+"square+white": 2.8834,
+"triangle+white": 2.8049,
+"square+white+fx": 2.8465
+},
+"winner": "triangle+white",
+"loss_before_lm": 2.8049,
+"loss24_search": 2.8049,
+"notes": [],
+"bend": 2.34,
+"vib_depth": 0.0,
+"protect": [
+"no pitch env"
+],
+"loss24": 1.6833,
+"loss24_full": 1.6816,
+"simplified": [
+"no vibrato",
+"no FM",
+"no resonance",
+"no filter env"
+],
+"code_full": "stack(\n  note(56.30).s(\"triangle\").attack(0.13).decay(0.306).sustain(0).release(0.0127).penv(8.81).panchor(0.749).psustain(-0.924).pattack(0.00174).pdecay(1.95).lpf(974).lpenv(6).lpattack(1).lpdecay(2).lpsustain(1).noise(0.292),\n  s(\"white\").gain(0.73).attack(0.0491).decay(0.127).sustain(0.0222).release(0.0127).hpf(5953).lpf(5149).lpenv(2.19).lpattack(0.107).lpdecay(2).lpsustain(1)\n)",
+"padded": true,
+"lm_iters": 12,
+"parts24": {
+"loud": 0.6786959610542166,
+"f0": 0.11709153854545831,
+"voicing": 0.4594594594594595,
+"cent": 0.22537223445731835,
+"centAbs": 0.04416324741475891,
+"flat": 0.35172967675649225,
+"att": 0.18128503969235407
+},
+"loss48": 1.639,
+"parts48": {
+"loud": 0.6764811135199186,
+"f0": 0.11731150175469054,
+"voicing": 0.4594594594594595,
+"cent": 0.2657104643636123,
+"centAbs": 0.0908544178713509,
+"flat": 0.18251473320692752,
+"att": 0.18128503969235407
+},
+"renders": 3680,
+"wall_s": 23.11,
+"best_at": {
+"1": 3.9878,
+"2": 3.3138,
+"5": 2.8465,
+"10": 2.8465
+},
+"code": "stack(\n  note(56.30).s(\"triangle\").attack(0.13).decay(0.306).sustain(0).release(0.0127).penv(8.81).panchor(0.749).psustain(-0.924).pattack(0.00174).pdecay(1.95).lpf(974).noise(0.292),\n  s(\"white\").gain(0.73).attack(0.0491).decay(0.127).sustain(0.0222).release(0.0127).hpf(5953).lpf(5149).lpenv(2.19).lpattack(0.107).lpdecay(2).lpsustain(1)\n)"
+},
+{
+"target": "beatbox_Kick",
+"pitched": true,
+"vfrac": 0.96,
+"sharp": true,
+"midi": 52.95,
+"prep_s": 0.021,
+"round1": {
+"sine+white+click+2notes": 2.2796,
+"triangle+white+click+2notes": 2.2743,
+"sawtooth+white+click+2notes": 1.8175,
+"square+white+click+2notes": 1.7926
+},
+"round2": {
+"square+white+click+2notes": 1.5936,
+"sawtooth+white+click+2notes": 1.3808,
+"square+white+click+fx": 1.2026
+},
+"winner": "square+white+click+fx",
+"loss_before_lm": 1.2026,
+"loss24_search": 1.2026,
+"notes": [
+[
+54.24919009117462,
+0.0,
+0.10400000000000001
+],
+[
+52.90890740892621,
+0.10400000000000001,
+0.368
+]
+],
+"bend": 1.66,
+"vib_depth": 0.0,
+"protect": [
+"no pitch env"
+],
+"loss24": 1.1828,
+"loss24_full": 1.1998,
+"simplified": [
+"no delay",
+"no filter env",
+"no crush",
+"short release",
+"no room",
+"no FM",
+"no distort",
+"no osc noise",
+"no vibrato",
+"no resonance",
+"no click",
+"no noise filter env"
+],
+"code_full": "stack(\n  note(52.87).s(\"square\").attack(0.00265).decay(0.155).sustain(0.167).release(0.114).penv(11.5).panchor(0.972).psustain(1).pattack(0.0153).pdecay(0.00639).lpf(6738).lpq(0.763).lpenv(0.892).lpattack(0.00213).lpdecay(0.911).lpsustain(0.528),\n  s(\"white\").gain(0.0921).attack(0.0115).decay(0.0805).sustain(0.187).release(0.114).hpf(92.5).lpf(1146).lpenv(0.854).lpattack(0.00308).lpdecay(0.148).lpsustain(0.138),\n  s(\"white\").gain(0.634).attack(0.001).decay(0.0386).sustain(0).release(0.005).hpf(1593)\n).crush(12.9).delay(0.0248).delaytime(0.0756).delayfeedback(0.41)",
+"padded": false,
+"lm_iters": 2,
+"parts24": {
+"loud": 0.2860727975298071,
+"f0": 0.25835860820065165,
+"voicing": 0.15384615384615385,
+"cent": 0.20718028732328855,
+"centAbs": 0,
+"flat": 0.25574687982113986,
+"att": 0
+},
+"loss48": 1.182,
+"parts48": {
+"loud": 0.28716905041471025,
+"f0": 0.25823466315429244,
+"voicing": 0.15384615384615385,
+"cent": 0.2633056210199148,
+"centAbs": 0,
+"flat": 0.2388659733404368,
+"att": 0
+},
+"renders": 3397,
+"wall_s": 25.06,
+"best_at": {
+"1": 1.9743,
+"2": 1.9743,
+"5": 1.7926,
+"10": 1.7926
+},
+"code": "stack(\n  note(52.87).s(\"square\").attack(0.00265).decay(0.155).sustain(0.167).release(0.08).penv(11.5).panchor(0.972).psustain(1).pattack(0.0153).pdecay(0.00639).lpf(6738),\n  s(\"white\").gain(0.0921).attack(0.0115).decay(0.0805).sustain(0.187).release(0.08).hpf(92.5).lpf(1146)\n)"
+},
+{
+"target": "beatbox_Snare",
+"pitched": true,
+"vfrac": 0.78,
+"sharp": false,
+"midi": 54.2,
+"prep_s": 0.025,
+"round1": {
+"sine+white": 2.6208,
+"triangle+white": 2.5938,
+"sawtooth+white": 2.5828,
+"square+white": 3.2572
+},
+"round2": {
+"sawtooth+white": 2.5828,
+"triangle+white": 2.5938,
+"sawtooth+white+fx": 2.4584
+},
+"winner": "sawtooth+white+fx",
+"loss_before_lm": 2.4584,
+"loss24_search": 2.4584,
+"notes": [],
+"bend": 2.09,
+"vib_depth": 0.0,
+"protect": [
+"no pitch env"
+],
+"loss24": 1.6524,
+"loss24_full": 1.806,
+"simplified": [
+"no filter env",
+"no distort",
+"no crush",
+"no room",
+"no delay",
+"no vibrato",
+"no FM",
+"no osc noise",
+"no resonance",
+"no noise filter env"
+],
+"code_full": "stack(\n  note(54.68).s(\"sawtooth\").attack(0.197).decay(0.199).sustain(0.0435).release(0.0191).penv(9.77).panchor(1.01).psustain(0.912).pattack(0.0842).pdecay(0.691).lpf(806).lpenv(6).lpattack(1).lpdecay(2).lpsustain(0.861),\n  s(\"white\").gain(0.214).attack(0.0117).decay(0.413).sustain(0).release(0.0191).hpf(7868).lpf(18000).lpenv(-4).lpattack(1).lpdecay(2).lpsustain(0)\n)",
+"padded": true,
+"lm_iters": 11,
+"parts24": {
+"loud": 0.293765712721672,
+"f0": 0.23442094484104037,
+"voicing": 0.10810810810810811,
+"cent": 0.42996798418771254,
+"centAbs": 0,
+"flat": 0.6024226958618198,
+"att": 0.19796433816556966
+},
+"loss48": 1.6525,
+"parts48": {
+"loud": 0.290333290663473,
+"f0": 0.23442068987187298,
+"voicing": 0.10810810810810811,
+"cent": 0.43261052821987933,
+"centAbs": 0,
+"flat": 0.6069593302133306,
+"att": 0.19796433816556966
+},
+"renders": 3762,
+"wall_s": 15.89,
+"best_at": {
+"1": 3.3032,
+"2": 2.7739,
+"5": 2.5828,
+"10": 2.4584
+},
+"code": "stack(\n  note(54.68).s(\"sawtooth\").attack(0.197).decay(0.199).sustain(0.0435).release(0.0191).penv(9.77).panchor(1.01).psustain(0.912).pattack(0.0842).pdecay(0.691).lpf(806),\n  s(\"white\").gain(0.214).attack(0.0117).decay(0.413).sustain(0).release(0.0191).hpf(7868).lpf(18000)\n)"
+},
+{
+"target": "hum_F01_0143_0002_1",
+"pitched": true,
+"vfrac": 0.97,
+"sharp": false,
+"midi": 72.16,
+"prep_s": 0.048,
+"round1": {
+"sine+white+click+2notes": 2.923,
+"triangle+white+click+2notes": 3.1682,
+"sawtooth+white+click+2notes": 2.123,
+"square+white+click+2notes": 2.4914
+},
+"round2": {
+"sawtooth+white+click+2notes": 2.123,
+"square+white+click+2notes": 2.1057,
+"sawtooth+white+click+fx": 2.3446
+},
+"winner": "square+white+click+2notes",
+"loss_before_lm": 2.1057,
+"loss24_search": 2.1057,
+"notes": [
+[
+69.00414146802513,
+0.0,
+0.328
+],
+[
+72.17317802434873,
+0.328,
+0.9440000000000001
+]
+],
+"bend": 0.69,
+"vib_depth": 0.25,
+"protect": [
+"no vibrato"
+],
+"loss24": 1.6968,
+"loss24_full": 1.6714,
+"simplified": [
+"no osc noise",
+"no resonance",
+"no noise filter env",
+"no FM",
+"short release",
+"no pitch env"
+],
+"code_full": "stack(\n  note(\"69.26@0.32 72.43@0.6 ~@0.075\").s(\"square\").attack(0.459).decay(0.105).sustain(0.13).release(0.103).penv(-0.466).panchor(0.314).psustain(-1).pattack(0.589).pdecay(0.001).vib(4.93).vibmod(0.0386).lpf(2076).lpenv(-3.13).lpattack(0.596).lpdecay(2).lpsustain(1),\n  s(\"white@0.32 white@0.6 ~@0.075\").gain(0.592).attack(0.38).decay(0.005).sustain(0.733).release(0.103).hpf(2503).lpf(593),\n  s(\"white@0.32 white@0.6 ~@0.075\").gain(0.916).attack(0.001).decay(0.00755).sustain(0).release(0.005).hpf(8448)\n)",
+"padded": false,
+"lm_iters": 11,
+"parts24": {
+"loud": 0.765888005744777,
+"f0": 0.2138381402111277,
+"voicing": 0.07692307692307693,
+"cent": 0.21716894359001557,
+"centAbs": 0,
+"flat": 0.29799436725956185,
+"att": 0.24107584756869035
+},
+"loss48": 1.696,
+"parts48": {
+"loud": 0.7890791388525696,
+"f0": 0.21935173698159474,
+"voicing": 0.07692307692307693,
+"cent": 0.21831403313471004,
+"centAbs": 0,
+"flat": 0.2866045087806754,
+"att": 0.24107584756869035
+},
+"renders": 3690,
+"wall_s": 117.16,
+"best_at": {
+"1": null,
+"2": null,
+"5": 2.4914,
+"10": 2.4914
+},
+"code": "stack(\n  note(\"69.26@0.32 72.43@0.6 ~@0.075\").s(\"square\").attack(0.459).decay(0.105).sustain(0.13).release(0.08).vib(4.93).vibmod(0.0386).lpf(2076).lpenv(-3.13).lpattack(0.596).lpdecay(2).lpsustain(1),\n  s(\"white@0.32 white@0.6 ~@0.075\").gain(0.592).attack(0.38).decay(0.005).sustain(0.733).release(0.08).hpf(2503).lpf(593),\n  s(\"white@0.32 white@0.6 ~@0.075\").gain(0.916).attack(0.001).decay(0.00755).sustain(0).release(0.005).hpf(8448)\n)"
+},
+{
+"target": "hum_F01_0195_0002_1_D",
+"pitched": true,
+"vfrac": 0.88,
+"sharp": false,
+"midi": 63.99,
+"prep_s": 0.048,
+"round1": {
+"sine+white+click+2notes": 2.8364,
+"triangle+white+click+2notes": 2.8195,
+"sawtooth+white+click+2notes": 1.9093,
+"square+white+click+2notes": 2.5258
+},
+"round2": {
+"sawtooth+white+click+2notes": 1.8741,
+"square+white+click+2notes": 1.7622,
+"sawtooth+white+click+fx": 2.368
+},
+"winner": "square+white+click+2notes",
+"loss_before_lm": 1.7622,
+"loss24_search": 1.7622,
+"notes": [
+[
+67.2616180449294,
+0.0,
+0.5920000000000001
+],
+[
+63.773509473881134,
+0.5920000000000001,
+0.88
+]
+],
+"bend": 0.72,
+"vib_depth": 0.33,
+"protect": [
+"no pitch env",
+"no vibrato"
+],
+"loss24": 1.2531,
+"loss24_full": 1.2341,
+"simplified": [
+"no osc noise",
+"no click",
+"no FM",
+"no noise filter env"
+],
+"code_full": "stack(\n  note(\"67.25@0.58 63.76@0.28 ~@0.14\").s(\"square\").attack(0.0491).decay(0.196).sustain(0.436).release(0.146).penv(0.622).panchor(0.0826).psustain(0.0328).pattack(0.017).pdecay(0.00275).vib(6.12).vibmod(0.0569).lpf(4201).lpq(4.04).lpenv(-1.47).lpattack(0.00181).lpdecay(0.0441).lpsustain(0.67),\n  s(\"white@0.58 white@0.28 ~@0.14\").gain(0.149).attack(0.477).decay(0.282).sustain(0.198).release(0.146).hpf(5426).lpf(2102).lpenv(-0.286).lpattack(0.196).lpdecay(2).lpsustain(1)\n)",
+"padded": false,
+"lm_iters": 11,
+"parts24": {
+"loud": 0.665748487096855,
+"f0": 0.06728776347186731,
+"voicing": 0.09230769230769231,
+"cent": 0.17916193498947247,
+"centAbs": 0,
+"flat": 0.34580849102137085,
+"att": 0
+},
+"loss48": 1.2533,
+"parts48": {
+"loud": 0.66575118776844,
+"f0": 0.06728408802294948,
+"voicing": 0.09230769230769231,
+"cent": 0.17940076628629156,
+"centAbs": 0,
+"flat": 0.3729214436559044,
+"att": 0
+},
+"renders": 3676,
+"wall_s": 42.07,
+"best_at": {
+"1": null,
+"2": 3.5748,
+"5": 2.8007,
+"10": 2.0674
+},
+"code": "stack(\n  note(\"67.25@0.58 63.76@0.28 ~@0.14\").s(\"square\").attack(0.0491).decay(0.196).sustain(0.436).release(0.146).penv(0.622).panchor(0.0826).psustain(0.0328).pattack(0.017).pdecay(0.00275).vib(6.12).vibmod(0.0569).lpf(4201).lpq(4.04).lpenv(-1.47).lpattack(0.00181).lpdecay(0.0441).lpsustain(0.67),\n  s(\"white@0.58 white@0.28 ~@0.14\").gain(0.149).attack(0.477).decay(0.282).sustain(0.198).release(0.146).hpf(5426).lpf(2102)\n)"
+},
+{
+"target": "sung_vocadito_2",
+"pitched": true,
+"vfrac": 1.0,
+"sharp": false,
+"midi": 67.12,
+"prep_s": 0.049,
+"round1": {
+"sine+white": 2.1941,
+"triangle+white": 1.4903,
+"sawtooth+white": 0.8573,
+"square+white": 2.0626
+},
+"round2": {
+"sawtooth+white": 0.8573,
+"triangle+white": 1.4903,
+"sawtooth+white+fx": 0.8741
+},
+"winner": "sawtooth+white",
+"loss_before_lm": 0.8573,
+"loss24_search": 0.8573,
+"notes": [],
+"bend": 0.55,
+"vib_depth": 0.0,
+"protect": [],
+"loss24": 0.5319,
+"loss24_full": 0.5268,
+"simplified": [
+"short release",
+"no vibrato",
+"no osc noise",
+"no noise filter env"
+],
+"code_full": "stack(\n  note(66.98).s(\"sawtooth\").attack(0.111).decay(0.347).sustain(0.425).release(0.0209).penv(0.708).panchor(0.587).psustain(-0.122).pattack(0.496).pdecay(1.39).lpf(5678).lpq(0.332).lpenv(3.67).lpattack(1).lpdecay(0.451).lpsustain(0.767).fm(0.18).fmh(1.01).fmdecay(0.0783).fmsustain(0.266),\n  s(\"white\").gain(0.00824).attack(0.00101).decay(0.97).sustain(0.126).release(0.0209).hpf(20).lpf(2141).lpenv(0.299).lpattack(0.428).lpdecay(2).lpsustain(1)\n)",
+"padded": false,
+"lm_iters": 12,
+"parts24": {
+"loud": 0.213383817926083,
+"f0": 0.04451161278921203,
+"voicing": 0,
+"cent": 0.07286621373455669,
+"centAbs": 0.01904380317412696,
+"flat": 0.19317355943991366,
+"att": 0.04655470219574074
+},
+"loss48": 0.5331,
+"parts48": {
+"loud": 0.2133348256850443,
+"f0": 0.04450635598859321,
+"voicing": 0,
+"cent": 0.07238137442657638,
+"centAbs": 0.0218305167665534,
+"flat": 0.19980036870323845,
+"att": 0.04655470219574074
+},
+"renders": 3685,
+"wall_s": 23.34,
+"best_at": {
+"1": 1.4903,
+"2": 1.4903,
+"5": 0.8573,
+"10": 0.8573
+},
+"code": "stack(\n  note(66.98).s(\"sawtooth\").attack(0.111).decay(0.347).sustain(0.425).release(0.08).penv(0.708).panchor(0.587).psustain(-0.122).pattack(0.496).pdecay(1.39).lpf(5678).lpq(0.332).lpenv(3.67).lpattack(1).lpdecay(0.451).lpsustain(0.767).fm(0.18).fmh(1.01).fmdecay(0.0783).fmsustain(0.266),\n  s(\"white\").gain(0.00824).attack(0.00101).decay(0.97).sustain(0.126).release(0.08).hpf(20).lpf(2141)\n)"
+},
+{
+"target": "sung_vocadito_37",
+"pitched": true,
+"vfrac": 1.0,
+"sharp": false,
+"midi": 65.79,
+"prep_s": 0.041,
+"round1": {
+"sine+white": 0.8004,
+"triangle+white": 0.6602,
+"sawtooth+white": 1.1656,
+"square+white": 1.1272
+},
+"round2": {
+"triangle+white": 0.6602,
+"sine+white": 0.476,
+"triangle+white+fx": 0.3744
+},
+"winner": "triangle+white+fx",
+"loss_before_lm": 0.3744,
+"loss24_search": 0.3744,
+"notes": [],
+"bend": 0.4,
+"vib_depth": 0.0,
+"protect": [],
+"loss24": 0.272,
+"loss24_full": 0.2705,
+"simplified": [
+"no resonance",
+"no delay",
+"short release",
+"no crush",
+"no vibrato",
+"no FM",
+"no osc noise",
+"no filter env",
+"no room",
+"no noise filter env"
+],
+"code_full": "stack(\n  note(65.69).s(\"triangle\").attack(0.177).decay(0.005).sustain(0.858).release(0.0312).penv(19.9).panchor(0.998).psustain(1).pattack(0.00191).pdecay(0.296).lpf(6898).lpq(15).lpenv(-2.74).lpattack(0.001).lpdecay(0.005).lpsustain(0),\n  s(\"white\").gain(0.36).attack(0.1).decay(2).sustain(0.998).release(0.0312).hpf(243).lpf(555).lpenv(-0.356).lpattack(0.001).lpdecay(0.0213).lpsustain(0.759)\n).distort(2).room(0.0989).delay(0.7).delaytime(0.03).delayfeedback(0)",
+"padded": false,
+"lm_iters": 4,
+"parts24": {
+"loud": 0.0985668283031357,
+"f0": 0.04752975271528272,
+"voicing": 0,
+"cent": 0.014436473305209209,
+"centAbs": 0,
+"flat": 0.06877709932192215,
+"att": 0.07600154672252507
+},
+"loss48": 0.2703,
+"parts48": {
+"loud": 0.09978439524267907,
+"f0": 0.04703617239734772,
+"voicing": 0,
+"cent": 0.014394776910949796,
+"centAbs": 0,
+"flat": 0.09716032531050152,
+"att": 0.03519466394569885
+},
+"renders": 3472,
+"wall_s": 33.74,
+"best_at": {
+"1": 0.8004,
+"2": 0.8004,
+"5": 0.6602,
+"10": 0.4436
+},
+"code": "stack(\n  note(65.69).s(\"triangle\").attack(0.177).decay(0.005).sustain(0.858).release(0.08).penv(19.9).panchor(0.998).psustain(1).pattack(0.00191).pdecay(0.296).lpf(6898),\n  s(\"white\").gain(0.36).attack(0.1).decay(2).sustain(0.998).release(0.08).hpf(243).lpf(555)\n).distort(2)"
+},
+{
+"target": "sung_vocadito_39",
+"pitched": true,
+"vfrac": 1.0,
+"sharp": true,
+"midi": 52.3,
+"prep_s": 0.048,
+"round1": {
+"sine+white+click": 1.9517,
+"triangle+white+click": 0.9798,
+"sawtooth+white+click": 1.0531,
+"square+white+click": 1.1537
+},
+"round2": {
+"triangle+white+click": 0.9798,
+"sawtooth+white+click": 0.9959,
+"triangle+white+click+fx": 0.865
+},
+"winner": "triangle+white+click+fx",
+"loss_before_lm": 0.865,
+"loss24_search": 0.865,
+"notes": [],
+"bend": 1.01,
+"vib_depth": 0.13,
+"protect": [
+"no pitch env",
+"no vibrato"
+],
+"loss24": 0.6827,
+"loss24_full": 0.6826,
+"simplified": [
+"no click",
+"no crush",
+"no room",
+"no delay",
+"no noise layer",
+"no osc noise",
+"no noise filter env",
+"no resonance",
+"open noise filters",
+"short release",
+"no filter env"
+],
+"code_full": "stack(\n  note(52.47).s(\"triangle\").attack(0.0194).decay(0.913).sustain(0.38).release(0.178).penv(-3.7).panchor(0.708).psustain(0.986).pattack(0.0556).pdecay(0.0519).vib(5.1).vibmod(0.27).lpf(18000).lpenv(1.11).lpattack(1).lpdecay(0.125).lpsustain(1).fm(0.987).fmh(7.94).fmdecay(1.48).fmsustain(0.786),\n  s(\"white\").gain(1.5).attack(0.001).decay(0.003).sustain(0).release(0.005).hpf(10000)\n).distort(0.486)",
+"padded": false,
+"lm_iters": 10,
+"parts24": {
+"loud": 0.09443342807538527,
+"f0": 0.12692729047391066,
+"voicing": 0,
+"cent": 0.2722889413116752,
+"centAbs": 0,
+"flat": 0.17902223128228173,
+"att": 0
+},
+"loss48": 0.6832,
+"parts48": {
+"loud": 0.09442302495010037,
+"f0": 0.126929194208245,
+"voicing": 0,
+"cent": 0.27234822005820264,
+"centAbs": 0,
+"flat": 0.18005191415425623,
+"att": 0
+},
+"renders": 3751,
+"wall_s": 23.6,
+"best_at": {
+"1": 1.4319,
+"2": 1.4319,
+"5": 0.9798,
+"10": 0.9184
+},
+"code": "note(52.47).s(\"triangle\").attack(0.0194).decay(0.913).sustain(0.38).release(0.08).penv(-3.7).panchor(0.708).psustain(0.986).pattack(0.0556).pdecay(0.0519).vib(5.1).vibmod(0.27).lpf(18000).fm(0.987).fmh(7.94).fmdecay(1.48).fmsustain(0.786).distort(0.486)"
+},
+{
+"target": "sung_vocadito_4",
+"pitched": true,
+"vfrac": 0.98,
+"sharp": false,
+"midi": 46.02,
+"prep_s": 0.047,
+"round1": {
+"sine+white": 2.1908,
+"triangle+white": 1.8701,
+"sawtooth+white": 0.998,
+"square+white": 0.8593
+},
+"round2": {
+"square+white": 0.8593,
+"sawtooth+white": 0.8051,
+"square+white+fx": 0.9379
+},
+"winner": "sawtooth+white",
+"loss_before_lm": 0.8051,
+"loss24_search": 0.8051,
+"notes": [],
+"bend": 0.8,
+"vib_depth": 0.0,
+"protect": [
+"no pitch env"
+],
+"loss24": 0.7334,
+"loss24_full": 0.7263,
+"simplified": [
+"short release",
+"no vibrato",
+"no osc noise",
+"no noise filter env",
+"no resonance",
+"no noise layer",
+"open noise filters"
+],
+"code_full": "stack(\n  note(45.90).s(\"sawtooth\").attack(0.0474).decay(0.005).sustain(0.948).release(0.0378).penv(6.15).panchor(0.742).psustain(0.707).pattack(0.062).pdecay(0.00981).lpf(872).lpq(4.29).lpenv(2.44).lpattack(0.00549).lpdecay(0.0572).lpsustain(0.138).fm(0.652).fmh(8).fmdecay(0.0737).fmsustain(0.899),\n  s(\"white\").gain(0.109).attack(0.022).decay(0.212).sustain(0.788).release(0.0378).hpf(123).lpf(392).lpenv(3.48).lpattack(0.0239).lpdecay(0.094).lpsustain(0.309)\n)",
+"padded": false,
+"lm_iters": 2,
+"parts24": {
+"loud": 0.27030535353418983,
+"f0": 0.11805710690434973,
+"voicing": 0.030303030303030304,
+"cent": 0.18634643263552594,
+"centAbs": 0,
+"flat": 0.11064884413016471,
+"att": 0
+},
+"loss48": 0.7328,
+"parts48": {
+"loud": 0.29017903214895485,
+"f0": 0.11925785034980056,
+"voicing": 0.015151515151515152,
+"cent": 0.18395088407092297,
+"centAbs": 0,
+"flat": 0.10316629606734666,
+"att": 0
+},
+"renders": 3319,
+"wall_s": 26.22,
+"best_at": {
+"1": 1.8431,
+"2": 1.5308,
+"5": 0.8593,
+"10": 0.8593
+},
+"code": "note(45.90).s(\"sawtooth\").attack(0.0474).decay(0.005).sustain(0.948).release(0.08).penv(6.15).panchor(0.742).psustain(0.707).pattack(0.062).pdecay(0.00981).lpf(872).lpenv(2.44).lpattack(0.00549).lpdecay(0.0572).lpsustain(0.138).fm(0.652).fmh(8).fmdecay(0.0737).fmsustain(0.899)"
+}
+]

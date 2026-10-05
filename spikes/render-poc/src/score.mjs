@@ -307,6 +307,44 @@ function octaveFix(c) {
   return out;
 }
 
+function median3(c) {
+  const out = Float64Array.from(c), n = c.length;
+  for (let i = 1; i < n - 1; i++) {
+    const a = c[i - 1], b = c[i], d = c[i + 1];
+    if (Number.isNaN(a) || Number.isNaN(b) || Number.isNaN(d)) continue;
+    out[i] = Math.max(Math.min(a, b), Math.min(Math.max(a, b), d));
+  }
+  return out;
+}
+
+// 2:1 decimation (48 -> 24 kHz) with a 63-tap windowed-sinc low-pass at 10.8 kHz, used when a candidate
+// is rendered at 48 kHz (what playback uses) but scored with the 24 kHz features.
+const FIR2 = (() => {
+  const n = 63, fc = 10800 / 48000, h = new Float64Array(n);
+  let s = 0;
+  for (let i = 0; i < n; i++) {
+    const m = i - (n - 1) / 2;
+    const sinc = m === 0 ? 2 * fc : Math.sin(2 * Math.PI * fc * m) / (Math.PI * m);
+    h[i] = sinc * (0.42 - 0.5 * Math.cos((2 * Math.PI * i) / (n - 1)) + 0.08 * Math.cos((4 * Math.PI * i) / (n - 1)));
+    s += h[i];
+  }
+  for (let i = 0; i < n; i++) h[i] /= s;
+  return h;
+})();
+export function decimate2(x) {
+  const L = x.length, m = Math.floor(L / 2), y = new Float64Array(m), n = FIR2.length, c = (n - 1) >> 1;
+  for (let j = 0; j < m; j++) {
+    let s = 0;
+    const i0 = 2 * j - c;
+    for (let k = 0; k < n; k++) {
+      const i = i0 + k;
+      if (i >= 0 && i < L) s += FIR2[k] * x[i];
+    }
+    y[j] = s;
+  }
+  return y;
+}
+
 function yin8k(y, energetic) {
   const W = 200, hop = 120, tmin = 8, tmax = 160, thr = 0.15;
   const frames = Math.max(0, 1 + Math.floor((y.length - 2 * W) / hop));
@@ -383,11 +421,15 @@ export function featuresOf(x, L, sr = 24000) {
     const i = Math.min(nl - 1, Math.round(t));
     return loud[i] > -35;
   });
-  const f0c = octaveFix(f0.map((v) => (Number.isNaN(v) ? NaN : 1200 * Math.log2(v / 440))));
+  // ignore pitch in the last 30 ms (clip edges / cut-offs), fold octave errors, then a 3-frame median
+  // inside voiced runs so frame-to-frame jitter is not something to match (vibrato at 4-8 Hz survives)
+  const lastOk = Math.floor((L / 3 - 0.03 * 8000 - 2 * 200) / 120);
+  const raw = f0.map((v, i) => (Number.isNaN(v) || i > lastOk ? NaN : 1200 * Math.log2(v / 440)));
+  const f0c = median3(octaveFix(raw));
   return { loud, attack, cent, lflat, pw, f0c };
 }
 
-export const FEAT_W = { loud: 1, f0: 1.5, voicing: 0.5, cent: 1, centAbs: 0.5, flat: 0.7, att: 0.5 };
+export const FEAT_W = { loud: 1, f0: 1.5, voicing: 0.5, cent: 1, centAbs: 0.8, flat: 0.7, att: 0.5 };
 
 // Feature loss + optional least-squares residual. T, C: featuresOf() results on the same length L
 // (so frame counts match). All masks come from the target only, so the residual has a fixed layout
@@ -424,7 +466,7 @@ export function featLoss(T, C, w = FEAT_W, residual = false) {
     if (res) { res.push(dc * cw); res.push(df * fw); }
   }
   const cent = nm ? sc / nm : 0, flat = nm ? sf / nm : 0;
-  const centAbs = Math.max(0, Math.abs(mc - mt) - 0.5);
+  const centAbs = Math.max(0, Math.abs(mc - mt) - 0.3); // dead zone +-0.3 octave (was 0.5; round 1: bright 'ee' fit too dark)
   if (res) res.push(centAbs * Math.sqrt(w.centAbs));
   // f0 contour: per frame, semitone error / 2 (clipped at an octave) where both are voiced;
   // 0.5 per frame where exactly one of them is voiced (voicing term)
