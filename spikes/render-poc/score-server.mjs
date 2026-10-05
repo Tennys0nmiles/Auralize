@@ -49,8 +49,13 @@ async function handle(job) {
     await Promise.all(pages.map(async (p) => {
       while (next < job.codes.length) {
         const i = next++;
-        const r = await p.render(job.codes[i], { begin: 0, end: job.cycles ?? 1, cps: job.cps, tail: job.tail, seed: job.seed ?? 1 });
-        out[i] = Buffer.from(r.channels[0].buffer, r.channels[0].byteOffset, r.channels[0].byteLength).toString('base64');
+        try {
+          const r = await p.render(job.codes[i], { begin: 0, end: job.cycles ?? 1, cps: job.cps, tail: job.tail, seed: job.seed ?? 1 });
+          out[i] = Buffer.from(r.channels[0].buffer, r.channels[0].byteOffset, r.channels[0].byteLength).toString('base64');
+        } catch (e) {
+          process.stderr.write(`render error (code ${i}): ${String(e?.message ?? e).slice(0, 120)}\n`);
+          out[i] = ''; // e.g. a soundfont without a zone at this pitch
+        }
       }
     }));
     return { audio: out };

@@ -1,0 +1,634 @@
+{
+ "gm_piano": {
+  "n": 1,
+  "font": "0000_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_epiano1": {
+  "n": 1,
+  "font": "0040_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_epiano2": {
+  "n": 1,
+  "font": "0050_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_harpsichord": {
+  "n": 1,
+  "font": "0060_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_clavinet": {
+  "n": 1,
+  "font": "0070_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_celesta": {
+  "n": 3,
+  "font": "0080_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_glockenspiel": {
+  "n": 3,
+  "font": "0090_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_music_box": {
+  "n": 3,
+  "font": "0100_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_vibraphone": {
+  "n": 3,
+  "font": "0110_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_marimba": {
+  "n": 3,
+  "font": "0120_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_xylophone": {
+  "n": 3,
+  "font": "0130_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_tubular_bells": {
+  "n": 2,
+  "font": "0140_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_dulcimer": {
+  "n": 2,
+  "font": "0150_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_drawbar_organ": {
+  "n": 3,
+  "font": "0160_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_percussive_organ": {
+  "n": 3,
+  "font": "0170_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_rock_organ": {
+  "n": 3,
+  "font": "0180_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_church_organ": {
+  "n": 3,
+  "font": "0190_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_reed_organ": {
+  "n": 3,
+  "font": "0200_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_accordion": {
+  "n": 1,
+  "font": "0210_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_harmonica": {
+  "n": 0,
+  "font": "0220_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_bandoneon": {
+  "n": 3,
+  "font": "0230_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_acoustic_guitar_nylon": {
+  "n": 3,
+  "font": "0240_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_acoustic_guitar_steel": {
+  "n": 3,
+  "font": "0250_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_electric_guitar_jazz": {
+  "n": 3,
+  "font": "0260_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_electric_guitar_clean": {
+  "n": 2,
+  "font": "0270_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_electric_guitar_muted": {
+  "n": 7,
+  "font": "0281_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_overdriven_guitar": {
+  "n": 0,
+  "font": "0290_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_distortion_guitar": {
+  "n": 0,
+  "font": "0300_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_guitar_harmonics": {
+  "n": 1,
+  "font": "0310_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_acoustic_bass": {
+  "n": 1,
+  "font": "0320_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_electric_bass_finger": {
+  "n": 3,
+  "font": "0330_GeneralUserGS_sf2_file",
+  "bank": "GeneralUserGS"
+ },
+ "gm_electric_bass_pick": {
+  "n": 1,
+  "font": "0340_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_fretless_bass": {
+  "n": null,
+  "font": null,
+  "fonts": [
+   "0350_Aspirin_sf2_file",
+   "0350_JCLive_sf2_file"
+  ]
+ },
+ "gm_slap_bass_1": {
+  "n": 2,
+  "font": "0360_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_slap_bass_2": {
+  "n": 1,
+  "font": "0370_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_synth_bass_1": {
+  "n": 1,
+  "font": "0380_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_synth_bass_2": {
+  "n": 1,
+  "font": "0390_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_violin": {
+  "n": 3,
+  "font": "0400_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_viola": {
+  "n": 1,
+  "font": "0410_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_cello": {
+  "n": 1,
+  "font": "0420_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_contrabass": {
+  "n": 2,
+  "font": "0430_GeneralUserGS_sf2_file",
+  "bank": "GeneralUserGS"
+ },
+ "gm_tremolo_strings": {
+  "n": 2,
+  "font": "0440_GeneralUserGS_sf2_file",
+  "bank": "GeneralUserGS"
+ },
+ "gm_pizzicato_strings": {
+  "n": 2,
+  "font": "0450_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_orchestral_harp": {
+  "n": 1,
+  "font": "0460_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_timpani": {
+  "n": 2,
+  "font": "0470_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_string_ensemble_1": {
+  "n": 2,
+  "font": "0480_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_string_ensemble_2": {
+  "n": 2,
+  "font": "0490_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_synth_strings_1": {
+  "n": 3,
+  "font": "0501_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_synth_strings_2": {
+  "n": 2,
+  "font": "0510_GeneralUserGS_sf2_file",
+  "bank": "GeneralUserGS"
+ },
+ "gm_choir_aahs": {
+  "n": 2,
+  "font": "0520_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_voice_oohs": {
+  "n": 2,
+  "font": "0530_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_synth_choir": {
+  "n": 2,
+  "font": "0540_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_orchestra_hit": {
+  "n": 2,
+  "font": "0550_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_trumpet": {
+  "n": 0,
+  "font": "0560_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_trombone": {
+  "n": 2,
+  "font": "0570_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_tuba": {
+  "n": 0,
+  "font": "0580_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_muted_trumpet": {
+  "n": 3,
+  "font": "0590_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_french_horn": {
+  "n": 1,
+  "font": "0600_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_brass_section": {
+  "n": 3,
+  "font": "0610_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_synth_brass_1": {
+  "n": 1,
+  "font": "0620_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_synth_brass_2": {
+  "n": 2,
+  "font": "0630_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_soprano_sax": {
+  "n": 3,
+  "font": "0640_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_alto_sax": {
+  "n": 2,
+  "font": "0650_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_tenor_sax": {
+  "n": 3,
+  "font": "0660_GeneralUserGS_sf2_file",
+  "bank": "GeneralUserGS"
+ },
+ "gm_baritone_sax": {
+  "n": 3,
+  "font": "0670_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_oboe": {
+  "n": 2,
+  "font": "0680_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_english_horn": {
+  "n": 2,
+  "font": "0690_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_bassoon": {
+  "n": 1,
+  "font": "0700_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_clarinet": {
+  "n": 3,
+  "font": "0710_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_piccolo": {
+  "n": 2,
+  "font": "0720_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_flute": {
+  "n": 2,
+  "font": "0730_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_recorder": {
+  "n": 3,
+  "font": "0740_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_pan_flute": {
+  "n": 1,
+  "font": "0750_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_blown_bottle": {
+  "n": 0,
+  "font": "0760_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_shakuhachi": {
+  "n": 1,
+  "font": "0771_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_whistle": {
+  "n": 0,
+  "font": "0780_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_ocarina": {
+  "n": 0,
+  "font": "0790_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_lead_1_square": {
+  "n": 2,
+  "font": "0800_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_lead_2_sawtooth": {
+  "n": 3,
+  "font": "0810_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_lead_3_calliope": {
+  "n": 3,
+  "font": "0820_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_lead_4_chiff": {
+  "n": 2,
+  "font": "0830_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_lead_5_charang": {
+  "n": 1,
+  "font": "0840_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_lead_6_voice": {
+  "n": 2,
+  "font": "0850_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_lead_7_fifths": {
+  "n": 3,
+  "font": "0860_GeneralUserGS_sf2_file",
+  "bank": "GeneralUserGS"
+ },
+ "gm_lead_8_bass_lead": {
+  "n": 3,
+  "font": "0870_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_pad_new_age": {
+  "n": 3,
+  "font": "0880_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_pad_warm": {
+  "n": 3,
+  "font": "0890_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_pad_poly": {
+  "n": 2,
+  "font": "0900_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_pad_choir": {
+  "n": 0,
+  "font": "0910_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_pad_bowed": {
+  "n": 2,
+  "font": "0920_GeneralUserGS_sf2_file",
+  "bank": "GeneralUserGS"
+ },
+ "gm_pad_metallic": {
+  "n": 2,
+  "font": "0930_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_pad_halo": {
+  "n": 1,
+  "font": "0940_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_pad_sweep": {
+  "n": 2,
+  "font": "0950_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_fx_rain": {
+  "n": 0,
+  "font": "0960_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_fx_soundtrack": {
+  "n": 0,
+  "font": "0970_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_fx_crystal": {
+  "n": 4,
+  "font": "0981_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_fx_atmosphere": {
+  "n": 3,
+  "font": "0990_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_fx_brightness": {
+  "n": 3,
+  "font": "1000_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_fx_goblins": {
+  "n": 0,
+  "font": "1010_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_fx_echoes": {
+  "n": 0,
+  "font": "1020_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_fx_sci_fi": {
+  "n": 0,
+  "font": "1030_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_sitar": {
+  "n": 1,
+  "font": "1040_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_banjo": {
+  "n": 0,
+  "font": "1050_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_shamisen": {
+  "n": 1,
+  "font": "1060_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_koto": {
+  "n": 0,
+  "font": "1070_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_kalimba": {
+  "n": 1,
+  "font": "1080_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_bagpipe": {
+  "n": null,
+  "font": null,
+  "fonts": [
+   "1090_Aspirin_sf2_file"
+  ]
+ },
+ "gm_fiddle": {
+  "n": 3,
+  "font": "1100_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_shanai": {
+  "n": 1,
+  "font": "1110_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_tinkle_bell": {
+  "n": null,
+  "font": null,
+  "fonts": [
+   "1120_Aspirin_sf2_file"
+  ]
+ },
+ "gm_agogo": {
+  "n": 3,
+  "font": "1130_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_steel_drums": {
+  "n": 0,
+  "font": "1140_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_woodblock": {
+  "n": 3,
+  "font": "1150_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_taiko_drum": {
+  "n": 1,
+  "font": "1160_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_melodic_tom": {
+  "n": 3,
+  "font": "1170_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_synth_drum": {
+  "n": 3,
+  "font": "1180_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_reverse_cymbal": {
+  "n": 3,
+  "font": "1190_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_guitar_fret_noise": {
+  "n": 3,
+  "font": "1200_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_breath_noise": {
+  "n": 0,
+  "font": "1210_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_seashore": {
+  "n": 3,
+  "font": "1220_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_bird_tweet": {
+  "n": 0,
+  "font": "1230_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_telephone": {
+  "n": 3,
+  "font": "1240_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_helicopter": {
+  "n": 2,
+  "font": "1250_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_applause": {
+  "n": 3,
+  "font": "1260_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ },
+ "gm_gunshot": {
+  "n": 3,
+  "font": "1270_FluidR3_GM_sf2_file",
+  "bank": "FluidR3_GM"
+ }
+}

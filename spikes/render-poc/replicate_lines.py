@@ -52,7 +52,12 @@ def line_events(xw, sr, bpm, bars, offset):
     """Notes (pitched) or hits (unpitched) over the whole window, times in s from the grid start."""
     from scipy.signal import resample_poly as rp
     y16 = rp(xw, 1, 3)
-    f0, voiced = F.yin_f0(y16, 16000, thresh=0.25)  # lenient: low breathy 'dum's still get a pitch
+    if os.environ.get('PITCH', 'pyin') == 'pyin':  # probabilistic YIN: fewer octave/pitch errors on hums
+        import librosa
+        f0, voiced, _ = librosa.pyin(y16, fmin=60, fmax=1000, sr=16000, frame_length=1024, hop_length=256)
+        f0 = np.where(voiced, f0, np.nan)
+    else:
+        f0, voiced = F.yin_f0(y16, 16000, thresh=0.25)  # lenient: low breathy 'dum's still get a pitch
     st = T.octave_fix(12 * np.log2(np.where(voiced, f0, np.nan) / 440) + 69)
     t = np.arange(len(f0)) * 256 / 16000
     fl, lh = int(0.02 * sr), int(0.005 * sr)
@@ -63,7 +68,7 @@ def line_events(xw, sr, bpm, bars, offset):
     if vfrac > 0.35:
         # onset-first: every re-articulation (loudness rise) starts a note; pitch steps inside a sounding stretch
         # (plateau segmentation) also start one. Each note's pitch = median of its voiced frames.
-        bounds = [a for a in loud_onsets(ldb, lh / sr)]
+        bounds = [a for a in loud_onsets(ldb, lh / sr, rise=float(os.environ.get('ONSET_RISE', 12)), gap=float(os.environ.get('ONSET_GAP', 0.1)))]
         for m, a, b in T.segment_notes(st, voiced, t, ldb, env_t, min_plateau=0.06):
             bounds.append(a)
         bounds = sorted(bounds); merged = []
@@ -79,9 +84,36 @@ def line_events(xw, sr, bpm, bars, offset):
             below = np.where(seg < seg.max() - 15)[0]; below = below[below > int(np.argmax(seg))]
             end = a + (below[0] if len(below) else len(seg)) * lh / sr
             sel = (t >= a) & (t < end) & ~np.isnan(sm)
+            # pitch from the middle of the note (skip a scoop into it and the fall-off at its end)
+            if os.environ.get('MIDPITCH', '1') == '1' and sel.sum() >= 5:
+                idx = np.where(sel)[0]; idx = idx[len(idx) // 5: len(idx) - len(idx) // 5]
+                sel = np.zeros_like(sel); sel[idx] = True
             # a sounding note without a usable pitch keeps the rhythm: it borrows the nearest voiced pitch
             midi = float(np.median(sm[sel])) if sel.sum() >= 2 else None
             events.append(dict(midi=midi, t0=a - offset, t1=end - offset))
+        # merge neighbours on the same pitch (< 0.5 st apart, touching) unless the voice re-articulates between
+        # them (a loudness dip > MERGE_DIP dB below both): vibrato / loudness wobble must not split a note
+        if os.environ.get('MERGE', '1') == '1':
+            dipdb = float(os.environ.get('MERGE_DIP', 9)); out = []
+            for e in events:
+                if out and out[-1]['midi'] is not None and e['midi'] is not None and abs(out[-1]['midi'] - e['midi']) < 0.5 and e['t0'] - out[-1]['t1'] < 0.04:
+                    i0, i1 = int((out[-1]['t0'] + offset) * sr / lh), int((e['t1'] + offset) * sr / lh)
+                    ib = int((e['t0'] + offset) * sr / lh)
+                    seg_a, seg_b = ldb[i0:ib], ldb[ib:i1]
+                    gap = ldb[max(i0, ib - 6):ib + 6]
+                    if len(seg_a) and len(seg_b) and len(gap) and min(seg_a.max(), seg_b.max()) - gap.min() < dipdb:
+                        out[-1]['t1'] = e['t1']; continue
+                out.append(e)
+            events = out
+        # notes shorter than MIN_NOTE s are folded into the previous note (scoops, consonant blips)
+        mn = float(os.environ.get('MIN_NOTE', 0.12))
+        if mn > 0:
+            out = []
+            for e in events:
+                if out and e['t1'] - e['t0'] < mn and e['t0'] - out[-1]['t1'] < 0.04:
+                    out[-1]['t1'] = e['t1']; continue
+                out.append(e)
+            events = out
         voiced_m = [(e['t0'], e['midi']) for e in events if e['midi'] is not None]
         for e in events:
             if e['midi'] is None:
