@@ -1,0 +1,11 @@
+{
+ "_about": "Round 3, airy only. Owner definition (2026-10-05): 'An airy synth feels light, spacious and ethereal, resembling a breeze or an open atmosphere.' Round 1/2 versions added noise (breathy), which was wrong. These are light, spacious pads; at most a faint high shimmer.",
+ "phrase": "note(\"c3 e3 g3 c4\")",
+ "words": {
+  "airy": [
+   "{P}.add(note(12)).s(\"supersaw\").unison(5).detune(0.12).lpf(3500).attack(0.25).release(0.9).room(0.7).roomsize(0.8).gain(0.6)",
+   "{P}.add(note(12)).s(\"triangle\").attack(0.3).release(1).vib(4).vibmod(0.08).delay(0.4).delaytime(0.25).delayfeedback(0.45).room(0.8).gain(0.6)",
+   "stack({P}.s(\"sine\").attack(0.3).release(1).superimpose(x => x.add(note(12.05)).gain(0.4)), s(\"white*4\").hpf(7000).gain(0.015).attack(0.3).release(0.6)).room(0.85).roomsize(0.9)"
+  ]
+ }
+}

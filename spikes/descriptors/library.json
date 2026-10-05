@@ -29,10 +29,10 @@
    "note": "B and C the same"
   },
   "airy": {
-   "code": "{P}.s(\"sine\").noise(0.3).attack(0.2).room(0.4)",
-   "round": 1,
-   "note": "while c is best all three have way too big a spread/static noise filling the background",
-   "todo": "much less background noise"
+   "code": "{P}.add(note(12)).s(\"triangle\").attack(0.3).release(1).vib(4).vibmod(0.08).delay(0.4).delaytime(0.25).delayfeedback(0.45).room(0.8).gain(0.6)",
+   "round": 3,
+   "note": "Owner: B 'by a lot' (light octave-up triangle with slow attack, gentle vibrato, echoes and reverb).",
+   "definition": "Owner: light, spacious and ethereal, resembling a breeze or an open atmosphere (not breathy/noisy)."
   },
   "metallic": {
    "code": "{P}.s(\"square\").fm(2).fmh(3.5).decay(0.4).sustain(0)",
