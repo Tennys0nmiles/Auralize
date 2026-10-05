@@ -1,227 +1,140 @@
 # Architecture
 
-Status: draft, 2026-10-04. Items marked **(D#)** depend on an open decision in
-[DECISIONS.md](DECISIONS.md).
+Status: revised 2026-10-05 after the research phase ([RESEARCH.md](RESEARCH.md)). Items
+marked **(D#)** depend on an open decision in [DECISIONS.md](DECISIONS.md). The
+pre-pivot version (own pattern language, backend undecided) is superseded; its language
+spec is in [archive/LANGUAGE.md](archive/LANGUAGE.md).
 
 ## 1. Principles
 
-1. **Code is the single source of truth.** A project is text: song settings, arrangement
-   code and one code block per track. The AI, the mic and UI gestures never touch sound
-   directly. They produce **edit operations** on that text (`ProjectOp`).
-2. **AI writes code, never audio.** The same code always produces the same sound.
-3. **Traceable.** Every sounding event carries the source spans that created it.
-4. **Safe by construction.** The pattern language is parsed and interpreted from a
-   whitelist. It is never `eval`'d, so AI output and shared projects cannot run arbitrary
-   code.
-5. **AI is optional and pluggable.** Everything except "turn words into code" works with
-   no model attached. Providers sit behind one interface **(D2)**.
-6. **Local-first, cheap to run.** Parsing, playback and mic analysis run on the user's
-   machine. A server is optional and only ever thin.
+1. **Code is the single source of truth.** A project is Strudel code: one block per track
+   plus song settings. The mic, the UI and the optional AI only ever produce **edits to
+   that code**.
+2. **Strudel is the language and the engine** (decided, L5). Auralize code runs unchanged
+   on strudel.cc. Auralize-only features must not break that, except an explicit opt-in
+   such as a custom voice (R7 in APPROACH.md).
+3. **One engine for search and playback.** Replicate scores candidates by rendering them
+   with the same superdough build and the same Chromium Web Audio that plays the project.
+   Measured: Node's Web Audio and Chromium differ audibly (16.5 dB SNR on a filtered saw),
+   so a fit made in one engine would not sound the same in the other.
+4. **Deterministic analysis.** Seeded renders, fixed model versions, no hidden randomness:
+   the same take and settings give the same code.
+5. **Local-first and cheap.** All analysis runs on the user's CPU. Models are small ONNX
+   files with permissive licences. A server is never required.
+6. **AI is optional and pluggable** (L3). No feature in the mic pipeline depends on an LLM.
 
 ## 2. The big picture
 
 ```
-           ┌──────────── inputs ─────────────┐
- typed / spoken prompt     mic sketch        UI gesture (drag, click, mute…)
-        │                      │                     │
-        ▼                      ▼                     │
-   ai/Composer  ◀── VocalSketch (vocal/)             │
-        │  proposes                                  │
-        ▼                                            ▼
-   ┌──────────────────── ProjectOp batches (core/ops.ts) ───────────────┐
-   │  validated by lang/ before apply · undo/redo · history · review    │
-   └───────────────────────────────┬────────────────────────────────────┘
-                                   ▼
-                    Project (text: song + tracks)  ── save/load (D8)
-                                   │ compile (lang/)
-                                   ▼
-                    Score IR: events + effects + origins (core/score.ts)
-              ┌────────────────────┼──────────────────────┐
-              ▼                    ▼                      ▼
-       engine/ playback      studio/ track view      export/ WAV · MIDI · .rb
-       (backend: D3)         piano roll, highlights
+ mic take (record against click, count-in)          typed / spoken prompt (secondary)
+        │                                                     │
+        ▼                                                     ▼
+ Capture + latency correction                           ai/Composer (optional, D2)
+        │                                                     │
+        ▼                                                     │
+ Analysis worker (vocal/) ──────────────┐                     │
+   routing · onsets · f0 · notes ·      │                     │
+   features · embeddings · key/tempo    │                     │
+        │                               │                     │
+   ┌────┴──────────────┐                │                     │
+   ▼                   ▼                ▼                     │
+ Perform              Replicate      Instrument choice        │
+ drums / melody       patch search   (rank presets)           │
+ → mini-notation      (CMA-ES)          │                     │
+   │                   │  ▲             │                     │
+   │                   ▼  │ renders     │                     │
+   │            Search renderer (hidden Chromium, superdough) │
+   │                   │                │                     │
+   └─────────┬─────────┴────────────────┘                     │
+             ▼                                                ▼
+     Code edits (ProjectOp batches): validated by evaluating with Strudel, undoable
+             ▼
+     Project = Strudel code per track ──► Strudel REPL (scheduler + superdough) ──► audio out
+             │                                   │
+             ▼                                   ▼
+     timeline / piano roll from queryArc()   highlights from hap source locations
 ```
 
-The **Score IR** is the hinge. Once code is compiled to a flat, deterministic list of
-events, everything downstream (audio, visuals, export) is independent of the language and
-of the audio backend.
+## 3. Components
 
-## 3. Packages
-
-| Package | Responsibility | Depends on |
+| Component | Runs in | Responsibility |
 |---|---|---|
-| `core` | Types: `Project`, `Track`, `Score`, `ScoreEvent`, `SourceSpan`, `ProjectOp`, `Diagnostic`. No logic beyond pure helpers. | — |
-| `lang` | Pattern language: tokenizer, parser (AST with spans), evaluator (AST → events), diagnostics with "did you mean". Also exports the spec text given to AI models. | core |
-| `engine` | `AudioEngine` + `Transport` + `InstrumentRegistry` interfaces. One adapter per backend **(D3)**. Hot-swaps a single track without stopping playback. | core |
-| `ai` | `ModelProvider` interface (any LLM), `Composer` (context building, tool loop, validation/repair), tool specs. | core, lang |
-| `vocal` | Mic capture, onset detection, hit features, classification + calibration, quantization, pitch tracking, `VocalSketch`, speech-to-text interface **(D9)**. | core |
-| `export` | Exporters: WAV (offline render), MIDI, Sonic Pi `.rb`, project archive. | core, engine |
-| `apps/studio` | The UI. Web tech, shell-agnostic. | all packages |
-| `apps/desktop` | Desktop wrapper, only if **D1** says app. | studio |
+| **App shell** | Electron main process | windows, file system, permissions, launching workers **(D1/D11)** |
+| **Studio UI** | renderer window | track timeline, code panel, record bar, suggestion lists, corrections |
+| **Playback** | renderer window | Strudel `repl()` / `webaudioRepl()`: evaluate code, schedule, superdough audio; per-track blocks with mute/solo (`name:` labels, `_` mute, `S` solo) |
+| **Capture** | renderer window | `getUserMedia` with AEC/NS/AGC **off**, AudioWorklet raw PCM, click track, latency calibration |
+| **Analysis worker** (`packages/vocal`) | Node worker / utility process | onsets, f0 (SwiftF0 ONNX, pYIN), notes, tuning/key, rhythm DP, features, embeddings (EfficientAT/CED ONNX), routing |
+| **Search renderer** | hidden Chromium window(s), K pages | renders candidate code offline (OfflineAudioContext), seeded, `ended`-cleanup disabled, pages recycled every ~100 renders; chunked overlap-add for long renders |
+| **Replicate search** | analysis worker + search renderer | patch IR, DSP initialisation, structure loop + CMA-ES, loss (in-page FFT), simplification, code emission |
+| **Perform** | analysis worker | drums: calibrated k-NN → grid DP → `s()`; melody: notes → grid DP → `note()`/`n().scale()`; instrument ranking via render + embed |
+| **Calibration store** | local files | per-user drum examples, corrections, instrument choices (for k-NN and re-ranking) |
+| **AI layer** (`packages/ai`) | optional | provider-agnostic `ModelProvider`; manual copy-paste mode; edits code via validated ops |
 
-The rule: `packages/*` never touch the DOM, the file system or the network directly.
-Platform specifics (mic, audio output, storage, model HTTP calls) are injected by the app
-shell. That keeps web and desktop builds both possible.
+`packages/*` stay free of DOM and platform APIs where possible; the Electron shell injects
+mic, storage and windows.
 
 ## 4. Main flows
 
-### 4.1 Prompt → code ("make the bass hit on the offbeats in the chorus")
+### 4.1 Record → Perform (drums)
+1. Count-in at the project tempo; record N bars; subtract the measured latency.
+2. Onsets (HFC detection, log-RMS refinement) → per-hit features → k-NN on the user's
+   calibrated classes (zero-shot prior from AVP until calibrated).
+3. Grid DP to 16ths (triplets allowed per beat) → velocities → `s("bd ~ sd ~, hh*8")`.
+4. Kit suggestions: the user's hits vs each drum bank's samples by embedding similarity.
+5. The user fixes any hit (class or position) in the piano roll; the fix is stored as a new
+   calibration example. Output is one undoable code edit on the track.
 
-1. The studio builds a `ComposeRequest`: the instruction, the current project, the
-   **focus** (selected track or a clicked span) and an optional `VocalSketch`.
-2. The `Composer` builds context for the model:
-   - **Static** (identical on every call, so cacheable where the provider supports it):
-     the language spec, the tool specs and the sound list.
-   - **Volatile:** a project snapshot. By default this holds only the focused track(s),
-     plus one-line summaries of the others, to keep tokens and cost down.
-3. The model answers with **tool calls**, each mapping 1:1 to a `ProjectOp`
-   (`add_track`, `replace_code`, `edit_code`, `edit_span`, `remove_track`, `set_song` …).
-4. Each proposed op is applied to a *scratch copy* and compiled by `lang`. Any errors go
-   back to the model as tool errors carrying spans and hints. This **repair loop** is
-   capped at N rounds.
-5. The result is one `OpBatch`. It is shown as a diff to accept or reject, or applied
-   automatically **(D7)**. Either way it is a single undo step.
+### 4.2 Record → Perform (melody)
+f0 → notes (HMM + energy onsets) → tuning and key (project key if set) → grid DP →
+expression (velocity, vibrato, scoops, legato) above thresholds → `note("…")` per bar →
+instrument top-3 (cues + render-and-embed) → code edit.
 
-**No-AI mode:** the composer can instead produce a *copyable prompt* (spec + project +
-instruction) for any chatbot the user already has, then parse the pasted reply back into
-ops. This costs us nothing and works on day one.
+### 4.3 Record → Replicate
+1. Segment the take; analyse f0, loudness, formants, noisiness, transients.
+2. Choose candidate structures (oscillator types, layers, segments).
+3. CMA-ES per structure against the search renderer (budget set by a quality slider:
+   ~250 renders "quick", ~2,000 "best").
+4. Re-rank the best candidates with an embedding term; simplify; emit code; show the
+   loss and an A/B player (take vs fit). The take itself is always offered as a sample
+   fallback.
 
-### 4.2 Mic → code (beatbox, humming, noises)
+### 4.4 Code → sound and back
+The project is evaluated by Strudel. The timeline is drawn from `pattern.queryArc()`, and
+clicking a note uses the hap's `context.locations` (character offsets in the code) to
+select the token that made it. UI edits (move a note, change a drum) are text edits to that
+token. Mixer state (mute, solo, gain) is project data, not code.
 
-```
-mic ─▶ capture (count-in at song tempo) ─▶ onset detection ─▶ per-hit features
-     ─▶ classify (heuristics + per-user calibration) ─▶ quantize to grid ─▶ notation
-     ─▶ VocalSketch ─▶ (optional) AI picks sounds / wraps into code ─▶ ProjectOp
-```
-
-- **Deterministic parts stay deterministic.** Timing comes from DSP and quantization,
-  pitch from pitch tracking. The AI never re-times your beat; it only decides *what it
-  should sound like* (which kit and synth, effects) and how to fit it into the song.
-- **Percussion:** "boom/ts/k/pff" are classified into kick/snare/hat/clap…
-  Zero-shot heuristics use spectral centroid, noisiness and low/high band energy. A
-  **calibration** mode, where the user records each sound 3–5×, enables nearest-neighbour
-  classification, which works much better per person.
-  Output: `s("bd ~ hh ~ sd ~ hh hh")`.
-- **Melody (humming/singing):** pitch tracking (YIN-family algorithm first, a small ML
-  model later) → note segmentation → `note("c4 eb4 ~ g4 …")`.
-- **Noises ("whoosh", "zap", "wub"):** a timbre descriptor (brightness, noisiness, pitch
-  contour, envelope) goes in the `VocalSketch`. The AI chooses and configures a synth or
-  effects to imitate it. A later option is matching against the sample library with audio
-  embeddings.
-- **Privacy and cost:** raw audio never leaves the device; only the structured sketch
-  does. This also avoids depending on models that accept audio. Some don't (for example,
-  Claude's API takes text, images and PDFs, not audio).
-
-### 4.3 UI gesture → code
-
-UI edits are code edits too:
-- Clicking a note selects its origin span.
-- Changing a note's pitch from the piano roll becomes `edit_span` on that token.
-- Dragging a section in the arrangement rewrites the song code.
-
-Mixer state (mute, solo, gain, pan) is project *data*, not code, so muting never creates
-a code diff.
-
-### 4.4 Code → sound
-
-`lang` compiles the project into a `Score` (beats-based, loop-unrolled for the song
-length). The engine schedules it. When a single track's code changes during playback, only
-that track is recompiled and swapped at the next bar, which gives a live-coding feel.
-
-## 5. Source mapping (what makes precise editing work)
-
-- The parser keeps `{start, end}` spans for every AST node, **including every token inside
-  mini-notation strings**.
-- During evaluation, each event collects `origin: SourceSpan[]`, innermost first: the
-  token, then the call chain (`note(...)`, `.fast(2)`, …).
-- The studio uses origins two ways:
-  - **Highlight:** light up tokens as their events play.
-  - **Scoped AI edits:** "change *this*" sends the span as focus, and the AI is asked to
-    return `edit_span`.
-
-## 6. AI layer (provider-agnostic)
-
-- `ModelProvider` is the only thing that talks to an LLM. Planned adapter *kinds*, none
-  chosen yet **(D2)**:
-  - **manual:** copy/paste with any chatbot ($0)
-  - **byok:** the user's own API key, stored locally
-  - **local:** a model running on the user's machine through a local HTTP endpoint
-  - **mcp:** desktop only. Auralize exposes itself as an MCP server so the user's existing
-    AI app can drive it, on their own subscription.
-  - **hosted:** our proxy with quotas. Only if we ever decide to pay for usage.
-- Cost controls built into the composer, whatever the provider:
-  - a static, cache-friendly prefix
-  - focused context
-  - small diffs (`edit_code` / `edit_span`) instead of rewriting whole tracks
-  - capped repair rounds
-  - a usage meter shown to the user
-- **Quality bar:** an eval set of (instruction, starting project) → checks (compiles,
-  touched only the intended track, the musical property holds). This is how adapters and
-  models get compared fairly.
-
-## 7. Audio engine **(D3)**
-
-The interface is backend-neutral: `load(score)`, `updateTrack()`, `transport`,
-`render()` for export. Candidate backends:
-
-| Backend | Runs in | Sounds | Licence notes |
-|---|---|---|---|
-| Web Audio (e.g. Tone.js) | browser + desktop webview | build our own | MIT |
-| SuperSonic (scsynth in WASM) | browser + desktop webview | Sonic Pi's synths (MIT) + samples (CC0) | engine core GPL-3 |
-| Native scsynth/SuperSonic sidecar | desktop only | same as above, lowest latency | GPL-3 on distribution |
-
-Sound names in the language resolve through an `InstrumentRegistry`, so the language
-doesn't hard-code a backend **(D4)**.
-
-## 8. Persistence **(D8)**
-
-A project is a small folder of text, which makes it diffable and git-friendly:
+## 5. Project format **(D8)**
 
 ```
 my-song.auralize/
-  project.json      settings, mixer state, track list (ids, names, colours)
-  song.aura         arrangement code
-  tracks/drums.aura
-  tracks/bass.aura
+  project.json        tempo, key, meter, track list, mixer state, latency calibration
+  tracks/drums.strudel
+  tracks/lead.strudel
+  takes/2026-10-05-001.wav        recorded takes (kept for re-analysis and as sample fallback)
+  calibration/drums/*.wav         the user's labelled examples
 ```
 
-- **Web:** browser storage (IndexedDB) plus import/export as a `.zip`.
-- **Desktop:** real files.
-- **Cloud sync/sharing:** only if decided; it is the main thing that would add server cost.
+## 6. Performance budget (measured on the target laptop)
 
-## 9. UI sketch (minimal, code-first)
+| Operation | Measured | Target in the app |
+|---|---|---|
+| 1 s candidate render, one page | 5.7 ms in-page | – |
+| Candidate throughput, 8 pages | ~190 renders/s (simple), ~86/s (supersaw) | – |
+| Replicate fit, 1,500 renders, 1 s sound | ~35 s (Python loss bottleneck) | ≤ 10 s per 1,000 renders with the loss in-page |
+| Embedding, 1 s clip | 0.9 ms (EfficientAT mn04) | – |
+| Export of a 1-minute song | 4.4 s chunked (61 s dense pattern) | – |
 
-```
-┌──────────────────────────────────────────────────────────────────┐
-│ ▶ ■ ⟲   92 BPM  4/4  C minor            undo  redo  export       │
-├──────────────┬───────────────────────────────────────────────────┤
-│ Drums  M S ▮ │ ▮ ▮▮ ▮  ▮ ▮▮ ▮ │ ▮ ▮▮ ▮  ▮ ▮▮ ▮ │ …               │
-│ Bass   M S ▮ │ ▬▬  ▬ ▬▬       │ ▬▬  ▬ ▬▬       │ …               │
-│ Keys   M S ▮ │ ███   ███      │ ███   ███      │ …               │
-│ + track      │      intro     │     verse      │                 │
-├──────────────┴───────────────────────────────────────────────────┤
-│ Bass ▸ note("<c2 ab1 bb1 g1>!8").sound("bass.fm").lpf(900)       │
-│        ^ selected note highlighted in code                       │
-├──────────────────────────────────────────────────────────────────┤
-│ 🎤 ● | "make the bass hit on the offbeats in the chorus"     ⏎   │
-│ AI proposes: Bass · 1 edit   [view diff] [accept] [reject]       │
-└──────────────────────────────────────────────────────────────────┘
-```
+## 7. Testing
+- Renderer: determinism tests (repeat / new page / new browser), leak test, chunked vs
+  full equivalence (scripts in `spikes/render-poc/bench/`).
+- Perform: AVP and vocadito regression sets; the owner's labelled set (PROTOTYPE.md §4);
+  metrics per stage (onset F, class F, COnP, exact-slot accuracy, edits per bar).
+- Replicate: fixed target set with stored losses; periodic listening tests.
 
-## 10. Testing strategy
-
-- `lang`: golden tests (code → events), with spans checked. Property tests: a fixed seed
-  must always give the same output.
-- `vocal`: synthetic signals (clicks at known times, sine sweeps) plus a small recorded
-  fixture set, checking onsets, classes and quantized notation.
-- `ai`: the eval set from §6, run per provider adapter. It costs money, so it is run
-  deliberately, not in CI.
-- `engine`: offline render of fixture scores, compared by loudness envelopes rather than
-  bit-exact audio.
-
-## 11. Security model
-
-- Pattern code is interpreted from a whitelist: no `eval`, no network, no file access, and
-  bounded runtime and event counts (protection against "a billion notes").
-- API keys (BYOK) never leave the device except to their own provider.
-- Raw mic audio never leaves the device.
+## 8. Security and privacy
+- Strudel code from shared projects is JavaScript and is evaluated. Treat shared projects
+  like code: run them in the renderer sandbox (context isolation, no Node integration in the
+  window that evaluates user code) and show where a project came from.
+- Raw mic audio never leaves the device unless the user exports it.
+- API keys (if any) are stored locally and only sent to their provider.

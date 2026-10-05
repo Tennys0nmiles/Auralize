@@ -1,0 +1,16 @@
+mn04_as  0.5s mel(1, 1, 128, 50): median   0.44 ms (min   0.39)
+mn04_as  1.0s mel(1, 1, 128, 100): median   0.86 ms (min   0.60)
+mn04_as  2.0s mel(1, 1, 128, 200): median   0.80 ms (min   0.66)
+mn04_as  5.0s mel(1, 1, 128, 500): median   1.22 ms (min   1.00)
+mn04_as 10.0s mel(1, 1, 128, 1000): median   2.14 ms (min   1.62)
+mn04_as 1s x16: median   3.32 ms (min   3.07)
+mn10_as  0.5s mel(1, 1, 128, 50): median   1.34 ms (min   1.08)
+mn10_as  1.0s mel(1, 1, 128, 100): median   1.56 ms (min   1.29)
+mn10_as  2.0s mel(1, 1, 128, 200): median   2.01 ms (min   1.74)
+mn10_as  5.0s mel(1, 1, 128, 500): median   3.35 ms (min   3.03)
+mn10_as 10.0s mel(1, 1, 128, 1000): median   6.38 ms (min   5.73)
+mn10_as 1s x16: median  13.09 ms (min  10.99)
+ced-tiny 1s: median   2.97 (min   2.64)
+ced-tiny 5s: median  11.88 (min  11.03)
+EfficientAT torch mel front-end 1s: median 0.65 ms
+EfficientAT torch mel front-end 5s: median 2.20 ms

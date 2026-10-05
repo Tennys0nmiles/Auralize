@@ -1,0 +1,54 @@
+{
+ "swiftf0": {
+  "direct_fmax4000": 0.8703703703703703,
+  "downshift2x": 0.9925925925925926
+ },
+ "yin": {
+  "direct_fmax4000": 0.9462962962962963,
+  "downshift2x": 0.9777777777777777
+ },
+ "pyin": {
+  "direct_fmax4000": 0.95,
+  "downshift2x": 0.9796296296296296
+ },
+ "praat": {
+  "direct_fmax4000": 1.0,
+  "downshift2x": 1.0
+ },
+ "swipe": {
+  "direct_fmax4000": 0.987037037037037,
+  "downshift2x": 0.9259259259259259
+ },
+ "rapt": {
+  "direct_fmax4000": 0.32592592592592595,
+  "downshift2x": 0.9074074074074074
+ },
+ "dio": {
+  "direct_fmax4000": 0.5425925925925926,
+  "downshift2x": 0.9777777777777777
+ },
+ "harvest": {
+  "direct_fmax4000": 0.9611111111111111,
+  "downshift2x": 0.8907407407407407
+ },
+ "basicpitch": {
+  "direct_fmax4000": 0.8925925925925926,
+  "downshift2x": 0.9611111111111111
+ },
+ "crepe_tiny": {
+  "direct_fmax4000": 0.8055555555555556,
+  "downshift2x": 0.9888888888888889
+ },
+ "fcpe": {
+  "direct_fmax4000": 0.362962962962963,
+  "downshift2x": 0.9055555555555556
+ },
+ "pesto": {
+  "direct_fmax4000": 0.9277777777777778,
+  "downshift2x": 0.9981481481481481
+ },
+ "rmvpe": {
+  "direct_fmax4000": 0.3148148148148148,
+  "downshift2x": 0.8907407407407407
+ }
+}

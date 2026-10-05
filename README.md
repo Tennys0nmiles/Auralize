@@ -1,44 +1,58 @@
 # Auralize
 
-Describe music by typing, talking or beatboxing, and an AI writes **code** that plays it.
-The code is the song: you see it as tracks, you can edit any part of it exactly, and it
-always sounds the same. The AI writes code, never audio. That is the difference from
-generative-audio tools such as Suno, and the reason editing stays precise.
+Make a noise into your mic, and Auralize works out what it sounds like and puts it on a
+track timeline as **Strudel code**.
 
-> **Status:** planning and skeleton (2026-10-04). Interfaces only, nothing runs yet.
-> Open decisions are listed in [docs/DECISIONS.md](docs/DECISIONS.md) and need the owner's call.
+- **Replicate:** the take itself, rebuilt as Strudel synth code (oscillators, filters,
+  envelopes, noise), so a "whoosh" comes out as a whoosh you can edit and re-pitch.
+- **Perform:** the rhythm and notes you voiced (beatbox, hum, whistle, "da da da") played
+  on the preset instrument they most plausibly belong to (drum machines, GM instruments,
+  sampled instruments, your own packs).
 
-## Core ideas
+The code is the source of truth: every track is ordinary [Strudel](https://strudel.cc)
+code you can read, edit and play anywhere Strudel runs. Typing or speaking a description
+that becomes code is a secondary feature. Auralize is a desktop app, runs locally on a
+modest laptop, and needs no AI subscription.
 
-- **Code is the single source of truth.** Typed prompts, voice, mic sketches and UI drags
-  all become *edits to code*.
-- **One track = one block of code** in a small, safe pattern language
-  ([docs/LANGUAGE.md](docs/LANGUAGE.md)). It is parsed, never `eval`'d.
-- **Every note knows which characters of code made it.** Click a note to jump to its code;
-  ask for a change to *that* note.
-- **Works with zero AI.** Manual coding, playback and mic-to-pattern run locally. The AI
-  provider is pluggable, and choosing one is still an open decision.
-- **Cheap to run.** Everything core runs on the user's machine.
+> **Status (2026-10-05):** research done; first prototype specified, not built.
+> Start with [docs/RESEARCH.md](docs/RESEARCH.md) (what exists, what we measured) and
+> [docs/PROTOTYPE.md](docs/PROTOTYPE.md) (what to build first and how to judge it).
+> The code under `packages/` and `apps/` is a pre-pivot skeleton (interfaces only) and
+> will be reworked around Strudel.
+
+## Key facts from the research
+- Headless Strudel (superdough in Chromium) renders a 1 s candidate in ~6 ms, ~190
+  candidates/s on 8 pages, deterministically once one engine quirk is patched. So
+  analysis-by-synthesis on the real engine is practical on a laptop.
+- A first CMA-ES spike fitted 10 real voice sounds in ~20–35 s each and cut the spectral
+  loss by 29% on average from a DSP start. The patch template, not the search, limits
+  fidelity, so richer templates come next.
+- Beatbox → drums works best with DSP onsets and per-user calibration (k-NN). Two US
+  patents (Bace, ByteDance) rule out some neural designs; see
+  [docs/research/08-verification.md](docs/research/08-verification.md).
+- Hum → `note()` exists in a few tiny 2026 repos; beatbox → Strudel and timbre
+  replication don't exist anywhere yet.
 
 ## Layout
 
 ```
 docs/
-  ARCHITECTURE.md   how the pieces fit together; main flows
-  LANGUAGE.md       draft spec of the pattern language
-  DECISIONS.md      open decisions (owner to decide) and the decision log
-  ROADMAP.md        milestones and exit criteria
-packages/           platform-agnostic TypeScript; no UI, no platform APIs
-  core/             project model, Score IR, edit operations, diagnostics
-  lang/             pattern language: parse → evaluate → Score events
-  engine/           playback interface (audio backend undecided)
-  ai/               provider-agnostic composer: prompt → validated code edits
-  vocal/            mic: beatbox → drum pattern, humming → notes, noises → sound sketch
-  export/           exporters: WAV, MIDI, Sonic Pi .rb, project archive
-apps/
-  studio/           the UI (web tech): tracks, code panel, prompt/mic bar
-  desktop/          desktop wrapper, only if we ship as an app (decision D1)
+  RESEARCH.md        prior art, reuse table with licences, datasets, measurements, patents
+  APPROACH.md        candidate approaches per mode: trade-offs, failure cases, evaluation
+  PROTOTYPE.md       recommended direction, first prototype, success/kill criteria, recording protocol
+  ARCHITECTURE.md    how the app fits together
+  DECISIONS.md       decision log and open decisions
+  ROADMAP.md         milestones
+  research/          detailed notes: 01 vocal percussion … 08 verification
+  archive/           superseded pre-pivot docs (LANGUAGE.md)
+spikes/              research scripts and small results (renderer PoC, CMA-ES fits, benchmarks)
+packages/, apps/     pre-pivot TypeScript skeleton (to be reworked)
 ```
 
-The packages contain **TypeScript interfaces only**. There are no dependencies and nothing
-is installed; see the roadmap for what gets built first.
+Large files (datasets, models, renders, Node/Chromium installs) live on the external SSD at
+`/mnt/data/Auralize/`, not in git.
+
+## Licence
+Auralize builds on Strudel and is therefore **AGPL-3.0-or-later**. Shipped sounds and
+models must allow commercial use; non-commercial datasets and models are used for research
+and evaluation only.

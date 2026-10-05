@@ -1,115 +1,83 @@
 # Decisions
 
-Each open decision lists why it matters, the options, a recommendation and what it
-affects. **These are the owner's calls**; the recommendations are only input.
+The decision log records what the owner has decided. Open decisions list the options and
+a recommendation. **These are the owner's calls**; recommendations are only input.
 
 ## Decision log (decided)
 
 | # | Decision | Date |
 |---|---|---|
-| L1 | The AI writes **code**, never audio. Code is the single source of truth. | 2026-10-04 |
-| L2 | ~~Our own pattern language~~ → **superseded by L5.** | 2026-10-04 |
-| L3 | The AI layer is **provider-agnostic and pluggable**, with a no-AI mode. No provider or API key is assumed; who pays is undecided (see D2). | 2026-10-04 |
+| L1 | The code is the single source of truth; the app writes code, never audio. | 2026-10-04 |
+| L2 | ~~Our own pattern language~~ → superseded by L5. | 2026-10-04 |
+| L3 | Any AI layer is **provider-agnostic and pluggable**, with a no-AI mode; no API key is assumed. | 2026-10-04 |
 | L4 | Running cost must stay near $0: core features run on the user's machine. | 2026-10-04 |
-| L5 | **Build on Strudel** (its language + engine). Consequence: Auralize is AGPL-3.0 / open source. Docs still to be revised (LANGUAGE.md, `packages/lang`, D3/D4/D6). | 2026-10-04 |
+| L5 | **Build on Strudel** (language + superdough engine). Auralize is therefore **AGPL-3.0-or-later**. | 2026-10-04 |
+| L6 | **Pivot:** the main function is *mic noise → Strudel track*, in two modes, **Replicate** and **Perform**. Text/voice prompts → code is secondary. | 2026-10-05 |
+| L7 | Auralize is a **desktop application**, not a webpage. (Resolves old D1.) | 2026-10-05 |
+| L8 | **Replicate is literal:** reproduce the recording itself, voice colour included. Loading the take as a sample is only the upper-bound baseline and fallback. | 2026-10-05 |
+| L9 | **Workflow = record a take, then convert.** Offline analysis; a few seconds of latency is fine; rhythmic takes are recorded against the project tempo with a count-in. | 2026-10-05 |
+| L10 | **Perform presets** come from Strudel's built-in sounds (GM soundfonts, VCSL, drum-machine banks, Dirt-Samples), free redistributable libraries we add, and the user's own packs. **Not** DAWs or VSTs driven over MIDI. | 2026-10-05 |
+| L11 | **Licence policy for assets:** non-commercial (NC) models and datasets are fine for research and evaluation only; anything shipped must allow commercial use; GPL/AGPL are fine. | 2026-10-05 |
+| L12 | Defaults accepted: amateur voices on laptop or headset mics in normal rooms; the user picks the mode (auto-detection is a nice-to-have); zero-shot first, improved by optional per-user calibration and corrections. | 2026-10-05 |
+| L13 | Heavy compute may use Runpod (prepaid credit); each pod is announced first with purpose, GPU, runtime and cost. | 2026-10-05 |
+| L14 | The project lives in a **private GitHub repo**, `Tennys0nmiles/Auralize`. | 2026-10-05 |
+
+Consequences of L5 + L7 for the old open decisions: **D1** (web vs app) → app (L7);
+**D3** (audio backend) → superdough (L5); **D4** (sound names) → Strudel's names;
+**D5** (language details) → Strudel's syntax, with the convention 1 cycle = 1 bar;
+**D6** (Auralize's licence) → AGPL-3.0-or-later.
 
 ---
 
-## D1. Website, downloadable app, or both? — OPEN (blocks D3, D8, D2 options)
+## Open decisions
 
-| | Website (static) | Desktop app (download) |
+### D11. Desktop shell: Electron or Tauri? — OPEN (recommendation: Electron)
+| | Electron | Tauri |
 |---|---|---|
-| Getting started | click a link | download + install; OS security prompts |
-| Our running cost | ~$0 (free static hosting) | ~$0 (installers hosted on GitHub Releases) |
-| Fixed costs | domain (optional) | code signing: Apple Developer Program $99/yr for macOS; Windows needs a paid signing certificate/service, or users see SmartScreen warnings |
-| AI options (D2) | manual, BYOK, hosted proxy | all of those, **plus** a local model on the user's machine and **MCP** (the user's own AI app drives Auralize on their subscription) |
-| Audio | Web Audio in the browser | same, **or** a native engine (lower latency, the full SuperCollider engine) |
-| Mic | browser permission prompt | OS permission; generally lower latency |
-| Projects | browser storage + zip export | real folders of text files (git-friendly) |
-| Sharing a song | a link (needs a server if hosted) | send the project folder/zip |
-| Updates | instant on deploy | needs an auto-updater |
-| Build work | one build | one build per OS (Windows/macOS/Linux) + signing + updater |
+| Web Audio engine | Chromium everywhere: the same engine strudel.cc users mostly hear, and the one we measured | OS webview: WebKit on macOS/Linux, Chromium-based WebView2 on Windows |
+| Replicate search ↔ playback parity | Identical engine for both | Differs per OS; a fit made against one engine can sound different on another (Node vs Chromium measured 16.5 dB SNR apart) |
+| Download size | ~100 MB | ~10 MB |
+| Mic constraints (AEC/NS/AGC off) | Chromium honours them | Varies by webview |
 
-**Wrapper choice if desktop:**
-- **Electron** bundles Chromium. Audio and mic behave the same on every OS; download is
-  around 100 MB.
-- **Tauri** uses the OS's own webview. Download is around 10 MB, but audio and mic
-  behaviour varies by OS (weakest on Linux).
+**Recommendation: Electron**, because Replicate depends on search renders sounding exactly
+like playback. Owner to confirm.
 
-**Recommendation:** keep the code shell-agnostic (already true of this skeleton) and decide
-by which AI path matters most.
-- If "users' own AI subscription via MCP" or "local model" is attractive, ship **desktop
-  first**; a web version can follow from the same code.
-- If frictionless sharing matters most, ship **web first**.
+### D12. Patent review before a commercial release — OPEN
+Two active US patents touch Perform-drums (Bace US 11,978,473; ByteDance US 12,437,735).
+The recommended design (DSP onsets + k-NN calibration on generic embeddings) avoids their
+literal claim elements as read by us, but that is not legal advice.
+**Recommendation:** keep the design as above; get a patent attorney's opinion before any
+commercial or public release that includes Perform-drums.
 
-## D2. Which AI adapters first, and who pays? — PARTLY DECIDED (L3)
+### D13. Report the offline-render determinism bug upstream? — OPEN
+We found that superdough's `ended`-event cleanup races `OfflineAudioContext` rendering
+(non-deterministic `vowel` output), and three smaller offline-render bugs
+([research/05](research/05-strudel-audit.md) §4.1, §4.5). Track 6 lists an existing
+upstream determinism issue (#2117) that this may explain.
+**Recommendation:** file a concise, human-written report with the minimal repro on
+Codeberg (no LLM-written patches, given maintainers' stance). Posting publicly is the
+owner's call.
 
-Adapter kinds (each is a plug-in; any subset can ship):
+### D2. Which AI adapters first, and who pays? — PARTLY DECIDED (L3), lower priority now
+Options: manual copy-paste ($0), BYOK, local model, MCP (desktop makes this possible),
+hosted proxy (we pay). **Recommendation:** manual + BYOK later; nothing in the first
+prototype needs an LLM.
 
-| Adapter | Our cost | User friction | Quality | Needs |
-|---|---|---|---|---|
-| Manual (copy prompt → paste reply) | $0 | high | depends on their chatbot | nothing |
-| BYOK (user's API key, stored locally) | $0 | medium (get a key, pay usage) | high | nothing |
-| Local model (on user's machine) | $0 | medium (download a model) | lower for code; good for small edits | desktop or a local runtime |
-| MCP (user's AI app drives Auralize) | $0 | low if they already use such an app | high | desktop (D1) |
-| Hosted proxy with quotas | **we pay** per use | lowest | high | server, accounts, abuse limits |
+### D7. How AI or mic edits are applied — OPEN
+Review (diff + accept/reject) or auto-apply with undo. For mic takes the natural UI is
+"insert as a new clip/track, then edit". **Recommendation:** auto-insert mic results as an
+undoable edit; review-by-default for AI edits.
 
-**Recommendation:** start with **Manual + BYOK** (both work on web or desktop). Add **MCP**
-if D1 = desktop. Defer the hosted proxy until there's a way to pay for it.
-**Owner decides:** which provider(s) BYOK supports first, and whether a hosted tier ever
-exists.
+### D8. Where projects live — OPEN
+**Recommendation:** local folders (ARCHITECTURE.md §5), no cloud sync in v1.
 
-## D3. Audio backend — OPEN (depends on D1)
+### D9. Speech-to-text for spoken prompts — OPEN, secondary
+**Recommendation:** defer; a local Whisper-class model later, if spoken prompts matter.
 
-| Option | Pros | Cons |
-|---|---|---|
-| Web Audio library (e.g. Tone.js, MIT) | simple, small, permissive licence | we design every instrument; quality is up to us |
-| SuperSonic (SuperCollider engine in WASM) | Sonic Pi's actual synths (MIT) + samples (CC0); actively developed | engine core is GPL-3 (fine if shipped as a separate component with its source; confirm with a licence review); larger download |
-| Native engine sidecar (desktop only) | lowest latency, most power | desktop only; GPL obligations when distributing |
+### D10. UI framework — minor
+Any of React, Svelte or Solid. **Recommendation:** whichever the owner prefers to maintain.
 
-**Recommendation:** define instruments behind the registry, then prototype both Web Audio
-and SuperSonic with the same 4-track demo and compare sound and load time before choosing.
-
-## D4. Sound names in the language — OPEN (coupled to D3)
-
-- **Neutral** (`kick`, `bass.fm`, `keys.ep`): independent of the backend; we curate them.
-- **Sonic Pi names** (`:bd_haus`, `:tb303`): instant familiarity, and AI models already
-  know them. Natural if D3 = SuperSonic.
-
-## D5. Language details — OPEN
-
-See the open questions at the end of [LANGUAGE.md](LANGUAGE.md): syntax style, 1 cycle =
-1 bar, lambdas, name and extension.
-
-## D6. Auralize's own licence — OPEN
-
-Closed, open source or "open core". **Constraint either way:** avoid AGPL dependencies
-(this is why Strudel itself isn't used). If D3 = SuperSonic, keep its GPL core a separate,
-replaceable component. Get a licence review before the first public release.
-
-## D7. How AI edits are applied — OPEN
-
-- **Review (diff + accept/reject):** safer and teaches the code.
-- **Auto-apply (with undo):** faster to jam.
-- Could be a user setting. **Recommendation:** review by default, with a toggle.
-
-## D8. Where projects live — OPEN (depends on D1)
-
-Local only, local + manual zip/share, or cloud sync. Cloud sync is the main thing that
-would add server cost and accounts. **Recommendation:** local-only for v1.
-
-## D9. Speech-to-text for "talk to it" — OPEN
-
-| Option | Cost | Notes |
-|---|---|---|
-| Built-in OS/browser speech recognition | $0 | quality and availability vary by platform; some send audio to the vendor |
-| Local speech model (Whisper-class) | $0 | best on desktop; model download |
-| Cloud speech API | per minute | simplest, costs money |
-
-**Recommendation:** built-in first, behind the `SpeechToText` interface; local model if
-desktop.
-
-## D10. UI framework — minor, can wait until M3
-
-React, Svelte or Solid; any works since packages are framework-free.
-**Recommendation:** whichever the owner is most comfortable maintaining.
+### D14. How much Replicate fidelity is "enough"? — OPEN (answered by the prototype)
+The prototype's listening test (PROTOTYPE.md §3) sets the bar. If compact Strudel code
+cannot reach it, choose between "Replicate-lite" (take as sample + fitted Strudel
+processing) and a custom Auralize synth voice (less portable code).

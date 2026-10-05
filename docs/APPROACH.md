@@ -1,0 +1,83 @@
+# Approach: candidate methods per mode
+
+_2026-10-05. Evidence for every claim is in [RESEARCH.md](RESEARCH.md) and [research/](research/). This document compares the options; [PROTOTYPE.md](PROTOTYPE.md) picks a direction and says how to test it._
+
+## 0. Shared front end (both modes)
+
+**Record, then convert.** The user records a take against the project tempo with a count-in; analysis runs offline on the take, and a few seconds of latency is fine.
+
+| Step | Approach | Why |
+|---|---|---|
+| Capture | Electron `getUserMedia` with **echoCancellation, noiseSuppression and autoGainControl off**, raw PCM via AudioWorklet, 48 kHz | Those three filters wreck beatboxing and humming (they gate transients and pump levels) |
+| Latency | One-time round-trip measurement (play a click, record it) + optional "say *ta* on the clicks" calibration | Grid accuracy needs the input/output offset; HumTrans' misaligned labels show what happens without it |
+| Click | Through headphones | Keeps the click out of the take |
+| Routing | The user picks the mode; an AudioSet tagger (CED-tiny / EfficientAT, ~1–3 ms) can suggest it (hum / whistle / beatbox / noise) | Auto-detection is a nice-to-have |
+
+## 1. Replicate: the recording itself as Strudel code
+
+### Candidate approaches
+
+| # | Approach | How | Pros | Cons / failure cases |
+|---|---|---|---|---|
+| R0 | **Sample baseline** | Load the take as a sample: `s("take1")` | Perfect fidelity; trivial | Not "replicated"; not re-pitchable without artefacts; the upper bound only |
+| R1 | **DSP mapping only** | Analyse f0, loudness envelope, LPC formants, noisiness, centroid; map directly to a fixed template | Instant, interpretable, deterministic | Coarse: measured log-mel error 8.6–18.8 dB on 10 real sounds |
+| R2 | **Analysis-by-synthesis: DSP init + CMA-ES on the real renderer** | R1 as the start point, then CMA-ES over template parameters, scoring renders from superdough itself | Measured −29% loss on average, 73% of the gain within 250 renders (~6 s); works with any Strudel feature; no training | Template-limited; high-Q band-passes on a harmonic source make the landscape rugged; ~20–35 s per sound at 1,500 renders (Python loss; can be faster) |
+| R3 | **Discrete structure + continuous search** | Outer loop over template variants (oscillator type per layer, number of layers, transient layer, 1–4 time segments); R2 inside | Addresses the main measured limit; picks the simplest adequate structure | Multiplies render cost by the number of structures (prune with R1 features) |
+| R4 | **Amortised inverse network** | Train a network on synthetic (code → render) pairs to predict parameters; refine with R2 | Fast proposals; good starting points | Literature: networks trained on synth renders fail on voices (domain gap); needs Runpod training; only an initialiser |
+| R5 | **Retrieval** | Pre-render a library of patches; nearest neighbour by embedding; refine with R2 | Cheap at query time; diverse starts | Library coverage; embedding mismatch for vocal sounds |
+| R6 | **LLM-written code with render feedback** | LLM proposes structure; renderer + loss gives localised counterexamples; LLM revises | Can propose idiomatic structure | LLMs set numbers badly (literature); provider cost; non-deterministic; optional only |
+| R7 | **Custom Auralize voice** (e.g. a formant/glottal oscillator registered in superdough) | Add a synth whose parameters match voices | Higher fidelity per parameter | Code no longer runs on plain strudel.cc; maintenance |
+
+### Representation ("patch IR")
+A small tree that maps 1:1 to readable Strudel: up to 3 layers (tonal source through band-pass "formants", filtered noise, transient), each with ADSR, optional pitch envelope and vibrato, plus up to 4 time segments. Pitch comes from analysis and is stored as `note(…)`, so a patch stays playable at other pitches. A simplification pass rounds values and drops inaudible layers; the user's detail slider picks a point on the loss-vs-code-size curve.
+
+### Loss
+Level-normalised multi-resolution STFT (search), plus f0 error in cents, loudness envelope and an embedding term (EfficientAT, ~1 ms) for final re-ranking. Weights are tuned with pairwise listening data. The measured spike showed the STFT loss and log-mel can disagree, so a listening test decides.
+
+### Evaluation
+Objective: STFT loss, log-mel L1, f0 cents, envelope correlation, code size, time to fit. Subjective: MUSHRA-style tests (take = hidden reference; low-passed take and 1-layer fit = anchors) and "which is closer?" pairs. Re-pitchability: render the fit ±1 octave and judge.
+
+## 2. Perform: drums from beatboxing
+
+| # | Approach | Pros | Cons / failure cases |
+|---|---|---|---|
+| D1 | **DSP onsets + hand-crafted features + rules** (low band = kick, noisy high = hat …) | Zero-shot, tiny | Amateur vocalisations vary a lot; fails on idiosyncratic sounds |
+| D2 | **DSP onsets + per-user k-NN on features / generic embeddings** (5 examples per sound) | Best evidence (per-user beats generic); outside both patents' literal claims | Needs a calibration step; confusions snare vs open hat, "k" vs "t" |
+| D3 | D2 with a **zero-shot prior** trained on AVP (CC BY 4.0), replaced as the user calibrates | Works before calibration | Prior is weak on unusual vocalisations |
+| D4 | **End-to-end activation network** (ADT-style) | Single model | Real-drum ADT fails on voices (measured); a beatbox-trained activation network is what US 12,437,735 claims |
+| D5 | **Per-user CNN classifier keyed to recorded sounds** | Strong in papers | Close to US 11,978,473's claims; avoid |
+
+**Pipeline (D2 + D3):** HFC onsets refined with log-RMS (F = 0.95 at ±50 ms on AVP) → latency correction → per-hit features (MFCC/envelope + EfficientAT embedding) → k-NN on the user's classes → grid quantisation (DP, §3) → `s("bd ~ sd ~, hh*8")` with velocity → kit chosen by similarity between the user's hits and each Strudel bank's samples.
+
+**Failure cases:** rolls and flams (< 60 ms apart), hits under a hum or bass line, breath and handling noise, laptop-mic AGC flattening velocity.
+
+**Evaluation:** onset F at ±25/±50 ms; per-class F; exact-slot accuracy after quantisation; corrections per bar; zero-shot vs 1/3/5-shot calibration curves on AVP and on the owner's recordings.
+
+## 3. Perform: melody from humming, singing or whistling
+
+| Stage | Options | Recommendation |
+|---|---|---|
+| f0 | pYIN (DSP), SwiftF0 / CREPE / PESTO / RMVPE (neural, ONNX) | SwiftF0 (MIT, 135 KB, best accuracy and noise robustness measured on vocadito); pYIN as the DSP fallback |
+| Note segmentation | HMM on f0 (Tony-style) + energy/consonant onsets; basic-pitch onsets as a second opinion; learned segmenters (mostly NC) | HMM + energy onsets now; a small clean-data segmenter later |
+| Tuning, key | global + drifting tuning offset; key from duration-weighted pitch-class profiles or the project key; soft snapping in a Viterbi | as listed; offer top-3 keys for short phrases |
+| Rhythm | known tempo and count-in; DP/HMM over metrical slots (1/12 beat), metrical prior, per-beat duple-vs-triplet | DP or simple snapping: ~99% exact slots for straight rhythms at ≤ 20 ms jitter in simulation; mixed triplets at fast tempi are the hard case (81–89%), so let the user set the grid/feel per phrase |
+| Expression | velocity, vibrato (`vib`/`vibmod`), scoops (`penv` + `pattack`), legato | emit only above thresholds; "tight" by default |
+| Output | `note("c4 [d4 e4] ~ g4@2")` per bar, `.slow(n)` for ties across bars; `n().scale()` when a key is set | readable mini-notation |
+
+**Failure cases:** octave errors on low male hums; repeated same-pitch notes merged; scoops at note starts split notes; key ambiguity in short phrases; drift against the click.
+
+**Evaluation:** frame f0 (RPA/RCA/OA); notes (COn, COnP, COnPOff); grid (exact slots, exact bars); edits per phrase.
+
+## 4. Perform: choosing the instrument
+
+| # | Approach | Pros | Cons |
+|---|---|---|---|
+| I1 | **Rules from voice cues** (register, articulation, envelope, vibrato, source type: lip buzz → brass, whistle → flute, hum → pad/organ …) | Explainable, instant | Coarse |
+| I2 | **Embedding similarity** between the take and each preset rendered with the transcribed notes | Data-driven; ~1 s for 128 presets (render + embed) | QBV evidence says imitations retrieve poorly (MRR 0.2–0.6) |
+| I3 | **CLAP zero-shot text labels** | Text side for free | No published evaluation on imitations |
+| I4 | **Learn from the user's choices** | Personal; improves with use | Cold start |
+
+**Recommendation:** I1 + I2 combined into a top-3 suggestion list (default = top-1), with I4 re-weighting over time. Presets: Strudel GM soundfonts (clean banks first), VCSL, drum-machine banks loaded from their CDN, user packs. Evaluate with the VocalSketch name-stimulus imitations and a choice log.
+
+## 5. Text and voice prompts (secondary)
+Unchanged in spirit from the pre-pivot design: an optional, provider-agnostic LLM edits code through validated operations, with a manual copy-paste mode. Not part of the first prototype.

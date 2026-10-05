@@ -1,0 +1,10 @@
+sphere check, max |mean-0.3|: 1.3170979157317575e-07
+in-domain random-init + CMA-ES         start=2.339 best@250=1.680 @1000=1.402 @2000=1.353  renders=2001 wall=78.3s
+   in-domain param MAE (normalised): best-permutation 0.264  as-ordered 0.268
+static /a/: analysis midi=49.32 (true 140Hz=49.65) on=0.040s dur=0.771s LPC formants(Hz)=[703, 1142, 2648]
+static /a/ DSP-init only               start=4.697 best@250=4.697 @1000=4.697 @2000=4.697  renders=1 wall=0.1s
+static /a/ random-init + CMA-ES        start=4.659 best@250=2.240 @1000=1.828 @2000=1.724  renders=2001 wall=103.5s
+static /a/ DSP-init + CMA-ES           start=4.697 best@250=1.996 @1000=1.829 @2000=1.694  renders=2001 wall=96.3s
+glide /a/->/o/: analysis midi=49.32 (true 140Hz=49.65) on=0.050s dur=0.761s LPC formants(Hz)=[550, 964, 3500]
+glide /a/->/o/ DSP-init only           start=3.583 best@250=3.583 @1000=3.583 @2000=3.583  renders=1 wall=0.2s
+glide /a/->/o/ random-init + CMA-ES    start=2.909 best@250=2.112 @1000=1.891 @2000=1.828  renders=2001 wall=97.0s

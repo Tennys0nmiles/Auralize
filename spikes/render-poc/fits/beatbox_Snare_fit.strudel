@@ -1,0 +1,6 @@
+stack(
+  note(54.82).s("sawtooth").bandf(412).bandq(0.50).gain(0.996).vib(3.09).vibmod(0.924).penv(24.00).pdecay(0.098),
+  note(54.82).s("sawtooth").bandf(2373).bandq(8.92).gain(0.801).vib(3.09).vibmod(0.924).penv(24.00).pdecay(0.098),
+  note(54.82).s("sawtooth").bandf(6000).bandq(14.86).gain(0.535).vib(3.09).vibmod(0.924).penv(24.00).pdecay(0.098),
+  s("white").bandf(300).bandq(1.30).gain(0.190)
+).attack(0.086).decay(0.272).sustain(0.076).release(0.487)
