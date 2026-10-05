@@ -7,7 +7,9 @@ from scipy.signal import resample_poly
 import fastfit as F, units as U, match as M
 import replicate_lines as R
 
-ap = argparse.ArgumentParser(); ap.add_argument('session'); ap.add_argument('out'); ap.add_argument('--profile'); a = ap.parse_args()
+ap = argparse.ArgumentParser(); ap.add_argument('session'); ap.add_argument('out'); ap.add_argument('--profile'); ap.add_argument('--hints'); a = ap.parse_args()
+import hints as H
+HINTS = json.load(open(a.hints)) if a.hints else {}
 os.makedirs(a.out, exist_ok=True)
 meta = json.load(open(f'{a.session}/meta.json'))
 prof = json.load(open(a.profile)) if a.profile else None
@@ -32,6 +34,9 @@ for r in rows:
     vu, allu, spread = M.take_units(r['x'], S)
     ru = M.rank_unit(vu, prof); re_ = M.rank_embed(EM[r['name']], vu.get('f0_midi'))
     fused = M.fuse(ru, re_)
+    hc = HINTS.get(r['name'])
+    if hc:
+        ru = H.filter_presets(hc, ru, lambda n: M.P[n]['family']); fused = H.filter_presets(hc, fused, lambda n: M.P[n]['family'])
     picks = {'unit': [x[1] for x in ru[:3]], 'unit+embed': [x[1] for x in fused[:3]]}
     pat = R.bar_pattern(r['events'], r['bars'], r['kind'], (lambda e: R.note_name(e['midi'])) if r['kind'] == 'notes' else (lambda e: 'c3'))
     if r['kind'] == 'hits':

@@ -18,6 +18,7 @@ from scipy.signal import resample_poly
 import fastfit as F
 import synthtpl as T
 import step_b as B
+import hints as H
 
 NAMES = ['c', 'c#', 'd', 'd#', 'e', 'f', 'f#', 'g', 'g#', 'a', 'a#', 'b']
 
@@ -199,7 +200,7 @@ def line_code(st, u, events, bars, bpm, kind, tuning):
     return f'setcps({bpm}/60/4)\n' + base
 
 
-def fit_excerpt(S, S48, xw, events, kind, bpm, profile, nopt, clock):
+def fit_excerpt(S, S48, xw, events, kind, bpm, profile, nopt, clock, hint=None):
     """Pick an excerpt (<= 2.5 s) around the most typical note/hit; fit with the excerpt's own notes."""
     sr = 48000; step = 60 / bpm / 4 if bpm else None
     durs = [((e['s1'] - e['s0']) * step if step else e['t1'] - e['t0']) for e in events] or [len(xw) / sr]
@@ -247,6 +248,9 @@ def fit_excerpt(S, S48, xw, events, kind, bpm, profile, nopt, clock):
     if kind == 'hits':
         structs = [T.Structure(tone=False, noise=True, click=True, noise_type=n, notes=rel if len(rel) >= 2 else None) for n in ('white', 'pink')] + \
                   [T.Structure(wave=w, noise=True, click=True, notes=rel if len(rel) >= 2 else None) for w in ('sine', 'triangle')]
+    hint_fx = None
+    if hint:  # text hint (L15): narrows templates / parameter ranges / effects; the audio still decides
+        structs, _, hint_fx, _ = H.replicate_ranges(hint, structs)
     x24 = resample_poly(xe, 1, 2)
     cps = 1.0 / dur; tail = max(0.05, len(x24) / 24000 - dur + 0.01)
     opts = dict(mode='feat')
@@ -264,7 +268,7 @@ def fit_excerpt(S, S48, xw, events, kind, bpm, profile, nopt, clock):
         if all(k.st.name != s.st.name for k in keep): keep.append(s)
         if len(keep) == 2: break
     clock.draft_s = round(time.time() - clock.t0, 2)  # a first draft (round-1 best) exists from here on
-    if os.environ.get('FX', 'off') == 'on':  # effects round only on request (worklet effects render ~3x slower)
+    if os.environ.get('FX', 'off') == 'on' or hint_fx:  # effects round only on request or when a hint asks (worklets ~3x slower)
         bst = keep[0]; fxst = bst.st.variant(fx=True)
         keep.append(B.Search(S, tid, fxst, fxst.encode(dict(pl['vals'], **bst.st.decode(bst.best[1]))), midi, cps, tail, 0.12, 50, clock))
     B.cma_lockstep(keep, B.R2)
@@ -330,10 +334,12 @@ def profile_for(S, x24, prof):
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('session'); ap.add_argument('out')
     ap.add_argument('--profile'); ap.add_argument('--only', default=''); ap.add_argument('--tag', default='')
+    ap.add_argument('--hints', help='JSON file {take: constraints} from the hint parser')
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     meta = json.load(open(f'{a.session}/meta.json'))
     prof_all = json.load(open(a.profile)) if a.profile else None
+    hints_all = json.load(open(a.hints)) if a.hints else {}
     lat_prof = json.load(open(f'{a.session}/profile.json')) if os.path.exists(f'{a.session}/profile.json') else {}
     latency = (lat_prof.get('timing', {}).get('offset_ms') or 0) / 1000.0  # device latency: both conditions
     K = int(os.environ.get('K', 4))
@@ -355,7 +361,8 @@ def main():
         if kind == 'notes' and events:
             devs = [e['midi'] - round(e['midi']) for e in events]; tuning = float(np.median(devs))
             for e in events: e['midi'] = round(e['midi'] - tuning)
-        res, pl, ex = fit_excerpt(S, S48, xw[int(offset * 48000):], events, kind, bpm, prof_all, B.NOPT, clock)
+        hint = hints_all.get(name)
+        res, pl, ex = fit_excerpt(S, S48, xw[int(offset * 48000):], events, kind, bpm, prof_all, B.NOPT, clock, hint=hint)
         # whole-line render + score per option
         xl = xw[int(offset * 48000):int((offset + bars * 240 / bpm + 0.3) * 48000)]
         xl24 = resample_poly(xl, 1, 2)
@@ -369,6 +376,15 @@ def main():
             f_line = S.score_audio(name, resample_poly(y48, 1, 2))
             outs.append(dict(code=code, y=y48, loss_line=f_line['loss'], parts=f_line.get('parts'), loss_excerpt=r['loss_excerpt'],
                              structure=r['search'].st.name, simplified=r['simplified'], descriptor={k: round(v, 3) for k, v in r['descriptor'].items()}))
+        if hint and hint.get('words'):  # the owner-picked library patch for each hinted word, playing this line
+            pat = bar_pattern(events, bars, kind, lambda e: note_name(e['midi'])) if kind == 'notes' else bar_pattern(events, bars, kind, lambda e: 'c3')
+            for w, lc in H.library_codes(hint['words'][:1], f'note("{pat}")'):
+                code = f'setcps({bpm}/60/4)\n' + lc
+                y48 = S48.render([code], cps, 0.3, cycles=bars)[0]
+                if len(y48):
+                    f_line = S.score_audio(name, resample_poly(y48, 1, 2))
+                    outs.append(dict(code=code, y=y48, loss_line=f_line['loss'], parts=f_line.get('parts'), loss_excerpt=None,
+                                     structure=f'library:{w}', simplified=[], descriptor={}))
         outs.sort(key=lambda o: o['loss_line'])
         tag = a.tag or ('prof' if prof_all else 'noprof')
         for i, o in enumerate(outs):
