@@ -1,0 +1,24 @@
+{
+ "_about": "Round-1 candidate patches for timbre words (text hints, L15). Each code uses the shared phrase {P} = note(\"c3 e3 g3 c4\") at cps 0.5 (2 s). Three interpretations per word; the owner picks the best fit, then later rounds vary around winners.",
+ "phrase": "note(\"c3 e3 g3 c4\")",
+ "words": {
+  "buzzy":   ["{P}.s(\"sawtooth\").lpf(4000).lpq(2)", "{P}.s(\"square\").lpf(6000).distort(0.6)", "{P}.s(\"sawtooth\").fm(2).fmh(1).lpf(5000)"],
+  "clear":   ["{P}.s(\"sine\")", "{P}.s(\"triangle\").lpf(3000)", "{P}.s(\"sine\").fm(0.3).fmh(2)"],
+  "warm":    ["{P}.s(\"sawtooth\").lpf(900).lpq(1).attack(0.03)", "{P}.s(\"triangle\").lpf(1500).room(0.2)", "{P}.s(\"supersaw\").unison(5).detune(0.15).lpf(1200)"],
+  "bright":  ["{P}.s(\"sawtooth\").lpf(12000)", "{P}.s(\"square\").hpf(400).lpf(14000)", "{P}.s(\"supersaw\").unison(5).detune(0.2).lpf(10000)"],
+  "dark":    ["{P}.s(\"sawtooth\").lpf(400)", "{P}.s(\"triangle\").lpf(600)", "{P}.s(\"square\").lpf(300).lpq(4)"],
+  "airy":    ["{P}.s(\"sine\").noise(0.4)", "{P}.s(\"triangle\").noise(0.6).lpf(4000)", "{P}.s(\"sine\").noise(0.3).attack(0.2).room(0.4)"],
+  "metallic":["{P}.s(\"sine\").fm(4).fmh(1.414)", "{P}.s(\"square\").fm(2).fmh(3.5).decay(0.4).sustain(0)", "{P}.s(\"triangle\").fm(6).fmh(2.76).lpf(8000)"],
+  "hollow":  ["{P}.s(\"square\").lpf(2500)", "{P}.s(\"triangle\")", "{P}.s(\"square\").bandf(800).bandq(2)"],
+  "gritty":  ["{P}.s(\"sawtooth\").crush(6)", "{P}.s(\"square\").distort(1.5).lpf(5000)", "{P}.s(\"sawtooth\").coarse(8)"],
+  "smooth":  ["{P}.s(\"sine\").attack(0.1).release(0.3)", "{P}.s(\"triangle\").lpf(1500).attack(0.08)", "{P}.s(\"supersaw\").unison(5).detune(0.1).lpf(1500).attack(0.15).room(0.3)"],
+  "plucky":  ["{P}.s(\"sawtooth\").decay(0.15).sustain(0).lpf(3000).lpenv(3).lpdecay(0.1)", "{P}.s(\"triangle\").decay(0.2).sustain(0)", "{P}.s(\"square\").decay(0.1).sustain(0).lpf(2000)"],
+  "punchy":  ["{P}.s(\"sawtooth\").attack(0.001).decay(0.1).sustain(0.4).lpf(2000).lpenv(4).lpdecay(0.08)", "{P}.s(\"square\").penv(12).pdecay(0.03).decay(0.2).sustain(0.3)", "{P}.s(\"sine\").penv(24).pdecay(0.02).decay(0.25).sustain(0.2).distort(0.5)"],
+  "wobbly":  ["{P}.s(\"sawtooth\").vib(6).vibmod(1)", "{P}.s(\"square\").lpf(900).lprate(4).lpdepth(0.8)", "{P}.s(\"triangle\").tremolo(6).tremolodepth(0.8)"],
+  "glassy":  ["{P}.s(\"sine\").fm(1).fmh(3.5).decay(1).sustain(0)", "{P}.s(\"triangle\").fm(2).fmh(7).decay(1.2).sustain(0).room(0.3)", "{P}.s(\"sine\").fm(0.8).fmh(2).decay(0.8).sustain(0.1)"],
+  "fat":     ["{P}.s(\"supersaw\").unison(7).detune(0.3).lpf(3000)", "{P}.s(\"sawtooth\").lpf(1800).distort(0.3).superimpose(x => x.add(note(-12)))", "{P}.s(\"square\").lpf(1500).superimpose(x => x.add(note(0.12)))"],
+  "thin":    ["{P}.s(\"sawtooth\").hpf(2000)", "{P}.s(\"square\").hpf(1500).lpf(5000)", "{P}.s(\"triangle\").hpf(1000)"],
+  "lo-fi":   ["{P}.s(\"sawtooth\").crush(4).coarse(4)", "{P}.s(\"triangle\").crush(5).lpf(3000)", "{P}.s(\"square\").coarse(12).room(0.3)"],
+  "spacey":  ["{P}.s(\"supersaw\").unison(5).detune(0.2).lpf(2000).room(0.8).roomsize(0.9)", "{P}.s(\"sine\").delay(0.5).delaytime(0.375).delayfeedback(0.6).room(0.6)", "{P}.s(\"triangle\").vib(0.5).vibmod(0.3).room(0.9).attack(0.3)"]
+ }
+}
