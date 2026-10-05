@@ -166,9 +166,10 @@ research says it's the approach that works on real-world sounds.
 - **Repeated same notes** merged into one when you don't re-articulate.
 - **Scoops** into a note splitting it in two.
 - Short phrases where the key is ambiguous.
-- Measured on a public humming dataset with a ready-made note detector (basic-pitch): only
-  about half of the notes came out right, before our beat-grid and key clean-up. Those clean-up
-  steps are where we expect most of the gain.
+- Measured on 50 clips of a public humming dataset: the classic pitch-line + HMM method finds
+  ~83% of note starts and gets ~69% of notes right in both timing and pitch (ignoring octave),
+  *before* our beat-grid and key clean-up. A popular neural note detector (basic-pitch) did
+  worse (~48%). The clean-up steps should add a good deal on top.
 
 ---
 
@@ -230,7 +231,7 @@ matrices and correlating?":
 | Finding beatbox hits | measured: ~95% | high |
 | Classifying beatbox hits with 5 examples per sound | measured: ~80% (4 classes) | medium: your own consistent sounds may do better; untested |
 | Pitch of hummed/sung notes | measured: ~98% of frames | high |
-| Cutting pitch into notes | public tools ~50% on hums; our clean-up not built yet | **medium-low**; the main melody risk |
+| Cutting pitch into notes | measured: ~69% of notes right in timing and pitch on hums (pYIN + HMM), before grid/key clean-up | medium; the main melody risk |
 | Snapping to the beat | simulated: ~99% straight, ~80–90% fast triplets | medium-high |
 | Replicate fidelity | measured: improves but still clearly different | **low**; the main project risk, which the prototype tests first |
 | Instrument suggestions | planned only | low-medium; designed as top-3 + learning |

@@ -58,7 +58,7 @@ Objective: STFT loss, log-mel L1, f0 cents, envelope correlation, code size, tim
 | Stage | Options | Recommendation |
 |---|---|---|
 | f0 | pYIN (DSP), SwiftF0 / CREPE / PESTO / RMVPE (neural, ONNX) | SwiftF0 (MIT, 135 KB; best overall accuracy at its default voicing threshold on vocadito, RPA within 0.01 of the best neural trackers, robust to noise); pYIN as the DSP fallback. RMVPE is more noise-robust but its weights are research-only |
-| Note segmentation | HMM on f0 (Tony-style) + energy/consonant onsets; basic-pitch onsets as a second opinion; learned segmenters (mostly NC) | HMM + energy onsets now; a small clean-data segmenter later |
+| Note segmentation | HMM on f0 (Tony-style) + energy/consonant onsets; basic-pitch onsets as a second opinion; learned segmenters (mostly NC) | HMM + energy onsets now (measured best on 50 HumTrans clips: onset F 0.83, onset+pitch 0.69 octave-invariant, vs basic-pitch 0.63 / 0.48); a small clean-data segmenter later |
 | Tuning, key | global + drifting tuning offset; key from duration-weighted pitch-class profiles or the project key; soft snapping in a Viterbi | as listed; offer top-3 keys for short phrases |
 | Rhythm | known tempo and count-in; DP/HMM over metrical slots (1/12 beat), metrical prior, per-beat duple-vs-triplet | DP or simple snapping: ~99% exact slots for straight rhythms at ≤ 20 ms jitter in simulation; mixed triplets at fast tempi are the hard case (81–89%), so let the user set the grid/feel per phrase |
 | Expression | velocity, vibrato (`vib`/`vibmod`), scoops (`penv` + `pattack`), legato | emit only above thresholds; "tight" by default |

@@ -1,4 +1,18 @@
-# Session handoff (2026-10-05)
+# Session handoff
+
+## Session 2 outcome (2026-10-05) — read this first
+**The research phase is done.** Start with [HOW_IT_WORKS.md](HOW_IT_WORKS.md) (plain language), then [PROTOTYPE.md](PROTOTYPE.md).
+- Deliverables: RESEARCH.md, APPROACH.md, PROTOTYPE.md, HOW_IT_WORKS.md; revised README, ARCHITECTURE, DECISIONS (L1–L14 logged; open D11–D14, D2, D7–D10), ROADMAP; LANGUAGE.md archived.
+- Research notes: `docs/research/01–08`, one per track, all complete (08 = patents, licences, re-checked claims). The session-1 WIP folder was merged and removed; it's still in git history, and the session-1 scratchpad is backed up at `/mnt/data/Auralize/ext/prev-scratchpad/`.
+- Spike code: `spikes/` (renderer PoC with determinism fix, page recycling, chunked rendering and batch server; CMA-ES fits of 10 voice sounds; benchmark scripts and results).
+- Repo: private GitHub `Tennys0nmiles/Auralize`, branch `main`.
+- Small loose ends: the Fixed-subset half of the AVP classification (track 1 §3.3) was cut off by a time limit; a few DSP-tracker noise/reverb cells in track 2 §A.9 were still running; the f0 timing table was never filled.
+
+**Next:** the owner records the test set (PROTOTYPE.md §4) and answers D11 (Electron recommended); then build P1 Replicate (richer templates + in-page loss), P2 drums (hand-crafted features + 5-shot k-NN), P3 melody (SwiftF0/pYIN + HMM + grid), P4 listening page.
+
+---
+
+## Session 1 handoff (2026-10-05)
 
 The brief is [NEXT_SESSION_PROMPT.md](NEXT_SESSION_PROMPT.md). Its "ask me questions first" step is
 **done**: the answers are below, so don't ask them again.

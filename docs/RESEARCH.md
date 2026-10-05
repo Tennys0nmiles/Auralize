@@ -38,7 +38,7 @@ Constraints: local CPU processing on a modest laptop, near-zero running cost, a 
 | Beatbox hit classification on AVP (4 classes, improvisations) | Hand-crafted features + k-NN: **0.82** calibrated, **0.80 with 5 examples per sound**, 0.56–0.63 zero-shot; generic embeddings worse (0.67–0.78) | [01](research/01-vocal-percussion.md) §3.3 |
 | Real-drum transcription model (ADTOF) on beatbox | Fails (kick F 0.0005, snare 0.02 at default thresholds) | [01](research/01-vocal-percussion.md) §3.2 |
 | f0 trackers on vocadito (40 tracks, CPU) | Neural trackers all reach RPA ≈ 0.98 clean (FCPE 0.988, RMVPE/CREPE-tiny 0.984, PESTO 0.982, SwiftF0 0.980; pYIN 0.968). RMVPE is the most noise-robust (0.973 at 0 dB SNR) but its usual weights are research-only; **SwiftF0 has the best overall accuracy at its default voicing threshold (OA 0.925)**, is MIT and 135 KB | [02](research/02-melody-transcription.md) §A.9 |
-| basic-pitch on 50 HumTrans clips | Onset F 0.63; onset+pitch 0.48 octave-invariant, 0.32 octave-aware (male "lowered octave" labels) | [02](research/02-melody-transcription.md) §2 |
+| Note transcription on 50 HumTrans clips | **pYIN + note HMM: onset F 0.83, onset+pitch 0.69** (octave-invariant; 0.83 on female clips); basic-pitch 0.63 / 0.48; male clips collapse because of the dataset's octave labelling | [02](research/02-melody-transcription.md) §2.y |
 | Known-tempo rhythm quantisation (synthetic) | Straight 16ths: 99–100% exact slots at ≤ 20 ms jitter (80–140 BPM); with triplets mixed in, 98% at 80 BPM but 81–89% at 110–140 BPM; ~63–87% at 50 ms jitter | [02](research/02-melody-transcription.md) §D.1 |
 | Embeddings on CPU | EfficientAT mn04 0.9 ms, CED-tiny 3 ms, CLAP q8 63 ms (per 1 s / 1 s / 10 s) | [07](research/07-embeddings.md) §2 |
 
