@@ -189,10 +189,7 @@ def replicate(x, bpm=None, bars=None, countin=True, latency=0.0, profile=None, S
     if not grid:
         dur = len(xw) / SR; bpm, bars = round(240 / max(0.5, dur), 3), 1
     kind, events, vf = RL.line_events(xw, SR, bpm, bars, offset if grid else 0.0)
-    tuning = 0.0
-    if kind == 'notes' and events:
-        tuning = float(np.median([e['midi'] - round(e['midi']) for e in events]))
-        for e in events: e['midi'] = round(e['midi'] - tuning)
+    tuning = float(events[0].get('tune', 0.0)) if kind == 'notes' and events else 0.0   # spell() already rounded the notes
     clock = B.Clock(__import__('time').time())
     os.environ.setdefault('R1', '120'); os.environ.setdefault('R2', '400'); os.environ.setdefault('R3', '240')
     B.R1, B.R2, B.R3, B.NOPT = int(os.environ['R1']), int(os.environ['R2']), int(os.environ['R3']), nopt

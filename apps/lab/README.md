@@ -1,16 +1,44 @@
 # Auralize Lab
 
 A local app for checking each stage on its own, with built-in feedback (owner request, 2026-10-05).
+Everything you rate goes straight to `/mnt/data/Auralize/lab/feedback.jsonl`. There's nothing to copy or paste.
 
 ```sh
-/mnt/data/Auralize/venv/bin/python apps/lab/server.py      # then open http://127.0.0.1:8770
+bash apps/lab/restart.sh            # (re)starts it; then open http://127.0.0.1:8770
 ```
 
-- **Melody:** record (count-in + click at a BPM, or Bars = 0 for free timing) → the transcribed notes as a piano roll over your pitch line, played on a plain piano and a plain synth (no effects). Judge notes/rhythm only.
-- **Rhythm:** beatbox/clap → hits on a kick/snare/hat grid, played on a plain drum kit. Click a hit to correct its drum; corrections are stored as examples (`rhythm_examples.jsonl`) and used by a k-NN classifier once there are ≥ 2 per class.
-- **Replicate:** imitate a synth sound or line → the line is transcribed and three different synth patches are fitted (breath/background silenced, noise layers capped for pitched takes); keys 1/2/3 play and pick an option, 0 = none fits, tags (too noisy/static, wrong character, …). ~20–60 s per take. The "profile" box uses your calibration profile.
-- **Feedback:** 1/2/3 = right/mostly/wrong, letter keys toggle tags, N = note, Enter = save. Saved to `/mnt/data/Auralize/lab/feedback.jsonl` with the take id, settings and detector parameters.
-- **Restart safely:** `apps/lab/restart.sh` (never use `pkill -f` with a pattern that appears in your own command line).
-- **Keys:** R record/stop · O your take · P piano/kit · S plain synth · M mix · Space replay · Esc stop.
-- **Advanced:** tweak detector parameters and re-analyse the same take (stored with the feedback, for tuning defaults).
-- Takes, results and renders: `/mnt/data/Auralize/lab/{takes,renders}`. Latency defaults to the calibration profile's measured offset (`AURALIZE_PROFILE`).
+## Tabs
+- **Melody:** hum, sing or whistle. Use a count-in and click at a BPM, or set Bars = 0 for free timing.
+  - You get two transcriptions over your pitch line (orange), each played on a plain piano with no effects:
+    - **A (filled boxes)** is the default: note boundaries from SOME, a pretrained singing model, with Auralize's own pitch and key spelling.
+    - **B (outlined)** is the previous onset-first transcriber.
+  - Rate A with 1/2/3, then pick the closer one with 4 (A), 5 (same) or 6 (B).
+- **Rhythm:** beatbox → kick/snare/hat hits on the grid, played on a plain kit.
+  - **Teach your sounds first:** press *Teach kick*, make the sound ~5 times, then press it again. Do the same for snare and hat.
+  - In tests on 50+ people's own sounds, drum accuracy went from ~60% untaught to ~84% with 5 examples each.
+  - Click a hit to correct its drum. Corrections are learned too.
+  - *Start over* forgets the taught sounds (a backup file is kept).
+- **Replicate:** imitate a synth sound or line → the line is transcribed and three different synth patches are fitted. ~20–60 s.
+  - 1/2/3 plays and picks an option, 0 = none fits.
+  - The *profile* box uses your voice calibration.
+- **Review:** a queue of items prepared for you (e.g. your earlier takes re-run with new code).
+  - Same keys as above. Enter saves and opens the next item; `]` skips.
+  - This replaces the separate listening pages.
+- **History:** every take with its verdict. Click one to reopen it.
+
+## Keys
+- R record/stop · O your take · P piano/kit · M mix (take + transcription) · B / V transcriber B piano / mix · S plain synth · Space replay · Esc stop
+- 1/2/3 verdict · 4/5/6 A-vs-B · tag keys as shown · N note · Enter save
+
+## Admin
+- **Fill the review queue:**
+  - `python apps/lab/queue_import.py melody <recorder session>`
+  - `python apps/lab/queue_import.py replicate <replicate_lines out dir> <recorder session>`
+- **Transcriber B / SOME setup:** run once with `apps/lab/setup_some.sh`; it needs its own venv, `/mnt/data/Auralize/venv-some`.
+  - Without SOME, A falls back to the onset-first transcriber and B is hidden.
+  - SOME's weights are non-commercial: fine for this Lab, not for a shipped product (L11).
+- **Restart one Lab:** `apps/lab/restart.sh [port]`. It only kills the Lab on that port.
+  - A scratch instance for tests: `AURALIZE_LAB=<dir> bash apps/lab/restart.sh 8771`.
+- **Data:** takes, results and renders are in `/mnt/data/Auralize/lab/{takes,renders}`; taught drum sounds are in `rhythm_examples.jsonl`.
+- **Latency** defaults to the calibration profile's measured offset (`AURALIZE_PROFILE`).
+- **Advanced** (under each result): tweak the detector and re-analyse the same take. Parameters are stored with your feedback.

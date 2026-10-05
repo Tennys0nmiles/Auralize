@@ -106,3 +106,15 @@ Checked 2026-10-05 via the GitHub, Hugging Face and Zenodo APIs (repo-level lice
 | Granite-3.3-2B-instruct (Q4_K_M) | ibm-granite/granite-3.3-2b-instruct-GGUF | Apache-2.0 | D15 candidate |
 
 Strudel's own `gm.mjs` has a typo for `gm_electric_bass_finger` (`0330_FluidR3_GM_sf2_fible`), so that entry cannot load in Strudel either; Auralize uses the GeneralUser GS variant (`n(3)`).
+
+## Session 3 part 2 additions (2026-10-05)
+
+| item | source | licence | use |
+|---|---|---|---|
+| SOME (Singing-Oriented MIDI Extractor), checkpoint `0119_continuous256_5spk` (release v1.0.0-baseline) | github.com/openvpi/SOME | code **MIT**; weights trained on singing corpora with non-commercial terms (already listed above as "CC BY-NC(-SA) weights") | **research Lab only** (L11): note boundaries for the Melody tab's transcriber A and the Replicate line pipeline; a shipped product needs a replacement (DECISIONS D16) |
+| swift-f0 0.3.0 (pip) | lars76/swift-f0 | MIT | tested as a pitch tracker for notes (no gain over pYIN at the note level) |
+| remotezip (pip) | | MIT | range-read 150 extra HumTrans test clips from the HF zip (no full 14.7 GB download) |
+| HumTrans held-out set (150 test clips, `datasets/humtrans/heldout`) | HF dadinghh2/HumTrans | CC BY-NC 4.0 | evaluation only |
+| Molina 2014 / ATIC singing DB (38 recordings + ground truth + 3 published systems' transcriptions) | ATIC group, Univ. Málaga | evaluation framework GPL-3.0; the dataset README points to "conditions of use" (research) | evaluation only |
+| AVP-trained drum classifier `apps/lab/drums_model.json` (logistic regression on hand features) | trained here on AVP (Zenodo 3250230) | AVP CC BY 4.0, so commercial use is allowed **with attribution** (credit Delgado et al.) | shipped-able |
+

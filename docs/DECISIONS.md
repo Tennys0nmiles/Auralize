@@ -69,6 +69,28 @@ different cause: our renderer does not reproduce it.
 Codeberg (no LLM-written patches, given maintainers' stance). Posting publicly is the
 owner's call.
 
+### D16. Which note segmenter ships? — OPEN (found 2026-10-05, session 3 part 2)
+The best melody transcription measured so far uses note boundaries from **SOME** (openvpi): MIT code, but the
+checkpoint's weights are non-commercial, so under L11 it can't ship. Pitch, key spelling and the beat grid are
+ours. Benchmarks (HANDOFF, session 3 part 2):
+- Molina sung melodies: onset+pitch F 0.757 vs 0.46 for our own onset-first segmenter.
+- Hums: about equal.
+
+Options:
+- (a) ship our onset-first segmenter, which is fine on hums and weak on sung syllables;
+- (b) train a small onset/offset model on commercially usable data (vocadito CC BY, our own recordings, synthetic
+  data) with SOME as a teacher on unlabelled audio (needs a licence check on distillation);
+- (c) find another singing transcriber with clean weights.
+
+**Recommendation:** (b), with (a) as the fallback. Keep SOME in the research Lab, where the owner's A/B votes show
+how much it matters on real takes.
+
+### D17. Ask new users to teach their drum sounds at first use? — OPEN
+People's own beatbox sounds are hard to classify zero-shot: AVP "Personal" ≈ 0.6–0.73 for kick/snare/hat. With 3–5
+taught hits per sound it reaches 0.82–0.86 (`rhythm_bench.py`).
+**Recommendation:** make a 20-second "teach your kick, snare, hat" step part of first use of drum mode (next to L16
+voice calibration), skippable.
+
 ### D15. Which local LLM reads text hints? — OPEN (decided by a prototype eval)
 Candidates with shippable licences: Qwen3-1.7B or Qwen3-4B (Apache-2.0), Phi-4-mini (MIT), SmolLM3-3B, Granite-3.3-2B (Apache-2.0). Trade-off: bigger understands more unusual descriptions; smaller downloads faster (~1 vs ~2.5 GB) and answers faster on the laptop CPU.
 **Recommendation:** build a ~50-hint eval (hint → expected constraints, including vague, slangy and contradictory hints), test 2–3 candidates on the laptop, and ship the smallest that passes. Download on first use of the hint box, not with the installer.

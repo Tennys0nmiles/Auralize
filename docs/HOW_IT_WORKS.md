@@ -169,35 +169,49 @@ research says it's the approach that works on real-world sounds.
 
 ## 4. Perform, melody: "hum a tune, get the notes"
 
-1. **Pitch every 10 ms** with a small neural pitch tracker (SwiftF0: 135 KB, MIT licence).
-   Measured: ~98% of frames get the right pitch on amateur singing, even with background noise.
-2. **Cut the pitch line into notes**: a new note where the pitch jumps, or where loudness dips
-   and rises again (a new "da"). A standard probabilistic model (an HMM, as in the free tool
-   Tony) smooths out wobbles.
-3. **Clean up:** work out if you're slightly sharp or flat overall; find the key (or use the
-   project's key); round each note to the nearest sensible scale note.
-4. **Snap to the beat grid** (as for drums). Measured in a simulation: ~99% of notes land in the
-   right slot for straight rhythms if your timing is within ~20 ms. Triplets mixed with 16ths at
-   fast tempos are the hard case (~80–90%).
-5. **Write the code:** `note("c4 [d4 e4] ~ g4@2")`, plus vibrato or slides if you clearly
-   sang them.
+1. **Pitch every 16 ms** with a standard pitch tracker (pYIN). SwiftF0, a tiny neural tracker, was tried in session 3;
+   it's just as good at the note level here.
+2. **Cut the sound into notes.** Two ways are built:
+   - **A, the default in the Lab:** SOME, a small neural network trained on singing, decides where each note starts and ends.
+   - **B:** our own rules. A new note starts where loudness dips and rises again (a new "da") or where the pitch moves
+     to a new level. Scoops into a note and blips at its edges are merged away.
+3. **Clean up the pitch:**
+   - take each note's pitch from the middle of the note;
+   - remove your overall sharp/flat offset;
+   - find the key and round each note to the nearer of its two neighbouring semitones, preferring scale notes.
+4. **Snap to the beat grid:** a small search that prefers on-beat positions and steady spacing, and absorbs a constant
+   lag (e.g. Bluetooth latency).
+5. **Write the code:** `note("<[a4@4 a4@4 a4@2 a#4 c5@2 d5@3] [...]>")`, one cycle per bar.
 
-**What doesn't work well:**
-- **Octave mistakes** on low male hums.
-- **Repeated same notes** merged into one when you don't re-articulate.
-- **Scoops** into a note splitting it in two.
-- Short phrases where the key is ambiguous.
-- Measured on 50 clips of a public humming dataset: the classic pitch-line + HMM method finds
-  ~83% of note starts and gets ~69% of notes right in both timing and pitch (ignoring octave),
-  *before* our beat-grid and key clean-up. A popular neural note detector (basic-pitch) did
-  worse (~48%). The clean-up steps should add a good deal on top.
+**How well it works (measured in session 3 on recordings it was not tuned on):**
+- **Humming "da-da" to a beat** (150 HumTrans clips): 86% of notes start on the exact right 16th. 71% are right in both
+  timing and pitch, and the note sequence is 73% right. Before session 3: 85% / 66% / 66%.
+- **Singing with words** (Molina's 38 recordings): note starts within 50 ms 89% of the time with A, vs 55% with our
+  own rules. The best older published systems manage 66%.
+- **Remaining errors:**
+  - one-semitone slips where the singer was between notes;
+  - repeated notes on the same pitch sometimes merged or split;
+  - octave mistakes on very low hums.
+- **SOME's caveat:** its trained weights are non-commercial, fine for testing but not for a released product (DECISIONS
+  D16).
 
 ---
 
 ## 5. Choosing the instrument: "it sounded like a trumpet"
 
-**Not built or tested yet.** Here's the plan, and an answer to "is it turning audio into
-matrices and correlating?":
+**Session 3 result: built and tested; it's weak on its own.**
+- **Built:** 122 General MIDI presets render offline, and three matchers rank them:
+  - "sound unit" features;
+  - neural fingerprints;
+  - cue rules.
+- **Tested** on 483 public imitations of 24 acoustic instruments (VocalSketch):
+  - the right instrument *family* comes first 18% of the time (chance: 6%) and is in the top 3 38% of the time;
+  - hearing the instrument before imitating it barely helps.
+- **So:** a voice imitating a clarinet carries few clarinet cues. Auralize will lead with your own picks (3 options,
+  learned preferences) and optional text hints ("trumpet", "warm pad"), using the sound match only as a weak extra
+  signal.
+
+The original plan, and an answer to "is it turning audio into matrices and correlating?":
 
 - **Not raw correlation.** Correlating your hum's waveform or spectrogram with a trumpet
   recording barely works: the pitches, timing and the voice itself differ too much.
@@ -272,13 +286,14 @@ Details: [APPROACH.md §5](APPROACH.md).
 |---|---|---|
 | Rendering Strudel fast and repeatably for search | built (prototype scripts), measured | high |
 | Finding beatbox hits | measured: ~95% | high |
-| Classifying beatbox hits with 5 examples per sound | measured: ~80% (4 classes) | medium: your own consistent sounds may do better; untested |
+| Classifying beatbox hits (kick/snare/hat) | measured end-to-end on real voices (session 3): ~60% untaught on people's own sounds, **~84% after teaching 5 of each** | medium-high; the Lab's Rhythm tab asks you to teach first |
 | Pitch of hummed/sung notes | measured: ~98% of frames | high |
-| Cutting pitch into notes | measured: ~69% of notes right in timing and pitch on hums (pYIN + HMM), before grid/key clean-up | medium; the main melody risk |
+| Cutting pitch into notes | measured (session 3, held-out hums at a tempo): 86% exact 16th, 71% right step and pitch; sung words: 89% of note starts (SOME) | medium-high; the shipped version needs a licence-clean segmenter (D16) |
 | Snapping to the beat | simulated: ~99% straight, ~80–90% fast triplets | medium-high |
 | Replicate speed | measured (session 3): scoring moved into the render pages, 4–5× faster; with the old loss a first draft ~1 s and a refined fit ~5–8 s on 4 laptop pages. With the new synth-target loss: ~10 s per sound on a 32-core pod, ~20 s on the laptop | medium: Step B still needs the speed-ups listed in research/04 §5.8 |
 | Replicate fidelity (synth target, L8) | measured on 10 sounds (session 3): loss falls ~2× from round 1 to the final patch; code is simplified automatically; results vary a lot between runs, so restarts help more than a longer search | **low–medium**; waiting on your listening test (`/mnt/data/Auralize/renders/step_b_final/listen.html`) |
-| Instrument suggestions | planned only | low-medium; designed as top-3 + learning |
+| Instrument suggestions from the voice alone | measured on 483 VocalSketch imitations: right instrument family first 18% of the time (chance 6%), in the top 3 38% | **low**: use your picks and text hints first; sound matching is a weak extra |
+| Replicate background noise ("static") | measured with a noise audit: lines_v2 had sound at −17 dB in gaps and 3.7× the take's hiss; cause found and fixed (noise-only patches on pitched lines) | re-measured on lines_v3 (HANDOFF) |
 
 ---
 

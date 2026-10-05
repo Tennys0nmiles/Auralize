@@ -145,6 +145,18 @@ class H(BaseHTTPRequestHandler):
                     except Exception:
                         pass
             return self._send(200, out[:200])
+        if p == '/api/queue':  # review queue prepared offline (queue_import.py): items in order, done = has feedback
+            q = json.load(open(f'{LAB}/queue.json')) if os.path.exists(f'{LAB}/queue.json') else []
+            done = set()
+            if os.path.exists(f'{LAB}/feedback.jsonl'):
+                for line in open(f'{LAB}/feedback.jsonl'):
+                    try: done.add(json.loads(line).get('id'))
+                    except Exception: pass
+            items = [dict(it, done=it['id'] in done) for it in q if os.path.exists(f'{LAB}/takes/{it["id"]}.json')]
+            return self._send(200, dict(items=items))
+        if p == '/api/examples':
+            X, yl = A.load_examples()
+            return self._send(200, dict(counts={c: yl.count(c) for c in A.CLASSES}))
         if p == '/api/take':
             tid = parse_qs(u.query).get('id', [''])[0]
             if SAFE.match(tid) and os.path.exists(f'{LAB}/takes/{tid}.json'):
@@ -183,6 +195,9 @@ class H(BaseHTTPRequestHandler):
                 for f in fs: A.add_example([round(float(v), 5) for v in f], cls)
                 X, yl = A.load_examples()
                 return self._send(200, dict(added=len(fs), cls=cls, counts={c: yl.count(c) for c in A.CLASSES}))
+            if u.path == '/api/clear_examples':  # start the drum-sound teaching over (the old file is kept as a backup)
+                if os.path.exists(A.CAL): os.replace(A.CAL, A.CAL + time.strftime('.%Y%m%d-%H%M%S.bak'))
+                return self._send(200, dict(counts={c: 0 for c in A.CLASSES}))
             if u.path == '/api/feedback':
                 r = json.loads(body); r['saved_at'] = time.strftime('%Y-%m-%d %H:%M:%S')
                 with open(f'{LAB}/feedback.jsonl', 'a') as fh:

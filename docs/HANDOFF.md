@@ -1,6 +1,113 @@
 # Session handoff
 
-## Session 3 status (2026-10-05, paused for the night) — read this first
+## Session 3, part 2 (2026-10-05, owner away) — read this first
+The owner asked, then left for a long time:
+- make note detection and melody transcription work, with a tool that shows the transcription on a plain piano;
+- the same for rhythm, separately;
+- fix the white noise/static in Replicate, which wasn't filtering breath;
+- think hard;
+- make reviewing fast, with a dedicated feedback UI.
+
+Everything below is committed and pushed.
+
+### What the owner does when back (about 15 minutes)
+1. Open the Lab at **http://127.0.0.1:8770**. If it's down, start it with `bash apps/lab/restart.sh`.
+2. **Review tab:** a queue of your 7 earlier imitation takes, re-run with the new code.
+   - Melody A/B items: 1/2/3 rates A, and 4/5/6 picks the closer of A and B.
+   - Replicate items: 3 options each, with and without your profile, blind. 1/2/3 picks, 0 = none fits, and tag *too noisy / static* if it still hisses.
+   - Enter saves and opens the next item.
+3. **Rhythm tab:** teach your kick, snare and hat (about 5 each), then beatbox 2 bars. Correct wrong hits by clicking them.
+4. **Melody tab:** hum or sing a couple of lines at a BPM, then rate them.
+
+Everything lands in `/mnt/data/Auralize/lab/feedback.jsonl`. The next session reads it from there.
+
+### Melody transcription (benchmarks: `spikes/notes-bench/`)
+New tempo-mode benchmark `bench_grid.py`:
+- **Data:** HumTrans references are MIDI on a 16th grid.
+  - 50 clips were used for tuning.
+  - **150 other test clips are held out**, with a transcriber-neutral bar-1 offset.
+- **Metrics:** exact step, exact step + pitch (octave-invariant), and note-sequence accuracy.
+- **Second check:** Molina 2014 sung melodies (`eval_molina.py`; sung-pitch references).
+
+| version | HumTrans held-out: step / step+pitch / sequence | Molina: onset F / onset+pitch F |
+|---|---|---|
+| session start (onset-first, plain rounding) | 0.848 / 0.657 / 0.664 | 0.559 / 0.483 |
+| + key spelling + scoop/blip merging | 0.862 / 0.699 / 0.735 | 0.547 / 0.46* |
+| SOME raw (pretrained singing transcriber, its own pitch) | 0.855 / 0.684 / 0.694 | 0.894 / 0.832 (float pitch) |
+| **default now: SOME note boundaries + our pitch + spelling** | **0.860 / 0.707 / 0.727** | **0.894 / 0.757*** |
+| published systems shipped with Molina (best) | — | 0.66 / 0.573 |
+
+\* Molina scores the pitch as actually sung, often off-key children. Spelling to scale notes loses ~4 points there by design; it gains on HumTrans, which scores the intended notes.
+
+What changed, all in `replicate_lines.py`:
+- **`spell()`:** the singer's tuning offset (circular mean), then floor/ceil snapping with a 0.3 st penalty for leaving the best-fit diatonic scale.
+- **Scoop / fall-off / blip merging** in the onset-first segmenter.
+- **SOME** (openvpi, MIT code, **non-commercial weights**) runs as a persistent worker (`some_worker.py`, venv `venv-some`, `apps/lab/setup_some.sh`). `line_events` uses its note boundaries when installed; `segments=False` forces onset-first.
+- **`rquant`:** sigma 0.05; no crash on sounds before bar 1.
+- **Tried and rejected:**
+  - SwiftF0 instead of pYIN: no gain on note level.
+  - Other per-note pitch estimators: noise level.
+  - Local tuning drift: worse.
+  - Hybrid onset unions: worse than SOME segments.
+- **Licence:** for a shipped product, SOME must be replaced by a licence-clean segmenter (open decision D16).
+
+### Rhythm (benchmarks: `spikes/vocal-percussion/`)
+- **Classifier** (`apps/lab/drums.py`): session-2 hand features plus logistic regression trained on AVP (`drums_model.json`).
+  - Once ≥ 2 taught or corrected examples exist per class, it uses 1-NN on the user's own sounds (3-NN from 6 per class).
+  - The old Lab rules scored **0.50** on AVP.
+- **End-to-end benchmark** `rhythm_bench.py`:
+  - 2-bar patterns built from real AVP voices of held-out people (LOPO model), with lag + 20 ms jitter and a count-in, through `analysis.rhythm` exactly like a Lab take.
+  - Hits on the right 16th: **0.956**. Drum accuracy, untaught: **0.60** (people's own sounds are hard: AVP Personal zero-shot ≈ 0.7).
+  - **Taught 3 / 5 per sound: 0.82 / 0.84.** That's why the Rhythm tab now asks you to teach first.
+- **Bugs found and fixed:**
+  - The level feature read the zero-crossing rate.
+  - Taught examples were silently ignored: a feature-length check expected 61, but there are 56.
+  - The teach flow double-triggered.
+- **Tuning:** onset delta 0.07; quantiser sigma 0.05.
+  - With sloppier 35 ms timing: hits 0.896 → 0.911.
+
+### Replicate noise ("static")
+- **`noise_audit.py`** measures:
+  - the level in gaps between notes, which should be silent;
+  - excess spectral flatness during notes vs the take;
+  - the high-frequency share;
+  - noise layers in the code.
+- **lines_v2** (what the owner heard):
+  - gaps typically −17 dB, with 11/30 options louder than −40 dB;
+  - +5.6 dB more noise-like than the take, with 3.7× the take's HF energy;
+  - 13/30 had a noise layer, 11/30 oscillator noise > 0.1.
+- **Root cause of the worst cases:** when the short fit excerpt looked unpitched, the pitched-take protections were skipped. That allowed noise-only patches, e.g. "notone+pink" for the buzzy lazer take, and uncapped noise.
+  - **Fixed:** a line that transcribes as notes is pitched, so it gets no noise-only patches and the noise caps always apply.
+  - The final line is played in tune: the fitted detune only absorbed the singer's tuning offset.
+- **lines_v3 results:** see "Update" below once filled.
+
+### Step C (instrument from voice) on VocalSketch
+- **Data:** 483 imitations of 24 acoustic instruments (`eval_vocalsketch.py`; `/mnt/data/Auralize/units/vs_eval.log`).
+- **Result:** best GM family top-1 is 0.18 vs 0.06 chance; top-3 is 0.38; instrument MRR ≤ 0.115.
+- **Conclusion:** vocal imitations of acoustic instruments carry weak cues. Instrument choice should come from the user's pick, prefs and text hints, with sound matching only as a weak prior. This is consistent with the 3-option design.
+
+### Review and feedback (the "streamlined" ask)
+- **The Lab is the single feedback UI:**
+  - keyboard-only verdicts;
+  - a **Review tab** that walks a prepared queue (`apps/lab/queue_import.py`), with auto-advance after each save;
+  - feedback saved to JSONL;
+  - no separate HTML pick pages or pasted JSON anymore.
+- **Melody A/B data (4/5/6)** will decide whether SOME stays the default on the owner's own voice.
+
+### Next (for the next session)
+1. **Read `feedback.jsonl`:**
+   - A vs B closer counts;
+   - melody verdicts and tags;
+   - Replicate picks and "too noisy" tags, per condition (`condition` in each take JSON).
+2. If the owner taught drum sounds, check per-class accuracy on their beatbox takes. Consider an open-hat class.
+3. **D16:** a licence-clean note segmenter. Options:
+   - train a small onset/offset model on CC-BY data (vocadito, AVP-style hums);
+   - check ROSVOT and others' licences;
+   - keep onset-first as the shipped fallback.
+4. **Replicate:** imit_04 (free 4 s "splunky") takes ~300 s; investigate. Long releases fill gaps (check the gap metric in v3).
+5. **D15 hints:** sparse-schema results are in `spikes/hints/results/sparse_*.json` (summary below when filled).
+
+## Session 3 status (2026-10-05, paused for the night)
 Owner stopped for the night mid-session. Everything below is committed; big files are on the SSD.
 
 ### Done this session
@@ -146,7 +253,7 @@ Owner stopped for the night mid-session. Everything below is committed; big file
   - The headphones are on profile `headset-head-unit-msbc` (mono); the input is the LCS USB mic.
 
 
-## Session 2 outcome (2026-10-05) — read this first
+## Session 2 outcome (2026-10-05)
 **The research phase is done.** Start with [HOW_IT_WORKS.md](HOW_IT_WORKS.md) (plain language), then [PROTOTYPE.md](PROTOTYPE.md).
 - Deliverables: RESEARCH.md, APPROACH.md, PROTOTYPE.md, HOW_IT_WORKS.md; revised README, ARCHITECTURE, DECISIONS (L1–L14 logged; open D11–D14, D2, D7–D10), ROADMAP; LANGUAGE.md archived.
 - Research notes: `docs/research/01–08`, one per track, all complete (08 = patents, licences, re-checked claims). The session-1 WIP folder was merged and removed; it's still in git history, and the session-1 scratchpad is backed up at `/mnt/data/Auralize/ext/prev-scratchpad/`.

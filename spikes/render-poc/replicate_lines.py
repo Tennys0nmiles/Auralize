@@ -364,7 +364,8 @@ def line_code(st, u, events, bars, bpm, kind, tuning):
     """Whole-line Strudel: the option's patch with the line's notes/hits as bar patterns."""
     base = st.code(u, 60.0)
     v = st.decode(u)
-    det = v.get('detune', 0.0) + tuning
+    # the fitted detune only absorbs the singer's tuning offset in the excerpt; the line itself is played in tune (A440)
+    det = (v.get('detune', 0.0) + tuning) if os.environ.get('KEEP_DETUNE') == '1' else 0.0
     if kind == 'notes':
         pat = bar_pattern(events, bars, kind, lambda e: note_name(e['midi']))
         base = re.sub(r'note\((?:"[^"]*"|[0-9.]+)\)', f'note("{pat}")' + (f'.add(note({det:.2f}))' if abs(det) >= 0.05 else ''), base, count=1)
@@ -418,6 +419,9 @@ def fit_excerpt(S, S48, xw, events, kind, bpm, profile, nopt, clock, hint=None):
         hb = np.log2(max(pl['centroid'], 1) / (440 * 2 ** ((pl['midi'] - 69) / 12)))
         want = ['triangle', 'sine', 'sawtooth'] if hb < 2.5 else ['sawtooth', 'square', 'triangle']
         structs = [next(s for s in structs if s.wave == w) for w in want if any(s.wave == w for s in structs)]
+    if kind == 'notes':  # the line transcribed as notes, so it is pitched even if this excerpt alone looks noisy: no noise-only patches
+        tonal = [s for s in structs if s.tone]
+        structs = tonal or [T.Structure(wave=w, noise=True, click=True, notes=rel if len(rel) >= 2 else None) for w in ('sawtooth', 'square', 'triangle')]
     if kind == 'hits':
         structs = [T.Structure(tone=False, noise=True, click=True, noise_type=n, notes=rel if len(rel) >= 2 else None) for n in ('white', 'pink')] + \
                   [T.Structure(wave=w, noise=True, click=True, notes=rel if len(rel) >= 2 else None) for w in ('sine', 'triangle')]
@@ -429,7 +433,7 @@ def fit_excerpt(S, S48, xw, events, kind, bpm, profile, nopt, clock, hint=None):
     cps = 1.0 / dur; tail = max(0.05, len(x24) / 24000 - dur + 0.01)
     # pitched takes: a quiet noise layer at most (a voice's breathiness is not the imitated synth's noise),
     # unless the hint asks for noise
-    if kind == 'notes' and pl['pitched'] and not (hint and hint.get('noisiness') in ('some', 'noisy')):
+    if kind == 'notes' and not (hint and hint.get('noisiness') in ('some', 'noisy')):
         structs = [s.variant(ranges=dict(s.ranges, ng=(0.0, 0.12), nz=(0.0, 0.08))) if s.tone else s for s in structs]
     opts = dict(mode='feat')
     if profile:
@@ -535,10 +539,7 @@ def main():
             dur = len(xw) / 48000; bpm_eff = 240 / dur; bars_eff = 1
             kind, events, vfrac = line_events(xw, 48000, bpm_eff, 1, 0.0)
             bpm, bars = round(bpm_eff, 3), 1
-        tuning = 0.0
-        if kind == 'notes' and events:
-            devs = [e['midi'] - round(e['midi']) for e in events]; tuning = float(np.median(devs))
-            for e in events: e['midi'] = round(e['midi'] - tuning)
+        tuning = float(events[0].get('tune', 0.0)) if kind == 'notes' and events else 0.0   # spell() already rounded the notes
         hint = hints_all.get(name)
         res, pl, ex = fit_excerpt(S, S48, xw[int(offset * 48000):], events, kind, bpm, prof_all, B.NOPT, clock, hint=hint)
         # whole-line render + score per option

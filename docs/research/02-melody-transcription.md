@@ -719,6 +719,49 @@ Reading:
 - Offsets (COnPOff ≈ 0.2) are poor for all systems, but in Auralize note ends snap to the grid anyway.
 - The pYIN-notes run used a pure-Python pYIN (slow; it ran for over an hour on 50 clips while the machine was overloaded and partly paused). The same algorithm in compiled form (Vamp/C++, essentia, or JS) is real-time-capable.
 
+### 2.z Session 3 part 2 measurements [M] (2026-10-05)
+Scripts: `spikes/notes-bench/{bench_grid.py, eval_molina.py, eval_some_humtrans.py}`; logs in `grid_results.jsonl` and
+`molina_results.jsonl`.
+
+**Protocols.**
+- **Tempo mode** (as the Lab uses it): the true BPM plus where bar 1 starts.
+  - The 50 tuning clips use the session-2 alignment.
+  - 150 held-out HumTrans test clips use a transcriber-neutral onset-strength alignment.
+  - Scores: exact 16th step F, step+pitch F (octave-invariant), pitch-sequence accuracy.
+- **Molina 2014:** standard mir_eval (50 ms onsets, 50 cents, no shift).
+
+**Held-out HumTrans (150 clips), step / step+pitch / sequence:**
+
+| version | step | step+pitch | sequence |
+|---|---|---|---|
+| session start | 0.848 | 0.657 | 0.664 |
+| + spelling (circular-mean tuning + diatonic snap, λ 0.3) + scoop/blip merging | 0.862 | 0.699 | 0.735 |
+| SOME raw | 0.855 | 0.684 | 0.694 |
+| **SOME boundaries + pYIN pitch + spelling** | 0.855 | 0.702 | 0.726 |
+| the same, rquant σ 0.05 | 0.860 | 0.707 | 0.727 |
+
+**Molina (sung pitch reference), COn / COnP:**
+
+| version | COn | COnP |
+|---|---|---|
+| ours, session start | 0.559 | 0.483 |
+| SOME + our pitch, spelled | 0.894 | 0.757 |
+| SOME float pitch | 0.894 | 0.832 |
+| published (shipped with the dataset): Ryynänen | 0.645 | 0.477 |
+| published: melotranscript | 0.634 | 0.573 |
+| published: smstools | 0.66 | 0.557 |
+
+**Findings.**
+- **Pitch tracker:** at the note level SwiftF0 was no better than pYIN (frame-level gains don't carry over).
+- **Per-note pitch estimators** (stable-weighted, histogram mode, late window) all score within ±0.3 points.
+- **Of the remaining pitch errors on correctly timed notes, ~85% are ±1 semitone.** Key-aware spelling fixed part of them; local tuning drift hurt.
+- **Onset conventions differ.**
+  - Moving a merged note's onset back to the scoop or consonant start helps HumTrans (the hums follow the score timing) and hurts Molina (annotated at the stable pitch).
+  - The default follows HumTrans: takes are performed to a click.
+- **SOME's onset recall on sung syllables is 0.98 vs 0.78 for loudness-based onsets.**
+  - On hums the two are equal.
+  - Hybrids (SOME onsets added to ours, or replacing ours) were worse than SOME boundaries alone.
+
 ## References (B)
 Cited inline in the working notes below (Mauch et al. TENOR 2015; Molina et al. ISMIR 2014; Bittner et al. ICASSP 2022; Hsu & Su ISMIR 2021; Yong, Su & Nam ICASSP 2023; Li et al. ACL 2024; Guo et al. ACL Findings 2025; Wang et al. TASLP 2023; Chang et al. MLSP 2024; Donahue et al. ISMIR 2022; Liu et al. arXiv 2309.09623; Gupta et al. ANNPR 2024; Rouard et al. arXiv 2607.08168).
 
