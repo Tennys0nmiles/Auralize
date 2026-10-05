@@ -176,9 +176,11 @@ class H(BaseHTTPRequestHandler):
                 cls = q.get('cls', 'kick'); assert cls in A.CLASSES
                 y, sr = sf.read(io.BytesIO(body), always_2d=True); x = y.mean(1)
                 y22 = resample_poly(x, 22050, sr)
-                on = A.onsets_superflux(y22)
-                fs = [A.hit_features(y22[int(t * 22050):int((t + 0.15) * 22050)]) for t in on]
-                for f in fs: A.add_example([round(float(v), 4) for v in f], cls)
+                on = list(A.onsets_superflux(y22, wait_s=0.18))  # isolated hits: long refractory window, no double triggers
+                fs = A.D.features_for(y22, on)
+                if fs:  # drop tails/breaths: keep hits within 18 dB of the loudest
+                    top = max(A.D.level_db(f) for f in fs); fs = [f for f in fs if A.D.level_db(f) > top - 18]
+                for f in fs: A.add_example([round(float(v), 5) for v in f], cls)
                 X, yl = A.load_examples()
                 return self._send(200, dict(added=len(fs), cls=cls, counts={c: yl.count(c) for c in A.CLASSES}))
             if u.path == '/api/feedback':

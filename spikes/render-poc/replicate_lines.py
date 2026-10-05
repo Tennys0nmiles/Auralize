@@ -49,11 +49,61 @@ def take_window(x, meta_p, latency_s):
     return x[a:], None, None, a / sr
 
 
-def line_events(xw, sr, bpm, bars, offset):
-    """Notes (pitched) or hits (unpitched) over the whole window, times in s from the grid start."""
+_SWIFT = None
+_SOME = None
+
+
+def some_segments(xw, sr=48000):
+    """Note boundaries from SOME (openvpi, MIT code; a pretrained singing-transcription model), run as a persistent
+    worker in its own venv (some_worker.py; set up with apps/lab/setup_some.sh). Returns [[t0, t1, midi], ...] in s from
+    the start of xw, or None if SOME is not installed / disabled (USE_SOME=0).
+    Benchmarks (session 4, notes-bench): with our pitch + spelling, Molina sung melodies COnP 0.46 -> 0.757, HumTrans
+    held-out tempo-mode step+pitch F 0.699 -> 0.702 (tuning set 0.757 -> 0.775)."""
+    global _SOME
+    import subprocess, tempfile, json as _json, soundfile as _sf
+    py = os.environ.get('SOME_PY', '/mnt/data/Auralize/venv-some/bin/python')
+    if os.environ.get('USE_SOME', '1') != '1' or not os.path.exists(py):
+        return None
+    if _SOME is None or _SOME.poll() is not None:
+        _SOME = subprocess.Popen([py, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'some_worker.py')], stdin=subprocess.PIPE,
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
+        if 'ready' not in _SOME.stdout.readline():
+            _SOME = None; return None
+    fd, path = tempfile.mkstemp(suffix='.wav'); os.close(fd)
+    try:
+        _sf.write(path, np.asarray(xw, np.float32), sr)
+        _SOME.stdin.write(_json.dumps({'wav': path}) + '\n'); _SOME.stdin.flush()
+        return _json.loads(_SOME.stdout.readline()).get('notes')
+    except Exception:
+        return None
+    finally:
+        os.unlink(path)
+
+
+def swift_f0(y16, thr=0.5, fmin=60, fmax=1000):
+    """SwiftF0 on 16 kHz audio -> (f0 Hz with NaN where unvoiced, voiced mask) on a 256-sample (16 ms) hop."""
+    global _SWIFT
+    if _SWIFT is None:
+        from swift_f0 import SwiftF0
+        _SWIFT = SwiftF0()
+    r = _SWIFT.detect(np.asarray(y16, np.float32), 16000, fmin, fmax)
+    f0 = np.asarray(r.pitch_hz, float); c = np.asarray(r.confidence, float)
+    v = (c >= thr) & (f0 > 0)
+    return np.where(v, f0, np.nan), v
+
+
+def line_events(xw, sr, bpm, bars, offset, extra_onsets=None, segments=None):
+    """Notes (pitched) or hits (unpitched) over the whole window, times in s from the grid start.
+    Pitched takes: note boundaries from SOME when installed (segments=None), from the given segments, or from our own
+    onset-first segmentation (segments=False, or SOME unavailable); pitch always from our f0 track, then spell().
+    extra_onsets: note onsets from another detector (s from the start of xw; e.g. the SOME model), used as confirmed
+    re-articulations: they always start a note and are never merged away."""
     from scipy.signal import resample_poly as rp
     y16 = rp(xw, 1, 3)
-    if os.environ.get('PITCH', 'pyin') == 'pyin':  # probabilistic YIN: fewer octave/pitch errors on hums
+    pt = os.environ.get('PITCH', 'pyin')
+    if pt == 'swift':  # SwiftF0 (MIT, ~400 kB ONNX): best voicing/pitch accuracy in the session-2 f0 benchmark, ~100x faster than pYIN
+        f0, voiced = swift_f0(y16, float(os.environ.get('SWIFT_THR', 0.5)))
+    elif pt == 'pyin':  # probabilistic YIN: fewer octave/pitch errors on hums
         import librosa
         f0, voiced, _ = librosa.pyin(y16, fmin=60, fmax=1000, sr=16000, frame_length=1024, hop_length=256)
         f0 = np.where(voiced, f0, np.nan)
@@ -66,15 +116,48 @@ def line_events(xw, sr, bpm, bars, offset):
     ldb = 10 * np.log10(e / e.max()); env_t = np.arange(len(ldb)) * lh / sr + fl / (2 * sr)
     vfrac = float(np.mean(voiced[(ldb[np.minimum(len(ldb) - 1, (t * sr / lh).astype(int))] > -30)])) if len(voiced) else 0
     events = []
-    if vfrac > 0.35:
+    if segments is None and vfrac > 0.35:  # default: SOME's note boundaries when available (segments=False forces onset-first)
+        segments = some_segments(xw, sr)
+    if segments and (vfrac > 0.35 or os.environ.get('SEG_ALWAYS') == '1'):
+        # note boundaries from another transcriber (e.g. SOME, [[t0, t1, midi], ...] in s from the start of xw);
+        # pitch from our own f0 track (median of the middle of each note), or the model's own pitch where unvoiced
+        for a, b, mm in segments:
+            sel = (t >= a) & (t < b) & ~np.isnan(st)
+            idx = np.where(sel)[0]
+            if len(idx) >= 5: idx = idx[len(idx) // 5: len(idx) - len(idx) // 5]
+            midi = float(np.median(st[idx])) if len(idx) >= 2 and os.environ.get('SEG_PITCH', 'ours') == 'ours' else float(mm)
+            if os.environ.get('SEG_PITCH', 'ours') == 'ours' and len(idx) >= 2 and abs(midi - mm) > 6:  # our octave vs theirs: keep ours only if close
+                midi = midi if os.environ.get('SEG_OCT', 'ours') == 'ours' else float(mm)
+            events.append(dict(midi=midi, t0=a - offset, t1=b - offset, art='x'))
+        kind = 'notes'
+        if os.environ.get('SPELL', '1') == '1':
+            spell(events)
+        # a very short piece touching a neighbour on the same note is one note (consonant / onset split)
+        mn = float(os.environ.get('SEG_MIN', 0.1))
+        if mn > 0 and events:
+            out = [events[0]]
+            for e in events[1:]:
+                p_ = out[-1]
+                if e['midi'] == p_['midi'] and e['t0'] - p_['t1'] < 0.03 and min(e['t1'] - e['t0'], p_['t1'] - p_['t0']) < mn:
+                    p_['t1'] = e['t1']; continue
+                out.append(e)
+            events = out
+    elif vfrac > 0.35:
         # onset-first: every re-articulation (loudness rise) starts a note; pitch steps inside a sounding stretch
         # (plateau segmentation) also start one. Each note's pitch = median of its voiced frames.
-        bounds = [a for a in loud_onsets(ldb, lh / sr, rise=float(os.environ.get('ONSET_RISE', 12)), gap=float(os.environ.get('ONSET_GAP', 0.1)))]
+        bounds = [(a, True) for a in loud_onsets(ldb, lh / sr, rise=float(os.environ.get('ONSET_RISE', 12)), gap=float(os.environ.get('ONSET_GAP', 0.1)))]
         for m, a, b in T.segment_notes(st, voiced, t, ldb, env_t, min_plateau=0.06):
-            bounds.append(a)
-        bounds = sorted(bounds); merged = []
-        for b0 in bounds:
-            if not merged or b0 - merged[-1] > 0.06: merged.append(b0)
+            bounds.append((a, False))
+        xo = sorted(extra_onsets or [])
+        if xo and os.environ.get('XO_MODE', 'add') == 'replace':  # the other detector's onsets replace the loudness ones
+            bounds = [(a, b) for a, b in bounds if not b]
+        bounds += [(a, 'x') for a in xo]
+        bounds = sorted(bounds, key=lambda q: q[0]); merged, art = [], []   # art: a re-articulation (True = loudness onset, 'x' = confirmed by extra_onsets), False = pitch change only
+        for b0, isl in bounds:
+            if not merged or b0 - merged[-1] > 0.06: merged.append(b0); art.append(isl)
+            elif isl == 'x' or (isl and not art[-1]):
+                if isl == 'x' and os.environ.get('XO_SNAP', '1') == '1': merged[-1] = b0   # trust the model's onset time
+                art[-1] = isl
         sm = st.copy()
         for i, a in enumerate(merged):
             b = merged[i + 1] if i + 1 < len(merged) else len(xw) / sr
@@ -86,18 +169,51 @@ def line_events(xw, sr, bpm, bars, offset):
             end = a + (below[0] if len(below) else len(seg)) * lh / sr
             sel = (t >= a) & (t < end) & ~np.isnan(sm)
             # pitch from the middle of the note (skip a scoop into it and the fall-off at its end)
+            npm = os.environ.get('NOTE_PITCH', 'mid')
             if os.environ.get('MIDPITCH', '1') == '1' and sel.sum() >= 5:
-                idx = np.where(sel)[0]; idx = idx[len(idx) // 5: len(idx) - len(idx) // 5]
+                idx = np.where(sel)[0]
+                idx = idx[int(len(idx) * 0.3): int(np.ceil(len(idx) * 0.9))] if npm == 'late' else idx[len(idx) // 5: len(idx) - len(idx) // 5]
                 sel = np.zeros_like(sel); sel[idx] = True
             # a sounding note without a usable pitch keeps the rhythm: it borrows the nearest voiced pitch
-            midi = float(np.median(sm[sel])) if sel.sum() >= 2 else None
-            events.append(dict(midi=midi, t0=a - offset, t1=end - offset))
+            midi = None
+            if sel.sum() >= 2:
+                v = sm[sel]
+                if npm == 'stable' and len(v) >= 4:  # weight frames by pitch stability (glides/scoops count less)
+                    d = np.abs(np.gradient(v)); w = 1 / (0.05 + d)
+                    o = np.argsort(v); cw = np.cumsum(w[o]); midi = float(v[o][np.searchsorted(cw, cw[-1] / 2)])
+                elif npm == 'hist' and len(v) >= 4:  # most-occupied 0.2-st bin, refined by the median around it
+                    h, edges = np.histogram(v, bins=np.arange(v.min() - 0.1, v.max() + 0.3, 0.2))
+                    h = np.convolve(h, [1, 2, 1], 'same'); c = edges[np.argmax(h)] + 0.1
+                    midi = float(np.median(v[np.abs(v - c) < 0.5]))
+                else:
+                    midi = float(np.median(v))
+            events.append(dict(midi=midi, t0=a - offset, t1=end - offset, art=art[i]))
+        # scoops and fall-offs: a short stretch (< SCOOP_S, or 0.9 of a 16th in tempo mode) split off only by a pitch
+        # change is part of its neighbour: into the next note when the next one starts without re-articulating
+        # (an approach/scoop/overshoot), else into the previous one (a fall-off or passing pitch)
+        if os.environ.get('SCOOP', '1') == '1':
+            sc = float(os.environ.get('SCOOP_S', 0.15))
+            if bpm: sc = min(sc, 0.9 * 60 / bpm / 4)
+            res = []
+            for k, e in enumerate(events):
+                nx = events[k + 1] if k + 1 < len(events) else None
+                if e['t1'] - e['t0'] < sc and nx is not None and not nx['art'] and nx['t0'] - e['t1'] < 0.04:
+                    if os.environ.get('FWD_T0', 'move') == 'move': nx['t0'] = e['t0']
+                    nx['art'] = e['art']
+                    if nx['midi'] is None: nx['midi'] = e['midi']
+                    continue
+                res.append(e)
+            events = []
+            for e in res:
+                if events and not e['art'] and e['t1'] - e['t0'] < sc and e['t0'] - events[-1]['t1'] < 0.04:
+                    events[-1]['t1'] = e['t1']; continue
+                events.append(e)
         # merge neighbours on the same pitch (< 0.5 st apart, touching) unless the voice re-articulates between
         # them (a loudness dip > MERGE_DIP dB below both): vibrato / loudness wobble must not split a note
         if os.environ.get('MERGE', '1') == '1':
             dipdb = float(os.environ.get('MERGE_DIP', 9)); out = []
             for e in events:
-                if out and out[-1]['midi'] is not None and e['midi'] is not None and abs(out[-1]['midi'] - e['midi']) < 0.5 and e['t0'] - out[-1]['t1'] < 0.04:
+                if out and e.get('art') != 'x' and out[-1]['midi'] is not None and e['midi'] is not None and abs(out[-1]['midi'] - e['midi']) < 0.5 and e['t0'] - out[-1]['t1'] < 0.04:
                     i0, i1 = int((out[-1]['t0'] + offset) * sr / lh), int((e['t1'] + offset) * sr / lh)
                     ib = int((e['t0'] + offset) * sr / lh)
                     seg_a, seg_b = ldb[i0:ib], ldb[ib:i1]
@@ -111,15 +227,27 @@ def line_events(xw, sr, bpm, bars, offset):
         if mn > 0:
             out = []
             for e in events:
-                if out and e['t1'] - e['t0'] < mn and e['t0'] - out[-1]['t1'] < 0.04:
+                if out and e['t1'] - e['t0'] < mn and e['t0'] - out[-1]['t1'] < 0.04 and e.get('art') != 'x':
                     out[-1]['t1'] = e['t1']; continue
                 out.append(e)
             events = out
+            if os.environ.get('MIN_FWD', '1') == '1':  # a blip not touching the previous note leads into the next one
+                out = []
+                for k, e in enumerate(events):
+                    nx = events[k + 1] if k + 1 < len(events) else None
+                    if e['t1'] - e['t0'] < mn and nx is not None and nx['t0'] - e['t1'] < 0.04:
+                        if os.environ.get('FWD_T0', 'move') == 'move': nx['t0'] = e['t0']
+                        if nx['midi'] is None: nx['midi'] = e['midi']
+                        continue
+                    out.append(e)
+                events = out
         voiced_m = [(e['t0'], e['midi']) for e in events if e['midi'] is not None]
         for e in events:
             if e['midi'] is None:
                 e['midi'] = min(voiced_m, key=lambda q: abs(q[0] - e['t0']))[1] if voiced_m else float(np.nanmedian(st))
         kind = 'notes'
+        if os.environ.get('SPELL', '1') == '1':
+            spell(events)
     else:
         # hits: onsets of loudness rises (> 15 dB above the preceding dip)
         on, last = [], -1
@@ -133,26 +261,53 @@ def line_events(xw, sr, bpm, bars, offset):
             events.append(dict(midi=None, t0=a - offset, t1=min(b, end) - offset))
         kind = 'hits'
     if bpm:  # quantise to 16ths: Viterbi with a metrical prior + IOI consistency + phase search (rquant)
-        import rquant
-        step = 60 / bpm / 4; nsteps = bars * 16
-        events = sorted(events, key=lambda e: e['t0'])
-        pos = rquant.quantise([ev['t0'] for ev in events], step) if events else []
-        q = []
-        for ev, s0 in zip(events, pos):
-            s1 = max(s0 + 1, int(round(ev['t1'] / step + (s0 - ev['t0'] / step))))
-            if 0 <= s0 < nsteps:
-                q.append(dict(ev, s0=s0, s1=min(s1, nsteps)))
-        q.sort(key=lambda e: e['s0'])
-        for i in range(len(q) - 1):  # no overlaps
-            q[i]['s1'] = min(q[i]['s1'], q[i + 1]['s0']) if q[i + 1]['s0'] > q[i]['s0'] else q[i]['s1']
-        events = [e for e in q if e['s1'] > e['s0']]
-        # drop duplicates on the same step
-        dedup = []
-        for e in events:
-            if dedup and dedup[-1]['s0'] == e['s0']: continue
-            dedup.append(e)
-        events = dedup
+        events = grid_events(events, bpm, bars)
     return kind, events, vfrac
+
+
+def grid_events(events, bpm, bars):
+    """Quantise events (t0/t1 in s from bar 1) to the 16th grid: s0/s1 step indices, no overlaps, one note per step."""
+    import rquant
+    step = 60 / bpm / 4; nsteps = bars * 16
+    events = sorted(events, key=lambda e: e['t0'])
+    pos = rquant.quantise([ev['t0'] for ev in events], step) if events else []
+    q = []
+    for ev, s0 in zip(events, pos):
+        s1 = max(s0 + 1, int(round(ev['t1'] / step + (s0 - ev['t0'] / step))))
+        if 0 <= s0 < nsteps:
+            q.append(dict(ev, s0=s0, s1=min(s1, nsteps)))
+    q.sort(key=lambda e: e['s0'])
+    for i in range(len(q) - 1):  # no overlaps
+        q[i]['s1'] = min(q[i]['s1'], q[i + 1]['s0']) if q[i + 1]['s0'] > q[i]['s0'] else q[i]['s1']
+    events = [e for e in q if e['s1'] > e['s0']]
+    dedup = []
+    for e in events:
+        if dedup and dedup[-1]['s0'] == e['s0']: continue
+        dedup.append(e)
+    return dedup
+
+
+MAJOR = np.array([1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1], bool)
+
+
+def spell(events, lam=None):
+    """Float note pitches -> integer MIDI: remove the singer's global tuning offset (duration-weighted circular mean of
+    the fractional parts), then snap each note to the nearer of floor/ceil with a penalty lam for leaving the best-fit
+    diatonic scale (any mode), so an out-of-scale note needs to be sung within ~0.35 st of it. HumTrans tempo mode:
+    exact step+pitch F 0.689 -> 0.722 (local/drifting tuning was worse). Sets e['midi_raw'] and e['midi'] (int).
+    Returns (tuning offset in semitones, tonic pitch class of the major-scale rotation)."""
+    lam = float(os.environ.get('SPELL_LAM', 0.3)) if lam is None else lam
+    if not events:
+        return 0.0, 0
+    m = np.array([e['midi'] for e in events], float); w = np.array([max(0.02, e['t1'] - e['t0']) for e in events])
+    off = float(np.angle(np.sum(w * np.exp(2j * np.pi * (m - np.round(m))))) / (2 * np.pi))
+    b = m - off
+    tonic = max(range(12), key=lambda t: float(np.sum(w * MAJOR[(np.round(b).astype(int) - t) % 12])))
+    for e, x in zip(events, b):
+        c = sorted({int(np.floor(x)), int(np.ceil(x))})
+        e['midi_raw'] = round(float(e['midi']), 2); e['tune'] = round(off, 3)
+        e['midi'] = min(c, key=lambda ci: abs(x - ci) + (lam if not MAJOR[(ci - tonic) % 12] else 0.0))
+    return off, tonic
 
 
 def clean_breath(x, sr=48000, atten_db=-40.0):

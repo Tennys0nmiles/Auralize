@@ -32,24 +32,11 @@ def window(x, bpm, bars, countin, latency):
 
 
 # ------------------------------------------------------------------------------------------- melody
-def melody(x, bpm=None, bars=None, countin=True, latency=0.0, params=None):
-    p = dict(params or {})
-    for k, v in p.items():  # live-tunable knobs map onto the line pipeline's env settings
-        os.environ[k] = str(v)
-    xw, offset, t0 = window(x, bpm, bars, countin, latency)
-    grid = bool(bpm and bars)
-    kind, events, vf = R.line_events(xw, SR, bpm if grid else None, bars if grid else None, offset)
-    notes = [e for e in events if e.get('midi') is not None]
-    tuning = 0.0
-    if notes:
-        tuning = float(np.median([e['midi'] - round(e['midi']) for e in notes]))
-        for e in notes:
-            e['midi_raw'] = round(float(e['midi']), 2); e['midi'] = int(round(e['midi'] - tuning))
-    dur = len(xw) / SR - offset
+def melody_code(notes, grid, bpm, bars, dur, synth=True):
+    """Strudel code for a note list on a plain piano (and a plain synth): bar-based on the grid, else @ weights."""
     if grid:
         pat = R.bar_pattern(notes, bars, 'notes', lambda e: note_name(e['midi']))
-        cps = bpm / 240.0; cycles = bars
-        head = f'setcps({bpm}/60/4)\n'
+        cps = bpm / 240.0; cycles = bars; head = f'setcps({bpm}/60/4)\n'
     else:  # free timing: one cycle = the take, notes placed with @ weights on a 10 ms grid
         cps = 1.0 / max(0.2, dur); cycles = 1
         items, t = [], 0.0
@@ -60,17 +47,43 @@ def melody(x, bpm=None, bars=None, countin=True, latency=0.0, params=None):
         if dur - t > 0.005: items.append(f'~@{round((dur - t) * 100)}')
         pat = ' '.join(items) if items else '~'
         head = f'setcps({cps:.4f})\n'
-    codes = {'piano': head + f'note("{pat}").s("gm_piano").n(1)',
-             'synth': head + f'note("{pat}").s("triangle").attack(0.005).decay(0.1).sustain(0.8).release(0.05)'}
-    return dict(kind='melody', notes=[{k: (round(v, 3) if isinstance(v, float) else v) for k, v in e.items()} for e in notes],
-                tuning=round(tuning, 2), voiced=round(vf, 2), grid=grid, bpm=bpm, bars=bars, cps=cps, cycles=cycles,
-                window_start=round(t0, 3), offset=offset, duration=round(dur, 3), codes=codes, pattern=pat), xw[int(offset * SR):]
+    codes = {'piano': head + f'note("{pat}").s("gm_piano").n(1)'}
+    if synth: codes['synth'] = head + f'note("{pat}").s("triangle").attack(0.005).decay(0.1).sustain(0.8).release(0.05)'
+    return codes, pat, cps, cycles
+
+
+def melody(x, bpm=None, bars=None, countin=True, latency=0.0, params=None):
+    p = dict(params or {})
+    for k, v in p.items():  # live-tunable knobs map onto the line pipeline's env settings
+        os.environ[k] = str(v)
+    xw, offset, t0 = window(x, bpm, bars, countin, latency)
+    grid = bool(bpm and bars)
+    # A: SOME note boundaries + our pitch + spelling (R.line_events default when SOME is installed)
+    # B: our own onset-first segmentation (the previous default), shown next to A so the owner can compare them on their own voice
+    segs = R.some_segments(xw, SR) if os.environ.get('LAB_SOME', '1') == '1' else None
+    kind, events, vf = R.line_events(xw, SR, bpm if grid else None, bars if grid else None, offset, segments=segs if segs else False)
+    notes = [e for e in events if e.get('midi') is not None]
+    tuning = float(notes[0].get('tune', 0.0)) if notes else 0.0   # line_events spells the notes (tuning + key, R.spell)
+    dur = len(xw) / SR - offset
+    codes, pat, cps, cycles = melody_code(notes, grid, bpm, bars, dur)
+    clean = lambda ns: [{k: (round(v, 3) if isinstance(v, float) else v) for k, v in e.items()} for e in ns]
+    res = dict(kind='melody', notes=clean(notes), transcriber='SOME segments + Auralize pitch' if segs else 'Auralize onset-first',
+               tuning=round(tuning, 2), voiced=round(vf, 2), grid=grid, bpm=bpm, bars=bars, cps=cps, cycles=cycles,
+               window_start=round(t0, 3), offset=offset, duration=round(dur, 3), codes=codes, pattern=pat)
+    if segs:
+        _, evb, _ = R.line_events(xw, SR, bpm if grid else None, bars if grid else None, offset, segments=False)
+        evb = [e for e in evb if e.get('midi') is not None]
+        cb, patb, _, _ = melody_code(evb, grid, bpm, bars, dur, synth=False)
+        res['codes']['piano_b'] = cb['piano']
+        res['alt'] = dict(name='onset-first (old)', notes=clean(evb), pattern=patb)
+    return res, xw[int(offset * SR):]
 
 
 # ------------------------------------------------------------------------------------------- rhythm
-CLASSES = ['kick', 'snare', 'hat']
+import drums as D  # noqa: E402
+CLASSES = D.CLASSES
 SOUND = {'kick': 'bd', 'snare': 'sd', 'hat': 'hh'}
-CAL = '/mnt/data/Auralize/lab/rhythm_examples.jsonl'   # user-corrected hits (learn from corrections, L12)
+CAL = os.environ.get('AURALIZE_LAB', '/mnt/data/Auralize/lab') + '/rhythm_examples.jsonl'   # user-corrected hits (learn from corrections, L12)
 
 
 def onsets_superflux(y22, delta=0.1, wait_s=0.07):
@@ -88,52 +101,16 @@ def onsets_superflux(y22, delta=0.1, wait_s=0.07):
     return librosa.frames_to_time(fr, sr=SR22, hop_length=HOP)
 
 
-def hit_features(seg, sr=22050):
-    """Small hand-crafted per-hit descriptor (first 80 ms): band energies, centroid, flatness, decay, level."""
-    import librosa
-    seg = seg[:int(0.12 * sr)]
-    if len(seg) < 256: seg = np.pad(seg, (0, 256 - len(seg)))
-    S = np.abs(librosa.stft(seg, n_fft=512, hop_length=128)) ** 2
-    f = librosa.fft_frequencies(sr=sr, n_fft=512)
-    early = S[:, :max(1, int(0.08 * sr / 128))].sum(1) + 1e-12
-    tot = early.sum()
-    bands = [early[(f >= lo) & (f < hi)].sum() / tot for lo, hi in [(0, 250), (250, 1000), (1000, 4000), (4000, 11025)]]
-    cen = float((early * f).sum() / tot)
-    flat = float(np.exp(np.mean(np.log(early))) / np.mean(early))
-    rms = librosa.feature.rms(y=seg, frame_length=256, hop_length=64)[0]; db = 20 * np.log10(rms + 1e-6)
-    pk = int(np.argmax(db)); after = db[pk:] - db[pk]
-    dec = (np.argmax(after < -20) if np.any(after < -20) else len(after)) * 64 / sr
-    return np.array(bands + [np.log2(max(cen, 50)), np.log10(flat + 1e-6), dec, db[pk]], dtype=float)
-
-
-def classify_zero_shot(F):
-    low, lowmid, mid, high, lcen, lflat, dec, lvl = F
-    if low > 0.45 and lcen < 9.5:
-        return 'kick'
-    if high > 0.35 or (lcen > 11.5 and lflat > -0.8):
-        return 'hat'
-    return 'snare'
-
-
 def load_examples():
     X, y = [], []
     if os.path.exists(CAL):
         for line in open(CAL):
             try:
-                r = json.loads(line); X.append(r['f']); y.append(r['cls'])
+                r = json.loads(line)
+                if len(r['f']) == 61: X.append(r['f']); y.append(r['cls'])   # current feature set only
             except Exception:
                 pass
     return np.array(X), y
-
-
-def classify(F, X, y, k=3):
-    """k-NN on the user's corrected examples once there are >= 2 per class; else the zero-shot rules."""
-    if len(y) >= 6 and all(y.count(c) >= 2 for c in CLASSES):
-        mu, sd = X.mean(0), X.std(0) + 1e-6
-        d = np.abs((X - mu) / sd - (F - mu) / sd).sum(1)
-        nn = [y[i] for i in np.argsort(d)[:k]]
-        return max(set(nn), key=nn.count), 'knn'
-    return classify_zero_shot(F), 'rules'
 
 
 def rhythm(x, bpm=None, bars=None, countin=True, latency=0.0, params=None):
@@ -143,12 +120,10 @@ def rhythm(x, bpm=None, bars=None, countin=True, latency=0.0, params=None):
     on = onsets_superflux(y22, delta=float(p.get('delta', 0.1)), wait_s=float(p.get('wait', 0.07)))
     X, y = load_examples()
     hits = []
-    for t in on:
-        a = int(t * 22050); seg = y22[a:a + int(0.15 * 22050)]
-        F = hit_features(seg)
-        cls, how = classify(F, X, y)
-        lvl = F[-1]
-        hits.append(dict(t=round(float(t - offset), 3), cls=cls, how=how, level_db=round(float(lvl), 1), f=[round(float(v), 4) for v in F]))
+    for t, F in zip(on, D.features_for(y22, list(on))):
+        cls, how, conf = D.classify(F, X, y)
+        hits.append(dict(t=round(float(t - offset), 3), cls=cls, how=how, conf=conf, level_db=round(D.level_db(F), 1),
+                         f=[round(float(v), 5) for v in F]))
     for t_o, c_o in p.get('overrides', []):  # the user's corrections win (and are kept across re-analysis)
         near = [h for h in hits if abs(h['t'] - t_o) < 0.015]
         if near: near[0]['cls'] = c_o; near[0]['how'] = 'user'
