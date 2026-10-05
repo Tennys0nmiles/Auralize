@@ -1,0 +1,743 @@
+# 04: Sound matching and inverse synthesis for voice targets, aimed at Strudel/superdough
+
+*Research note for Auralize. Compiled 2026-10-05.*
+
+**Scope.** Finding synth parameters, or a small synth program, whose render matches a recording of a human voice making a noise. The program here is Strudel code rendered by superdough.
+
+**Verification tags**
+- **[V]**: verified in this session from the cited primary source (paper, proceedings, repo page or source file).
+- **[V2]**: verified only second-hand, e.g. quoted in another paper we fetched.
+- **[R]**: recalled or snippet-only; not verified.
+- **[M]**: measured in this session on the owner's laptop (i5-13420H, 12 threads, no GPU). The machine was shared with other jobs (load average 15–25), so timings are pessimistic.
+- **[C]**: computed locally from a verified formula or source.
+- **[E]**: our estimate or inference.
+
+**Licence fields.** These are the SPDX ID that GitHub reports, read through the API, plus the LICENSE text where the API said NOASSERTION. Dates are the last commit on the default branch and the latest release or tag, as of 2026-10-05.
+
+**How the research was done.** Five parallel literature sweeps plus our own repo-metadata checks, source reading and a small CPU pilot (§5.5). The session's WebSearch quota (200 calls) ran out midway. Later lookups used the arXiv API, Crossref, Semantic Scholar citation lists and direct fetches. Coverage of 2024–2026 work is good but not exhaustive.
+
+---
+
+## 0. TL;DR
+
+1. **Every comparable system that works on real-world sounds is analysis plus search, not pure inversion:**
+   - Synplant 2 Genopatch is "educated guesses → listening to outcomes → iteratively refining", run in four parallel strands on the CPU [V].
+   - Caren et al. 2024 is a feature match over an enumerated grid [V].
+   - Bogdan 2026 is DSP-informed initialisation plus CMA-ES [V].
+   - ST-ITO is CMA-ES over at most 1,600 renders [V].
+   - Masuda & Saito 2023 set f0 from a tracker and fine-tune on unlabelled target-domain audio [V].
+
+   Networks trained on random synth renders **fail on voices**. FlowSynth: "models fail to reproduce natural sounds (voices, instruments)" [V]. In SynthRL's re-test, the in-domain best had the worst out-of-domain MOS [V].
+2. **Spectral losses are pitch-blind and FM-blind** (Turian & Henry 2020; Hayes et al. review; Masuda 2023; DiffMoog) [V]. Pitch, oscillator ratios and FM ratios must be **set by analysis or chosen discretely**, never left to gradients on an MSS loss.
+3. **Renders per match in the literature:**
+   - about 10³–10⁴ for black-box search on 10–30 parameters. Bogdan: "90% of improvement occurs in the first 10K evaluations" at 28 parameters; ST-ITO ≤1,600; Synth-JEPA comparisons at 2,048 [V].
+   - 10⁵–10⁶ for open-ended genetic programming of topologies (Garcia: 22–100 h; Macret: 3.75×10⁶ evaluations) [V].
+4. **Measured here** [M]: Strudel's pure-JS engine **supradough** renders a 1.2 s single voice in **8–26 ms on one core of the target laptop**, about 50–150× real time. So roughly 2,000 candidate renders per segment fit in seconds with a few worker threads.
+   - supradough lacks `vowel`, `room` and `partials`, and its filter and envelope maths differ from superdough's Web Audio graph [V, source].
+   - Search must therefore run on superdough itself (OfflineAudioContext) or on a validated port. Alternatively, Auralize could play back through the same engine it optimises against.
+5. **Superdough specifics that change the method** [V, source; C]:
+   - `vowel` is five fixed bandpass biquads with Q 40–140, i.e. bandwidths of only ~7–29 Hz. It is a pitch-dependent resonance, not a formant model. Literal formants need a `stack` of `bandf`/`bandq` layers, which a band-pass envelope (`bpenv`) can make glide.
+   - Superdough also has additive `partials`, an oscillator `noise` mix, generic `lfo`/`env` modulators, multi-operator FM and wavetables. These are the levers for compact but literal matches.
+6. **Compactness vs fidelity has been measured:**
+   - Smoothed or few-segment control curves lose little fidelity on low-dimensional synths, while frame-wise curves overfit (Mitcheltree et al., WASPAA 2025) [V].
+   - ADSR-only control matches worse than frame-wise (Masuda 2023) [V].
+   - For Strudel itself, a literal MIDI→Strudel converter scored 0.95 onset F1 but 0.09 on readability, while frontier LLMs scored 0.22–0.28 F1 (Decomposer 2026) [V].
+7. **LLMs propose structure well and numbers badly:**
+   - LLM2Fx-Tools: effect-type accuracy 78–80%, but acoustically far behind a trained regressor [V].
+   - LatentScore: LLM-written configs scored about the same as random configs on CLAP [V].
+   - No paper yet has an LLM write synth code to match a *recording* with a render-and-revise loop. That is open territory.
+   - StruSpec shows that **localised, executable counterexamples** are the feedback format that works [V].
+8. **Recommendation** (§9). Analyse the take (segment → f0, loudness, formants, noisiness). Pick among a handful of **Strudel templates** with fixed, role-ordered layer slots. Initialise them from DSP mapping, then refine with **CMA-ES on the true or validated renderer**. Use a multi-term loss: level-normalised multi-resolution log-spectral, plus descriptor trajectories (f0 cents, loudness, centroid, flatness), plus an envelope or formant term. Finish with a **simplify-and-quantise pass** that picks the shortest program within ε of the best loss. LLMs are optional, for structure proposals and readable refactoring, gated by re-render checks. An amortised network or retrieval index is a phase-2 accelerator, not the core.
+
+---
+
+## 1. Problem framing for Auralize
+
+| Aspect | What it means here |
+|---|---|
+| Target | A short amateur take on a laptop mic: hum, vowel, whistle, "shh", "tss", beatbox kick/snare/hat, "pew", "boing", growl, breath, fry. Literal replication means the room and mic colour are part of the target (§9.4). |
+| Program space | Strudel patterns of events. Each event has: an oscillator, noise, FM, sample or ZZFX source; ADSR; lp/hp/bp filters with envelopes; `vowel`; pitch envelope; vibrato; distortion/crush; delay/reverb. Events can be stacked into layers and sequenced in time. |
+| Inverse-problem difficulties | Non-identifiability (many programs give the same sound); permutation symmetry (stacked layers are interchangeable); discrete structure choices; pitch and ratio non-convexity; domain gap (voice ≠ synth); and a fidelity–readability trade-off. |
+| Budget | Seconds for "convert", minutes acceptable for "refine". CPU only (i5-13420H, 15 GB). Runpod is possible for offline training or dataset rendering. |
+
+---
+
+## 2. Literature: methods, numbers and failure modes
+
+### 2.1 Classic evolutionary and black-box matching
+
+**Horner, Beauchamp & Haken 1993**, "Machine Tongues XVI: Genetic algorithms and their application to FM matching synthesis", *CMJ* 17(4):17–29, DOI 10.2307/3680541.
+- **Method.** GA finds FM parameters for harmonic tones. Best results came from "invariant modulation indices and a multiple carrier formant FM synthesis model" [V, abstract].
+- **Numbers.** The error values and generation counts are behind a paywall and were **not found**.
+- **Error measure.** This lineage uses *relative spectral error* Σ(T−S)²/ΣT². It was chosen because it "delivers the best correspondence to average discrimination data" [V2].
+- **Follow-up.** Horner 1998 (*IEEE TSAP* 6(4), nested-modulator and feedback FM) matched a trumpet, a **tenor voice** and a pipa [V, abstract].
+- **Relevance.** Static spectra × fitted envelopes is a compact, editable decomposition. Multi-carrier "formant FM" maps onto superdough `fm`/`fmh` stacks.
+
+**Garcia 2001/2002**: AGeSS, GP-evolved synthesis topologies. MIT MS thesis 2001 and AES 113 preprint 5654.
+- **Method.** Expression trees of oscillators, add and multiply blocks. An inner GA fits the constants ("Lamarckian"). Fitness is spectrogram least squares or a masking-based perceptual measure.
+- **Budget and results** [V]:
+  - Rediscovered an FM-like structure for an FM woodwind target.
+  - Population 50 × 220 generations took **22 h**. Other runs took 36–100 h; "20–200 hours per experiment".
+- **Limitation.** "No guarantee that a solution with the desired performance will be found" [V].
+- **Code.** None public.
+- **Relevance.** Shows "synthesise a small program" is possible but far beyond a laptop budget. Constrain the grammar.
+
+**Macret & Pasquier, GECCO 2014**, "Automatic design of sound synthesizers as Pure Data patches using coevolutionary mixed-typed Cartesian genetic programming", DOI 10.1145/2576768.2598303.
+- **Method.** Cartesian GP graphs of Pure Data objects are co-evolved with a standard GA over their inputs; this is **not CMA-ES**, which corrects the brief. Fitness is 1/(1 + MFCC distance).
+- **The amplitude envelope is copied from the target by an envelope follower**, not searched [V].
+- **Budget.** "At most 3.75×10⁶ evaluations", 5 h on 50 cluster nodes [V].
+- **Results.** Recorded targets reached mean fitness 0.37–0.42 (clarinet 0.4183, cello 0.3748); contrived targets 0.15–0.26 [V].
+- **Failure modes** [V]:
+  - "Unable to perfectly replicate the target sound in any of the experiments."
+  - "Less successful for sounds with time-varying spectrum such as piano sounds, **voice sounds** or synthesized sounds involving LFO".
+
+**Mitchell & Creasey, ICMLA 2007** (FM, relative spectral error) [V]:
+- **Contrived targets.** A clustering ES (CES) solved 50/50 single-FM targets but only 10/50 double-FM and 2/50 triple-FM.
+- **Real muted trumpet.** Error fell with model size (0.199 → 0.137 → 0.119).
+- **Lesson.** On contrived targets, error grows with model size because search fails. On real targets, error shrinks with model size because synth capacity limits. Niching (keeping several basins) matters.
+
+**SynthBot** (Yee-King & Roth, ICMC 2008) [V]:
+- GA over all VSTi parameters, MFCC fitness, population 100 × 100 generations = 10⁴ renders, about 3 min. It levels off at about 30 generations.
+- Beat human programmers' MFCC error by an order of magnitude in a pilot.
+- **Warning for literal matching** [V]: for real instruments, the "spectra … did not look anywhere near as similar … even when the perceived similarity was quite compelling".
+
+**Related classic work:**
+- Heise et al. 2009 (AES, PSO "cloning") and PresetGen (Tatar, Macret & Pasquier 2016, NSGA-II on the OP-1) [V2]. PresetGen took "5 hours on a 50 core supercomputer to match a 2 second sound" [V2].
+- Roth & Yee-King 2011: "the GA, with the MFCC fitness function, outperformed all the other optimization techniques" [V2].
+
+**Hagiwara, Cusimano & Liu 2022**, "Modeling Animal Vocalizations through Synthesizers", arXiv 2210.10857 [V].
+- The only optimiser comparison on **natural vocal sounds**: TorchSynth Voice (78 parameters) on ESC-50 animals, with an auraloss mel-MRSTFT objective.
+- Final loss (lower is better):
+
+  | Optimiser | Loss |
+  |---|---|
+  | GA | **0.633** |
+  | MCMC | 0.658 |
+  | TPE (Bayesian optimisation) | 0.737 |
+  | Differential evolution | 0.738 |
+  | Random search | 0.861 |
+  | CMA-ES | 0.891 |
+  | Adam (gradient) | 1.553 |
+  | Amortised encoder | 2.131 |
+
+- Budgets were **not equalised** (CMA-ES ≤200 iterations vs MCMC 10⁴), so the ranking is budget-confounded.
+- Interpretable outcome: fitted f0 and duration cluster by species.
+
+**Bogdan 2026**, "Instrumental", arXiv 2603.15905 [V]. A weak but relevant single-author preprint.
+- **Setup.** CMA-ES with λ = 40 on a 28-parameter differentiable subtractive synth; pitch from torchcrepe.
+- **Budget** [V]: "90% of improvement occurs in the first 10K evaluations". 10⁴ evaluations took 18 s at 553 evaluations/s, batched on an Apple M4 CPU.
+- **Search findings** [V]:
+  - CMA-ES beat Adam, which "plateaus at loss 4.60".
+  - Analysis-based initialisation "places the initial point in the correct basin". It maps rolloff → cutoff, even/odd harmonic ratio → saw vs square, flatness → noise level and RMS → gain.
+  - Multi-start with a split budget was worse (+29% loss).
+- **Range matters** [V]: unconstrained ranges let CMA-ES "cheat", e.g. detune +24 semitones and reverb mix 43%. Constraining detune to ±2 st fixed it.
+- **Synth limits** [V]: subtractive-only synthesis left harmonics H4–H8 2–5× too weak.
+
+### 2.2 Amortised inverse networks (trained on synthetic renders)
+
+| Paper | Synth / parameters / data | Headline numbers | Failure modes |
+|---|---|---|---|
+| **Yee-King, Fedden & d'Inverno 2018**, IEEE TETCI 2(2) [V] | Dexed, 22–132 unfrozen parameters, 60k training pairs; hill climber (HC), GA, MLP, LSTM, LSTM++ | Total MFCC distance: LSTM++ 3765, HC 3769, GA 5399. A distance of "10–15 or less" sounds very similar; above 20 is unlikely to. GA took ~2 h and HC ~7 h per match; networks run near real time | "Less than 25% of the matches can be considered close"; HC finds local minima |
+| **InverSynth** (Barkan et al., **IEEE/ACM TASLP** 27, 2019, not TETCI) [V] | JSyn, 23 parameters each quantised to 16 classes; 200k samples | STFT Pearson 92.04 (Conv6XL); MOS 4.81 (Conv6) vs 3.18 for hand-crafted features | In-domain only; decay and sustain barely identifiable (MPR ~53–54) |
+| **FlowSynth** (Esling et al., DAFx 2019 / Appl. Sci. 2020) [V] | Diva, ~11k presets, 16–64 continuous parameters | Spectral convergence (test, 16 parameters) 0.752 for flows vs 1.372 for CNN; out-of-domain 1.101 | "**Fail to reproduce natural sounds (voices, instruments)**", though temporal shape is kept. Vocal-sketch control was proposed but not evaluated |
+| **Le Vaillant, Dutoit & Dekeyser**, DAFx20in21 [V] | Dexed, 30k presets, 144 parameters, VAE + RealNVP | Categorical accuracy 63.4 → 86.0% and MFCC MAE 19.2 → 14.7 when categoricals are one-hot ("NumCat++") | Spectral convergence was misleading (best for poor models); voice inputs left as future work |
+| **Sound2Synth** (Chen et al., IJCAI 2022) [V] | Dexed, 155 parameters; **one model per DX7 algorithm (32), picking the one with the smallest audio loss** | MFCCD 6.32 (multimodal 5.36), against baselines copied from other papers, so not like-for-like | In SynthRL's re-test: best in-domain, **worst out-of-domain MOS (1.94)** |
+| **Bruford, Blang & Nercessian**, DAFx 2024 LBR [V] | Massive, 16 parameters (2 wavetable oscillators, noise, LP/HP, 2 envelopes, reverb); 1M samples (22 GB, ~24 h to render on a Mac mini) | Parameter MSE 0.031, spectral convergence 0.616 vs MLP 0.077 / 4.608 | **Vocal imitations shown only as qualitative audio examples**; an oscillator ends up detuned; pitch not varied in training |
+| **Hayes, Saitis & Fazekas**, ISMIR 2025, symmetric parameter spaces + flow matching (arXiv 2506.07199) [V] | Surge XT, 92 / 165 parameters, 2M renders; conditional flow matching with learned PARAM2TOK symmetry breaking | Surge Simple MSS 3.18 vs AST regression 6.51 vs VAE+RealNVP 26.23; out-of-domain NSynth MSS 11.04 vs 24.04 | Regression degrades under permutation symmetry "even when using a permutation-invariant loss" or sorting; parameter metrics are "uninformative and possibly misleading" |
+| **Synth-JEPA** (Hayes, Tian & Lattner, arXiv 2609.31024, Sept 2026) [V] | Surge XT, 139 parameters; learned audio↔parameter embeddings; search without rendering | Same 2,048-evaluation search: MSS 8.44 with the Synth-JEPA objective vs 15.86 with log-mel L1. Preferred in 85.1% of A/B trials (18 listeners) | Not trained on non-synth audio, which is a voice-domain risk; 1M training steps |
+| **Combes, Weinzierl & Obermayer**, JAES 2025, neural proxies [V] | Dexed, Diva, TAL-NoiseMaker; preset → audio-embedding proxy | NSynth out-of-domain improves modestly (Diva mSTFT 2.132 → 1.773) | "Achieving high imitation quality remains difficult" |
+| **SynthRL** (Shin & Lee, IJCAI 2025) [V] | Dexed, 144 parameters; RL with audio reward; out-of-domain = Surge presets | Out-of-domain MOS: Sound2Synth 1.94, PresetGenVAE 2.09, SynthRL-o 3.01 | Categorical changes cause big timbre jumps |
+| **DDSynth-RL** (Wu et al., ISMIR 2026, arXiv 2608.03032) [V] | Dexed; discrete diffusion over parameter tokens, then GRPO with audio rewards | NSynth wMFCC 10.04 → 5.96 | **In-domain gets worse** (6.65 → 10.92) |
+
+*SynthRL citation note:* Crossref also lists a duplicate DOI 10.24963/ijcai.2024/1129 [V]. The paper itself is at ijcai.org/proceedings/2025/1129.
+
+**Takeaway.** Amortised models give one-shot speed. For voices they need target-domain adaptation (Masuda's "Real" strategy, SynthRL-o, DDSynth-RL), and even then they are initialisers.
+
+### 2.3 Differentiable synthesis and hybrids
+
+**Masuda & Saito, ISMIR 2021** ("Synthesizer sound matching with differentiable DSP") [V].
+- **Setup.** A differentiable 2-oscillator saw/square morph synth with a resonant low-pass and frame-wise controls. 20k in-domain pairs; NSynth as out-of-domain.
+- **Results** (out-of-domain):
+
+  | Strategy | LSD | Multi-scale loss |
+  |---|---|---|
+  | P-loss (parameter loss only) | 19.60 | 8.84 |
+  | Synth (in-domain spectral) | 19.13 | 5.79 |
+  | Real (spectral fine-tuning on unlabelled out-of-domain audio) | 17.27 | 3.90 |
+
+  Listening test, 25 listeners: Real > Synth > P-loss.
+- **Failures** [V]:
+  - "Training only with spectral loss was ineffective."
+  - The P-loss and Synth models "failed to estimate the pitch".
+- **Code.** hyakuchiki/diffsynth (MIT).
+
+**Masuda & Saito, DAFx20in21** ("Quality Diversity for Synthesizer Sound Matching") [V].
+- **Method.** Novelty search with a behaviour space of centroid × flatness. It beats a GA on LSD: Diva in-domain 9.55 vs 11.47.
+- **Budget.** 40,000 renders, 20–25 min.
+- It returns **a set of diverse alternative matches** ("noisy" vs "pure"). That is a good user-experience precedent, like Genopatch's strands.
+
+**Masuda & Saito, IEEE/ACM TASLP 31, 2023** ("Improving semi-supervised differentiable synthesizer sound matching for practical applications", open access) [V].
+- **Loss sweeps.** Oscillator-frequency gradients are "chaotic" with local optima at harmonic ratios. The chorus-delay gradient is "mostly zero".
+- **What helps:**
+  - f0 from CREPE ("FX-f0").
+  - Keeping some parameter loss throughout, for effects.
+- **What hurts:**
+  - ADSR-envelope synths matched worse than frame-wise control.
+  - Unordered oscillators matched worse; the authors liken this to the "permutation problem".
+- **Listening test.** 150 crowd listeners, paired comparison with Thurstone scaling.
+- **Code.** hyakuchiki/SSSSM-DDSP (MIT).
+- **Relevance.** **The most transferable recipe for a superdough-like synth.**
+
+**DiffMoog** (Uzrad et al., arXiv 2401.12570, 2024) [V].
+- **Setup.** A differentiable modular synth (oscillators, FM, LFO, filter, ADSR). Gumbel-softmax for categorical choices; a "signal-chain loss".
+- **Findings:**
+  - FM chains "refused to converge".
+  - Spectrogram losses are near chance for frequency at ±300–600 cents.
+  - A Wasserstein-in-time spectral loss helps a little: 0.733–0.748 vs 0.676–0.70.
+- **Code.** aisynth/diffmoog (MIT).
+
+**Hayes et al., DDSP review** (*Frontiers in Signal Processing* 2024, arXiv 2308.15422) [V].
+- **Frequency.** "Non-convexity of the sinusoidal oscillators with respect to their frequency parameters … does not appear to be directly solvable by straightforward gradient descent". FM "continues to be an open challenge".
+- **Other hard cases.** ADSR segment times and delay times are hard to estimate.
+- **Voice.** Sine-based sources give artefacts on creaky or breathy voice.
+- **Losses.** No consensus on spectral-loss configuration.
+- **Parameter loss.** Sub-optimal alone, but it helps avoid bad minima when combined with an audio loss.
+
+**Hayes et al., "Sinusoidal frequency estimation by gradient descent"** (ICASSP 2023) [V].
+- **Method.** Damped-complex-sinusoid surrogate optimised with Wirtinger gradients.
+- **Results.** Approaches the Cramér–Rao bound; beats the real-sinusoid baseline in all multi-sinusoid configurations.
+- **Cost.** 50k–100k optimiser steps.
+- **Code.** ben-hayes/sinusoidal-gradient-descent (Apache-2.0).
+- **Relevance.** Only relevant for free inharmonic partials. Peak-picking is the pragmatic route on a laptop.
+
+**DDSP** (Engel et al., ICLR 2020) [V].
+- **Model.** CREPE-f0 harmonic plus filtered noise plus learned reverb.
+- **Resynthesis.** Loudness L1 0.07, F0 L1 0.02 for the supervised model.
+- **Voice → violin timbre transfer.** Qualitative only.
+- **CPU.** Real-time factor (RTF) 0.363 (full) / 0.215 (tiny) for 4 s on an i5-1038NG7 [V, via NEWT].
+
+**NEWT** (Hayes et al., ISMIR 2021): RTF 0.194, or 0.074 with FastNEWT lookup tables, on the same CPU [V]. Neither is expressible as Strudel code.
+
+**DDX7** (Caspe, McPherson & Sandler, ISMIR 2022) [V].
+- **Method.** Differentiable 6-operator FM with **fixed routing and fixed ratios** taken from factory patches; only envelopes are learnt.
+- **Results.** Beats harmonic-plus-noise only on flute.
+- **Failure.** Ratio mismatch causes "an unwanted vibrato-like effect".
+- **Implication.** Choose FM ratios discretely; bound the modulation index.
+
+**SawSing** (Wu et al., ISMIR 2022) [V]. Almost exactly superdough's recipe: sawtooth plus a time-varying filter.
+- **Model.** 256-tap linear time-varying FIR plus a noise branch.
+- **Results.** In the low-data scenario (3 min of data), FAD 0.38 / 0.59 vs HiFi-GAN 3.50 / 10.5.
+- **Failure.** "Buzzing" on breathy sounds and on unvoiced /s/, /t/. It "cannot be reflected in any training loss".
+- **Mitigation.** Voiced/unvoiced gating.
+- **Code.** AGPL-3.0.
+
+**GOLF** (Yu & Fazekas, ISMIR 2023) [V].
+- **Model.** Glottal-flow wavetables plus order-22 differentiable LPC.
+- **Results.** CPU RTF 0.023 vs 0.237 for DDSP.
+- **Failure.** Noise-gain flutter "not captured by the training loss".
+- **Interspeech 2024 follow-up.** Tracker voiced/unvoiced errors turn into breathy artefacts.
+
+**Differentiable all-pole filters** (Yu et al., DAFx 2024) [V].
+- **Setup.** A time-varying biquad 303-style synth: oscillator → time-varying biquad → distortion.
+- **Cost.** 29–32 ms per forward+backward step on one M1 Pro core, vs 57–1795 ms with frequency sampling.
+- **Code.** torchlpc / philtorch (MIT).
+- **Relevance.** The nearest published differentiable twin of superdough's subtractive chain.
+
+**Südholt et al., DAFx 2023** (differentiable Pink Trombone) [V].
+- **Result.** On 6 real male vocalisations, 100 gradient steps after inverse filtering were rated higher (p < 0.001, 18 listeners) than GA, PSO or neural baselines.
+- **Failure.** Non-identifiability: "visibly different area functions can have very similar frequency responses".
+
+**Shier et al., Forum Acusticum 2023** (percussive transient + spectral) [V].
+- **Method.** Sinusoids come from a **non-differentiable peak tracker**, because gradients cannot find frequencies; filtered noise and a transient network are added.
+- **Result.** Sinusoids + noise has the best LSD everywhere.
+- **Failure.** The transient network adds artefacts to decays.
+- **Code.** Demo only.
+
+**Shier et al., NIME 2024** ("Real-time timbral remapping with differentiable DSP") [V].
+- **Synth.** A differentiable TR-808 snare, 14 parameters: 2 sines with a pitch envelope, a high-passed noise biquad, decays, tanh. All are superdough-like primitives.
+- **Loss.** A *feature-difference* loss: loudness, centroid, temporal centroid, flatness.
+- **Training.** About 2 min on a 2080 Ti, **about 13 min on an M1 CPU**.
+- **Latency.** A 2048-sample window is too slow.
+- **Code.** jorshi/ddsp-timbre-remap (Apache-2.0). Also torchdrum-plugin (Apache-2.0).
+
+**Shier et al., NIME 2025** [V]. A GA on black-box synths (25 × 100 renders, about 21 min for 267 hits) plus nearest-neighbour lookup. Unique solutions were found for about 40% of targets.
+
+**SerumRNN** (Mitcheltree & Koike 2021) [V].
+- **Method.** Greedily adds one effect per step; "tolerate one bad step" is the best stopping rule.
+- **Results.** LSD −53.6% on Serum's "Advanced Modulating Shapes"; most of the gain comes in the first two steps.
+- **Code.** AGPL-3.0.
+- **Relevance.** A template for incrementally building Strudel chains.
+
+**Modulation extraction** (Mitcheltree et al., DAFx 2023) [V]. LFO L1 error 1.8–4.9% (baseline ~27–32%); vocals only marginally worse.
+
+**Modulation discovery** (Mitcheltree, Tan & Reiss, WASPAA 2025) [V].
+- Compares frame-wise, low-passed (8 Hz) and spline (24-segment Bézier) control curves.
+- "A low-pass filter parameterization best balances expressive sound matching with human readability, while a spline parameterization maximizes interpretability." Frame-wise curves "overfit each timestep".
+- Code MPL-2.0.
+
+**DiffVox** (Yu et al., DAFx 2025) [V]: a differentiable vocal effects chain; 20–40 min per track on an RTX 3090.
+
+**ST-ITO** (Steinmetz et al., ISMIR 2024) [V].
+- **Method.** CMA-ES (population 64 × ≤25 steps, ≤1,600 renders) in a learned effects embedding.
+- **Time.** About 1 min per match, vs about 1 s for a direct-prediction network.
+- **Embedding test.** Zero-shot style classification: AFx-Rep 86%, MFCCs 74%, **CLAP 56%**.
+- **Failure.** Fails on guitar tone matching.
+- **Code.** Apache-2.0.
+
+**Salimi, Hindle & Zaïane 2025** (arXiv 2506.22628) and **Salimi et al. 2026** (arXiv 2608.27698) [V]:
+- "Loss function performance is highly dependent on the synthesizer."
+- For out-of-domain targets: SIMSE-spectrogram is best at filter cutoff, DTW-envelope at amplitude modulation, JTFS at smooth pitch trajectories.
+- A "partial parameter distance" agreed with blinded listening in 5 of 7 scenarios.
+
+### 2.4 Embedding-guided (CLAP) and LLM-driven programming
+
+**SynthAX** (Cherep & Singh, AES 155, 2023) [V].
+- **What it is.** A JAX modular synth.
+- **Speed.** "Over 80,000× faster than real time" at peak on a V100; about 750–1,250× real time on a desktop i7 CPU (read off Fig. 2).
+- **Licence.** MIT.
+
+**CTAG** (Cherep, Singh & Shand, ICML 2024) [V].
+- **Setup.** SynthAX "Voice", 78 parameters; objective = CLAP text–audio cosine; optimiser = Learned Evolution Strategies.
+- **Budget.** Population 50–100 × 300 iterations = **15k–30k renders**, 27.6–49.9 s per prompt on a V100.
+- **Results.** Human identification 56% (AudioGen 59.5%); "artistic" rating 3.54 vs 2.32.
+- **Over-optimisation.** CTAG's CLAP score is *higher than that of real sounds* (0.573 vs 0.416).
+- **Character.** It captures "essential conceptual features over fine-grained acoustic details", which is the opposite of literal Replicate.
+- **Code.** MIT.
+
+**Text2FX** (Chu et al., ICASSP 2025) [V].
+- **Setup.** CLAP-guided Adam over differentiable EQ and reverb; 600 steps × 3 restarts.
+- **Results.** About 45–53% positive ratings for any single variant. The quoted "67–74%" is an oracle that picks the better variant per evaluation.
+- **Time.** 165–197 s per sample on an RTX 3090, as measured by FxSearcher.
+- **Licence.** None stated.
+
+**FxSearcher** (Ki et al., arXiv 2511.14138, ICASSP 2026) [V].
+- **Setup.** GP Bayesian optimisation over a 26-parameter Pedalboard chain including 4 on/off toggles; ≤100 evaluations, about 72 s on a 3090.
+- **Result.** MOS 3.48 vs 2.28 (Text2FX) and 1.77 (LLM2Fx) on speech.
+- **CLAP trap.** CLAP correlation with human preference "diminishes at higher score ranges". Removing the negative "guide" prompt raised CLAP but lowered MOS (3.47 → 2.99).
+- **Judges.** An LLM judge disagreed with humans.
+
+**LLM2Fx** (Doh et al., WASPAA 2025) [V].
+- Text → EQ/reverb parameters with no audio loop. MMD (lower is better):
+
+  | Effect | GPT-4o zero-shot | Optimisation baseline | Mistral-7B, few-shot + context |
+  |---|---|---|---|
+  | EQ | **0.22** | 0.55 | — |
+  | Reverb | 0.70 | **0.45** | 0.27 |
+
+- Adding DSP code to the prompt *hurt* reverb (0.45 → 0.77).
+
+**LLM2Fx-Tools** (Doh et al., ICLR 2026) [V].
+- **Model.** A fine-tuned Qwen3-4B audio-LLM emits effect-chain tool calls.
+- **Structure.** Effect-type accuracy 80%; Gemini 2.5 Flash 78%.
+- **Acoustics.** MRS distance 3.13 vs **1.75** for the DeepAFx-ST regressor, so acoustically worse.
+- **Listening.** Best MUSHRA (62.8).
+
+**InstructFX2FX** (arXiv 2606.22005, 2026) [V]. An LLM proposes; CLAP gradient or BO refines. MMD drops by about 10–14% versus the LLM's initialisation alone. This is the only direct evidence that "LLM proposes, optimiser refines" beats the LLM.
+
+**LatentScore** (NIME '26, arXiv 2607.00309) [V].
+- **Setup.** Text → 34-field synth configuration.
+- **CLAP scores.** Sentence-BERT retrieval 0.163, Gemini 0.158, Claude Opus 0.137, *random* 0.139.
+- **Code.** Apache-2.0, CPU-only, provider-agnostic via LiteLLM.
+
+**Decomposer** (Kim et al., arXiv 2607.01849, July 2026) [V]. MIDI → **Strudel**.
+
+| System | Compile rate | Onset F1 | Readability |
+|---|---|---|---|
+| Frontier LLMs | 0.63–0.82 | 0.22–0.28 | — |
+| Heuristic converter | — | 0.95 | 0.09 |
+| Fine-tuned Qwen3-8B (SFT on 21k Claude-generated pairs + RL on onset-F1 and readability rewards) | — | 0.60 | 0.61 |
+
+- Renders with headless Node Strudel.
+- Code Apache-2.0.
+
+**StruSpec, "Executable but Wrong"** (engrXiv 2026, CC BY 4.0) [V].
+- **Generation.** LLM Strudel: 81% compile, but only 16% satisfy all hard constraints.
+- **Repair.** Localised counterexamples beat generic feedback by +10.8 to +14.8 percentage points. A symbolic-first repair layer cut LLM calls by 78.7%.
+- **Up-front contracts hurt first attempts** (23.2% → 18.7%).
+
+**Other code-generation evidence** [V]:
+- **Zhang et al. 2024** (arXiv 2409.00856): GPT-4 pass@1 was 76% for Web Audio JavaScript vs 34–53% for Max/graph JSON.
+- **Anbazhagan et al. 2025:** LLM-written numpy synthesis produced **no successful speech**.
+- **Kouteili et al. 2025:** code-embedding vs audio-embedding correlation ≈ 0.016 before alignment.
+- **Strudel FAQ:** community tracks "must not … be used to train AI models without permission"; ChatGPT "generally give[s] wrong answers".
+
+**No paper found** has an LLM write synth code (SuperCollider, Faust, Csound, Strudel, Web Audio or ZzFX) to match a *target recording* in a render-compare-revise loop and report numbers. This was checked through citation graphs but is not exhaustive.
+
+### 2.5 Cross-cutting lessons
+
+1. **Pitch, ratios and delays.** Set them from analysis (CREPE/pYIN/SwiftF0, peak picking) or choose them from a discrete grid. Gradient and spectral-loss search on them fails (§2.3).
+2. **Out-of-domain gap.** Every amortised model degrades on real sounds. Fine-tuning with an audio-domain objective on unlabelled target audio is the proven fix.
+3. **Black-box search on the true renderer is competitive or best for natural targets.** Examples: Hagiwara (GA), Bogdan (CMA-ES), Südholt (gradient beats GA, but on a white-box tract model), ST-ITO, Genopatch. The knee is about 10³–10⁴ renders for ≤30 parameters.
+4. **Discrete structure.** Enumerate a few structures and pick by audio loss (Sound2Synth), or use toggles in BO (FxSearcher), one-hot heads (Le Vaillant) or Gumbel-softmax (DiffMoog). Open-ended GP costs 10⁵–10⁶ renders.
+5. **Permutation symmetry.** It hurts amortised and regression models (Masuda 2023, Hayes 2025). Fixed role-ordered slots remove it for search; parameter-space metrics mislead.
+6. **Objective matters as much as optimiser.** Synth-JEPA: the same JADE search gives MSS 15.86 with log-mel vs 9.48 with a learned embedding. CLAP is a semantic objective that gets gamed (CTAG, FxSearcher).
+7. **Voice-specific failure classes documented:**
+   - time-varying spectra in a single patch (Macret)
+   - buzz on breath and fricatives from periodic sources (SawSing)
+   - creak and breath artefacts (Hayes review)
+   - voiced/unvoiced tracker errors (GOLF)
+   - non-identifiable vocal-tract shapes (Südholt)
+
+---
+
+## 3. Voice-specific prior art
+
+### 3.1 What a voice can and cannot carry
+These findings matter because they define which properties of the take are worth matching literally.
+
+| Source | Finding |
+|---|---|
+| Lemaitre et al. 2016, JASA 139(1) | Imitators reproduce **absolute pitch and tempo** faithfully. **Sharpness (brightness) is transposed into the imitator's register.** Onsets collapse into two discrete profiles [V]. |
+| Lemaitre et al. 2016, PLoS ONE | The best imitations are about as identifiable as "auditory sketches" and sometimes as the referents. They fail on "complex patterns of many overlapping elements", polyphony and arbitrary spectral envelopes [V]. |
+| Mehrabi, Dixon & Sandler 2017, JASA | 19 musicians imitated ramps and modulations of pitch, loudness and centroid accurately, even two at once. Mean pitch-ramp error was about 23 cents [V]. |
+| Friberg et al. 2018, JASA (SkAT-VG) | Imitations classify from audio into **phonation / supraglottal myoelastic vibration (trills) / turbulence** with 96.8 / 90.8 / 89.0 % cross-validated accuracy (84 features) [V]. This maps directly onto a superdough source choice: oscillator, AM- or low-ratio-FM oscillator, or noise. |
+| VocalSketch (Cartwright & Pardo, CHI 2015) | Human 10-way identification from imitations of recordings: everyday sounds 0.80; a single 15-parameter synth 0.54; acoustic instruments 0.45; commercial synth presets 0.42. The best-recognised sounds have salient time variation, such as a siren [V]. |
+
+**Implication for Replicate.** The take's own f0 contour, loudness envelope, voicing/noise class and coarse brightness trajectory are reliable and literal targets. Its detailed spectral envelope is *voice colour*. The owner wants that colour too, so it must come from formant and envelope analysis, not from assumptions about the imitated source.
+
+### 3.2 Query-by-vocal-imitation (QBV): retrieval baselines
+
+**SynthAssist** (Cartwright & Pardo, NIME 2014; ACM MM 2014 demo) [V]:
+- **Library:** 10,000 renders of a 15-parameter synth.
+- **Features:** 7 descriptor time series (pitch, loudness, inharmonicity, clarity, centroid, spread, kurtosis), each also z-scored ("relative"), giving 14 series.
+- **Distance:** a weighted sum of per-feature DTW distances.
+- **Feedback:** relevance feedback via Prioritized Shape Averaging.
+- **Evaluation:** none quantitative.
+- **Motivation (quoted):** "the human voice has a limited timbral range … it is very expressive with respect to how it changes in time".
+
+**Metrics reported by later QBV systems** [V]:
+
+| System | Data | MRR |
+|---|---|---|
+| TL-IMINET (Zhang, Pardo & Duan, TASLP 2019) | VocalSketch, within category | 0.25–0.46 |
+| Kim & Pardo (ICASSP 2019): VGGish, no training | VocalSketch | 0.40–0.46 |
+| Kim & Pardo + one positive and one negative imitation as feedback | VocalSketch | 0.49–0.55 |
+| CR-IMINET (CHIIR 2020) | VimSketch | 0.348 |
+| Greif et al. (DCASE 2024), MobileNetV3 contrastive | VimSketch (coarse) | **0.631** |
+| Greif et al., fine-grained, same-class hard negatives | VocalImitationSet | 0.513 (2DFT baseline 0.489) |
+| QVIM challenge winner (2025, arXiv 2608.19174) | qvim-dev | 0.29 |
+
+**Takeaway.** Retrieval gets the *category* right but not fine acoustic detail. Use it only as an initialiser, never as the answer. Code:
+- Jonathan-Greif/QBV: no licence file [V].
+- qvim-aes/qvim-baseline: no licence file [V].
+
+### 3.3 Vocal sketching (SkAT-VG, miMic, SkAT-Studio)
+
+**SkAT-VG.** EU FP7 FET-Open project 618067, 2014–2016, run by IUAV, IRCAM, KTH and Genesis [V].
+- **miMic** was published at **TEI '16**, not NIME. It is a microphone with an IMU and buttons; imitations select a sound model, then voice plus gesture control it [V].
+- **SkAT-Studio** (Baldan, Delle Monache, Rocchesso & Lachambre, SMC 2016) [V]:
+  - Structure: select, then play.
+  - The imitation is classified to pick a sound-model family.
+  - Hand-made maps: pitch → RPM, centroid → size, spread → resonance, onsets → impacts, ZCR → graininess.
+  - It drives only a few descriptors at once, because imitations "cannot be consistently and reliably controlled all together".
+  - "Not fully evaluated."
+- **Sound Design Toolkit:** GPL-3.0-or-later [V].
+
+**Lesson.** Mapping a handful of robust descriptors onto a parametric model gives a usable direct-mapping baseline. Fine timbre is left to the user.
+
+### 3.4 Vocal percussion → drums
+- **AVP** (Delgado et al., Audio Mostly 2019): 28 amateurs, 9,780 utterances, **recorded on built-in MacBook Pro microphones**, CC BY 4.0 [V].
+- **Delgado et al. 2022**, per-user calibration [V]:
+  - per-user k-NN on CNN embeddings: participant-wise accuracy **0.899 ± 0.025**
+  - user-agnostic HMM: 0.725
+  - conclusion: few-shot per-user calibration beats generic models.
+- **Delgado et al., Interspeech 2022:** drum-sample retrieval from vocalisations, MRR 39.6–42.1% with convolutional autoencoder (CAE) variants vs 34.7% with heuristics. Code Apache-2.0 [V].
+- **Mehrabi et al., ICASSP 2018:**
+  - CAE features best predicted perceived imitation–drum similarity.
+  - "Preservation of temporal information" mattered more than spectral resolution [V].
+- **Stowell & Plumbley, JNMR 2010:** in a MUSHRA-type test, an acceptable classification delay for drums is "12–35 ms" [V].
+- **Shier et al., NIME 2024:** voice/drum → differentiable 808 snare. See §2.3.
+
+### 3.5 Caren et al. 2024 and Sketch2Sound
+
+**Caren, Chandra, Tenenbaum, Ragan-Kelley & Ma**, "Sketching with your voice: 'non-phonorealistic' rendering of sounds via vocal imitation", SIGGRAPH Asia 2024 (arXiv 2409.13507) [V].
+- **Synth:** a Faust source-filter vocal tract (impulse train + noise → resonant formant bank, plus plosive envelopes).
+- **Search:** five controls (F0, loudness, vowel, plosive gate, voicedness) × 11 temporal patterns each give an **enumerated grid of 11⁵ = 161,051 utterances**. Selection is a softmax over the cosine similarity of 19 summary features. The full model adds Rational Speech Acts (RSA) pragmatic reasoning.
+- **Agreement with human imitation behaviour:** R² of phone-feature distributions vs humans was 0.568 for the baseline and 0.809 for the full model.
+- **Preference:** N = 60, 2AFC. The full model beat the baselines and was chosen over real human imitations about 25% of the time.
+- **Compute:** all 51,197 FSD50K clips in 14 min on an M1 laptop.
+- **Limitations:** stationary textures only; no higher-order temporal structure.
+- **Code:** matthewcaren/vocal-imitation, **no licence (all rights reserved)** [V].
+- **Relevance:**
+  - Exhaustive matching over a *small, discrete, structured* control grid is cheap enough for a laptop.
+  - The "baseline" (pure feature matching) is our Replicate case.
+  - The RSA layer models *intent*, which fits Perform.
+
+**Sketch2Sound** (Flores García, Nieto, Salamon, Pardo & Seetharaman; ICASSP 2025; arXiv 2412.08550) [V]. The author list corrects the brief.
+- **Controls, all at 40 Hz:**
+  - A-weighted loudness
+  - spectral centroid on a MIDI-like scale
+  - CREPE-tiny pitch probabilities, thresholded at 0.1
+
+  These feed a text-to-audio diffusion model.
+- **Results** (VimSketch imitations):
+
+  | Configuration | Loudness error | Centroid error | Pitch error | CLAP |
+  |---|---|---|---|---|
+  | Text only | 13.41 dB | 10.34 st | 13.91 st | 0.273 |
+  | Controls, 10-frame median filter (default) | 3.60 dB | 4.43 st | 1.49 st | 0.211 |
+  | Controls, no filter | 1.87 dB | 3.21 st | 0.45 st | 0.152 |
+
+  The unfiltered output becomes "speechlike".
+- **Limitation:** the centroid control drags the room tone into the output.
+- **Code:** none.
+- **Relevance:**
+  - These three curves are the right extraction set.
+  - The median-filter width is a ready-made **compactness knob**: more smoothing gives fewer events and breakpoints and higher semantic fit, but lower literal fit.
+
+**Other voice → sound work** [V, abstracts]:
+- Okamoto et al. 2023: imitation + label → environmental sound (VQ + Tacotron2).
+- Südholt et al. 2023: vocal-tract gradient inversion (§2.3).
+- Mo, Cherep, Singh, Langford & Maes, "Articulatory synthesis of speech and diverse vocal sounds via optimization" (NeurIPS 2024 workshop). Listed, but **full text not found**.
+
+### 3.6 Products
+
+| Product | Verified mechanism | Relevance |
+|---|---|---|
+| **Synplant 2 Genopatch** (Sonic Charge, 2023) | The user guide describes "making educated guesses about optimal synth settings, listening to the outcomes, and iteratively refining them". Specifics [V]: four parallel strands that converge; source segment ≤2 s; 48-gene patch "DNA"; CPU-only, offline, uses all cores; detected pitch for "Correct Tuning"; a "neural net" mentioned in the changelog | **The closest analogue to Replicate.** Analysis-informed guesses plus iterative render-and-compare search, offering several candidates |
+| Krotos Reformer Pro | Real-time mic/audio input drives curated libraries. An Analysis Tool marks transients; libraries are browsable by frequency/amplitude. The matching algorithm is not documented [V/R] | Descriptor-driven concatenative control; sample-based |
+| Krotos Dehumaniser 2 | Node-based real-time voice effects (pitch, granular, vocoder, ring mod) reacting to amplitude, pitch and energy [V] | Voice transformation, not matching |
+| Vochlea Dubler 2 | Real-time pitch → MIDI; percussive triggers trained on the user's own sounds; vowel → CC [V] | Perform-mode analogue; per-user calibration |
+| Imitone | Voice → MIDI with "resonator technology", <30 ms latency; patent US 20170098112 (expired) [V] | Perform-mode pitch tracking |
+| RAVE / Neutone / DDSP-VST | Neural timbre transfer [V]. RAVE is **CC BY-NC 4.0**; the Neutone SDK is LGPL-2.1; DDSP-VST is Apache-2.0 and archived | Not code-expressible; research baselines only |
+
+### 3.7 Analysis-resynthesis we can express as Strudel parameters
+
+| Method / tool | Licence (verified) | CPU | Maps onto superdough as… |
+|---|---|---|---|
+| **LPC** (librosa `lpc`, numpy) | librosa ISC | [C] order 18 at 16 kHz with root-finding: 0.237 s per 10 s of audio (~42× real time) | Pole angle and radius → formant frequency F and bandwidth B. **Use `bandf`=F and `bandq`≈F/B on parallel layers, not `vowel`** (§3.8). Residual energy → voicing/noise layer |
+| **Praat / Parselmouth** formants, pitch, HNR | Praat GPL-2+/3+; Parselmouth GPL-3.0 | Fast [R] | As LPC, with more robust tracking. A Python sidecar or port is needed |
+| **WORLD / pyworld** (f0, CheapTrick envelope, D4C aperiodicity) | Modified BSD / MIT | Designed for real time | f0 → `note`/`freq` + pitch envelope + vibrato. Envelope peaks → band-pass layers or `partials`. Band aperiodicity → `noise` mix or a separate noise-layer gain and filter |
+| **SMS / sms-tools** (harmonic + stochastic) | AGPL-3.0 | Cython available | Harmonic amplitude profile → oscillator choice or **`partials` array**. Stochastic envelope → filtered noise layer. Inharmonic peaks → `fm`/`fmh` or sine layers |
+| **f0 trackers** | pYIN (ISC); CREPE / torchcrepe (MIT); PESTO (LGPL-3.0); RMVPE (Apache-2.0); FCPE (MIT); **SwiftF0 (MIT)** | SwiftF0: 14,386 parameters, "180× real time on a single laptop CPU core", range 46.9–2093.8 Hz, ONNX-Web demo. CREPE (full): 12 min for a 2 m 51 s file on an i7 (per the PESTO README) [V] | `note` per event, `penv` glides, `vib`/`vibmod`. Voicing confidence → oscillator vs noise. SwiftF0 tops out near 2.1 kHz, which misses high whistles |
+| **Klatt** (klatt-syn, TypeScript) | MIT | Light | A useful **intermediate representation** (F0, AV, AH, AF, F1–F6, B1–B6). Its parallel branch maps 1:1 onto a `stack` of band-pass layers. It can serve as a JS reference renderer |
+| Articulatory (Pink Trombone, VocalTractLab) | MIT-style / GPL-3.0 | – | **Not expressible** in superdough. Use only for data, priors or Caren-style inversion |
+
+### 3.8 Superdough facts that matter for voice matching
+Read from the source at uzu/strudel main `0a6d61e`, 2026-10-04 [V]. The capability-audit agent owns the full list.
+
+1. **`vowel` is a weak formant model** (`packages/superdough/vowel.mjs`):
+   - 15 vowels (a e i o u ae aa oe ue y uh un en an on), each **5 parallel `BiquadFilter` band-passes** with fixed frequency, gain and Q; Q = 40–140; makeup gain 8. The frequencies are hard-coded per vowel, e.g. 'a' = 660/1120/2750/3000/3350 Hz.
+   - Using the Web Audio band-pass definition (bandwidth ≈ f/Q), the −3 dB bandwidths are **~6.7–29 Hz** [C]. Natural formants are ~50–150 Hz wide [R].
+   - On a harmonic source, output level depends on whether a harmonic happens to hit the centre. For 'a' F1: 0 dB at f0 = 110 Hz, −22.9 dB at 120 Hz, −19.5 dB at 100 or 140 Hz [C, Fork 3].
+   - **For literal formants, use `bandf`/`bandq` layers with Q ≈ F/B (~5–15).**
+2. **Additive waveforms.**
+   - `s("user").partials([...])` builds a `PeriodicWave` from harmonic amplitudes, with optional `phases`.
+   - With `s("sawtooth"|"square"|"triangle")`, `partials` scales that waveform's series (`synth.mjs` `waveformN`).
+   - A static harmonic spectrum, i.e. a vowel colour *at one f0*, can therefore be written literally per event.
+3. **Oscillator `noise` mix.** A dry/wet blend of noise into the oscillator *before* the filters (`synth.mjs`, `noise.mjs`). This gives breathy voice in one event.
+4. **Modulators.**
+   - Generic `lfo`, `env` and `bmod` controls target node parameters.
+   - Per-filter LFOs (`lprate`, `bprate`, …).
+   - Multi-operator FM (`fmi`…`fmi8`, `fmh`…`fmh8`).
+   - Wavetable position and warp with LFOs; pulse-width LFO; phaser; tremolo; compressor (`superdoughdata.mjs`).
+5. **Signals.**
+   - Continuous Strudel signals are sampled **at the event's start** (`signal.mjs`: `func(state.span.begin)`).
+   - So a parameter is constant within an event unless an envelope, LFO or modulator moves it.
+   - Formant or brightness trajectories must therefore be **(a) envelopes/LFOs, (b) split into several events, or (c) approximated**.
+6. **ZZFX.**
+   - `s("z_sine"|"z_triangle"|"z_sawtooth"|"z_tan"|"z_noise"|"z_square")` with `zrand`, `slide`, `deltaSlide`, `pitchJump`, `pitchJumpTime`, `znoise`, `zmod`, `zcrush`, `zdelay`, `tremolo`, ADSR, or a raw `zzfx` array.
+   - It is rendered by a pure-JS `buildSamples` (`zzfx_fork.mjs`), so it is trivially renderable offline. Good for "pew/boing/zap".
+7. **Three engines exist:**
+   - **superdough:** Web Audio nodes plus worklets; the default.
+   - **supradough:** "platform agnostic synth … a reimplementation of superdough", a pure-JS per-sample `Dough` class (AGPL-3.0, v1.2.4). It ships a Node WAV-export proof of concept.
+   - **@strudel/dough:** a WASM "dough-synth" engine integration ("Uses dough as the audio engine").
+
+   At this commit supradough has **no `vowel`, `room`, `partials`, wavetable or ZZFX**. Its band-pass envelope is `bandf·(1 + 2^bpenv·env)` and its filters are two-pole state-variable filters, **not Web Audio biquads** (`dough.mjs`).
+   - **Consequence:** a supradough-based search proxy must be validated against superdough output. Alternatively, Auralize could play back through the engine it optimises against (open question §10).
+
+---
+
+## 4. Losses and similarity measures
+
+### 4.1 Spectral losses are pitch-blind (and partly level-blind)
+
+**Turian & Henry 2020**, "I'm sorry for your loss" (arXiv 2012.04572) [V].
+- **Setup:** stationary sinusoids at 30–4000 Hz; tests whether each distance ranks the closer pitch as closer.
+
+  | Distance | ε→0 | ±30 cents | ±600 cents |
+  |---|---|---|---|
+  | Mel | 0.511 | 0.479 | 0.580 |
+  | log-spectrogram | 0.548 | 0.541 | 0.679 |
+  | log-MSS | 0.532 | 0.665 | 0.879 |
+  | MSS (linear, 6 windows) | 0.771 | 0.905 | 0.978 |
+  | log₂ spectral centroid | 0.515 | 1.000 | 1.000 |
+
+  Level accuracy for MSS: 0.53–0.55, near chance. MFCC is best on level (0.93–1.0).
+
+**Schwär & Müller 2023**, IEEE SPL [V].
+- **Cause:** MSS irregularity comes mostly from spectral leakage.
+- **"Smooth MSS"** (flat-top window, log(1+x), squared L2): an unsupervised DDSP autoencoder reached a mean f0 error of **27±35 cents** vs **838±647** for the original MSS. Raw pitch accuracy on MDB-melody-synth was 0.81 vs 0.01.
+
+**DiffMoog** [V]:
+- Mel losses are at chance for the direction of square/saw frequency.
+- A Wasserstein-in-time linear spectrogram reaches only 0.71–0.75.
+
+**Practical rules:**
+- Set f0 from a tracker and keep it out of the spectral loss, or restrict it to ±50 cents.
+- Add explicit f0, loudness and centroid trajectory terms.
+- Prefer smooth-MSS settings.
+- Level-normalise both signals, or include an MFCC or loudness term for level.
+
+### 4.2 Scattering / JTFS
+- **Lostanlen et al.**, EURASIP JASMP 2021 [V]:
+  - 31 participants clustered 78 playing-technique notes.
+  - **JTFS + LMNN metric learning: AP@5 99.0%**; Euclidean JTFS 92.9%; MFCC 81.8%.
+  - The top score relies on a metric learned from the human data.
+- **Vahidi et al.**, "Mesostructures" (JAES 2023) [V]:
+  - MSS is insensitive to amplitude modulation, has many local minima and is unstable under time shifts.
+  - JTFS gradients point at the target for an AM/FM arpeggiator.
+  - Code cyrusasfa/meso-dtfa (MIT).
+- **Han, Lostanlen & Lagrange** (ICASSP 2023; TASLP 2024), PNP loss: a quadratic approximation of JTFS, 100× faster than DDSP-style gradient descent [V].
+
+  | Method | JTFS distance / MSS (AM/FM arpeggiator) | JTFS distance / MSS (drum synth) |
+  |---|---|---|
+  | PNP | 3.2 / 0.26 | 32 / 0.78 |
+  | DDSP-MSS | 47 / 1.1 | 87 / 1.3 |
+
+- **SCRAPL** (2026): random scattering paths make JTFS affordable [V, abstract].
+- **Kymatio:** BSD-3; JTFS supports NumPy and PyTorch backends [V].
+- **Use for Auralize:** vibrato, tremolo, growl/roughness and trills (myoelastic vibration) are mesostructure. A JTFS or modulation-spectrum term helps exactly where MSS fails. It is too heavy for a 10⁴-render inner loop, but fine for re-ranking.
+
+### 4.3 DTW-aligned descriptor trajectories
+- **SynthAssist** uses a weighted DTW over 14 descriptor series [V].
+- **Salimi, Hindle & Zaïane** (TASLP 2025) [V]:
+  - Four Faust synths × four losses, blinded ratings (ρ = 0.86 between raters).
+  - **Spectrogram SIMSE won on band-pass noise; JTFS on the additive synth; soft-DTW on the amplitude envelope won on both AM synths.**
+  - MSS and parameter-loss rankings disagreed with listeners in 3 of 16 cases.
+- **Salimi et al. 2026** (out of domain, ICC = 0.86 between raters) [V]: SIMSE is best for filter cutoff; DTW-envelope for AM and pulsating pitch; JTFS for smooth glides.
+- **Hayes et al. 2025** report wMFCC (L1-DTW between MFCC series) and RMS-envelope cosine alongside MSS [V].
+- **Mehrabi et al. 2018** [V]. Imitation–drum similarity, 63 listeners, 9,126 ratings. Share of sounds where the feature predicted the ratings:
+
+  | Feature | Share of sounds |
+  |---|---|
+  | CAE features | 83.3% |
+  | Drum-similarity measure (PK08) | 53.3% |
+  | MFCC statistics | 46.7% |
+  | Temporal descriptors | 40.0% |
+
+### 4.4 Learned perceptual metrics: DPAM and CDPAM
+- **DPAM** (Interspeech 2020) and **CDPAM** (ICASSP 2021): trained on speech JND and triplet data, with good correlation on speech datasets (e.g. DPAM Spearman 0.61–0.71) [V].
+- **No evidence they transfer to non-speech or synth sounds.** Tian et al. 2025 found CDPAM "does not adapt well to musical timbre" [V].
+- MIT licence; 22.05 kHz input. **Not recommended** as a main loss.
+
+### 4.5 Embedding distances
+- **Tian, Lattner & Saitis**, ISMIR 2025 [V]. 21 timbre-dissimilarity datasets, 2,614 pairwise ratings, 334 samples.
+  - **CLAP "style" embeddings** (mean and variance of internal features) aligned best.
+  - **MFCC stayed competitive** and beat many trained models.
+  - MSS and CDPAM underperformed; JTFS was moderate.
+- **Thoret et al.**, Nature Human Behaviour 2021 [V]. 17 timbre datasets.
+  - A learned spectrotemporal-modulation metric explains a median 78% of variance.
+  - The *unweighted* modulation representation explains 11%; the averaged auditory spectrum 19%.
+  - Learned weights transfer poorly between datasets (median Spearman 0.25).
+  - Energy below a 15 Hz rate and around 1 cycle/octave matters.
+- **Tailleur et al.**, EUSIPCO 2024 (environmental sounds, FAD vs ratings) [V]: **PANNs best (Spearman > 0.5), VGGish < 0.1**; music embeddings worse.
+- **Gui et al.**, ICASSP 2024 (music) [V]: CLAP best at musical quality, EnCodec at acoustic quality, VGGish barely above chance. Toolkit: fadtk (MIT).
+- **Vinay & Lerch**, ISMIR 2022 [V]: no significant correlation between MSE/MAE and listening ratings for neural-synth output.
+- **CLAP as an optimisation target is gamed:**
+  - CTAG's CLAP scores exceed those of real sounds.
+  - FxSearcher: CLAP correlation with preference "diminishes at higher score ranges".
+  - ST-ITO: CLAP gets 56% on production-style classification vs MFCC 74% [V].
+- **Licences** [V]:
+  - LAION-CLAP code CC0 (Hugging Face weights Apache-2.0); MS-CLAP MIT.
+  - **MERT weights CC BY-NC 4.0 (research only).**
+  - EnCodec, DAC and PANNs inference: MIT.
+- **Sizes:** PANNs CNN14 ~80M parameters; CLAP ~158M [V].
+
+### 4.6 Which measures agree with humans, on what data
+
+| Data | Best-correlated | Poor | Evidence |
+|---|---|---|---|
+| Instrument timbre (pitch- and loudness-normalised) | CLAP-style embeddings; learned modulation metric; MFCC is a good cheap baseline | MSS, CDPAM, unweighted modulation | Tian 2025; Thoret 2021 |
+| Playing techniques / mesostructure | JTFS (+ learned metric) | MFCC | Lostanlen 2021; Vahidi 2023 |
+| Vocal imitation vs drum target | Temporal learned features (CAE) | MFCC stats, raw temporal descriptors | Mehrabi 2018 |
+| Simple-synth matches | Depends on the task: spectrogram SIMSE for filters, DTW-envelope for AM, JTFS for glides | L1 spectrogram rarely best | Salimi 2025/2026 |
+| Generative sets (FAD) | PANNs for environmental sound, CLAP for music | VGGish | Tailleur 2024; Gui 2024 |
+| Pitch | Explicit f0 / centroid / optimal-transport terms | Mel, log-MSS | Turian 2020; Schwär 2023 |
+
+**Gap.** **No published human-similarity ratings exist for "synth render vs. the voice recording it imitates".** Auralize will have to collect its own (§8.3).
+
+**Recommended composite loss for Replicate** [E, from the evidence above], computed per segment after level normalisation:
+- f0 error in cents on voiced frames, plus voicing agreement;
+- loudness envelope in dB (L1 or soft-DTW);
+- smooth-MSS / log-mel with a scale-invariant term;
+- wMFCC or MFCC-statistics term;
+- a coarse spectral-envelope term (LPC or cepstral envelope distance), which is pitch-independent colour;
+- optionally a modulation or JTFS term for vibrato, growl and trills;
+- PANNs/CLAP cosine **only for re-ranking** the final handful of candidates.
+
+Calibrate the weights with a small 2AFC panel.
+
+---
+
+## 5. Search strategies compared for a CPU laptop
+
+### 5.1 Strategy comparison
+
+| Strategy | Per-match cost on the i5 laptop | Quality on voice / real targets (evidence) | Needs | Discrete choices | Main failure modes | Role in Auralize |
+|---|---|---|---|---|---|---|
+| **A. Direct DSP analysis → parameter mapping** (SkAT-Studio maps; SynthAssist / Sketch2Sound descriptors; Macret's envelope follower; Bogdan's analysis-based init; Klatt-style intermediate representation, IR) | ms. LPC ~42× real time [C]; SwiftF0 180× real time on one core [V] | Literal for f0, timing and loudness. Coarse for timbre. Bogdan: init "places the initial point in the correct basin" [V] | Nothing to train | Rules or a small classifier, e.g. Friberg's phonation / myoelastic / turbulence at 89–97% [V] | Mapping errors from engine semantics (`vowel` Q, filter and envelope definitions); no fine colour; tracker errors (octave, voicing) | **Always first.** Initialiser plus the "instant" answer |
+| **B. Retrieval from a pre-rendered library + local refinement** (SynthAssist DTW; SynthScribe CLAP over 3.5k presets; QBV embeddings; Caren's 161k-utterance grid; Shier 2025 k-d tree; Braun & Finkelstein GNN) | Lookup ms to 100 ms after an offline render of 10⁴–10⁶ patches. Caren: 51k queries in 14 min on an M1 [V] | Category-level: QBV MRR 0.29–0.63; fine-grained 0.51, barely above a 2DFT baseline [V]. Good starting points | Library rendering (local overnight or Runpod), a descriptor or embedding index | Natural: the library spans structures | Coverage of continuous space; the embedding must reward *literal* closeness (render vs recording) rather than category | Phase 1.5: extra CMA-ES starting points; Perform-mode preset ranking |
+| **C. Black-box optimisation on the true renderer** (GA, CMA-ES, BO, novelty search, Nevergrad portfolios) | 10²–10⁴ renders. supradough at 8–26 ms per 1.2 s voice per core [M] gives seconds to a minute with 8 workers | **Best-supported family for natural targets**: Hagiwara (GA best on animal vocalisations), Bogdan (CMA-ES ≫ Adam), ST-ITO, FxSearcher (BO, MOS 3.48), Genopatch, Masuda QD [V] | A fast deterministic renderer and a good loss | Enumerate templates (one run each, Sound2Synth-style); BO handles on/off toggles (FxSearcher); GA handles integers | Local minima in frequency-like parameters (pitch, high-Q band centres, FM ratios); range "cheating" (Bogdan); stochastic noise sources; loss gaming | **Core refine engine** |
+| **D. Gradients through a differentiable re-implementation** (DDSP, Masuda, DiffMoog, torchlpc/philtorch, Shier 808, Südholt vocal tract) | 100–2,000 steps × 10–30 ms on a CPU core [V: DiffAPF 29–32 ms/step on M1] | Good for amplitudes, filter gains and cutoffs and envelopes **given f0**. Bad for frequencies, FM, delays and ADSR times (Hayes review; DiffMoog; Masuda 2023) [V] | A PyTorch/JAX twin of the superdough subset with verified parity | Gumbel-softmax or enumeration | Parity drift between twin and Web Audio; pitch and ratio non-convexity; slow to engineer | Optional later: polish of continuous parameters within a fixed template |
+| **E. Amortised inverse network on synthetic renders (+ refine)** (InverSynth, FlowSynth, AST, Hayes flow matching, SynthRL, DDSynth-RL) | Inference ms (small CNN) to ~1 s (100-step flow); training on Runpod with 10⁵–10⁶ renders | In-domain strong. **Voices are out-of-domain and fail** (FlowSynth; Sound2Synth MOS 1.94) unless fine-tuned on unlabelled target audio (Masuda "Real", SynthRL-o MOS 3.01, DDSynth-RL) [V] | Dataset rendering plus GPU training; voice-domain fine-tuning data (VimSketch, AVP, own takes) | One-hot heads, flows, discrete diffusion; **symmetry needs equivariance or ordering** (Hayes 2025) | Domain gap, symmetry, maintenance whenever superdough changes | Phase 2: speed-up and robust init if C is too slow or gets stuck |
+| **F. LLM proposes code with render feedback** | 1–8 LLM calls (seconds each) plus renders; API cost or local model RAM | Structure: effect choice 78–80% [V]. Numbers: poor (LatentScore ≈ random on CLAP; Decomposer F1 0.22–0.28 for frontier LLMs) [V]. **No recording-matching study exists** | Provider-agnostic adapter (LiteLLM/OpenAI-compatible/Ollama) | Strong: picks layers, sources, effects | Compile-but-wrong (81% vs 16% for StruSpec); hallucinated controls; drift; slow | Optional structure proposer and refactorer behind a re-render gate; feedback as localised diffs (StruSpec) |
+| G. Renderer-free learned objective (Synth-JEPA) | 0 renders per candidate, 2,048 objective evaluations | Beat render-in-the-loop JADE in-domain (MSS 8.44 vs 15.86 with log-mel); 85% A/B preference [V] | 1M-step training per synth | — | Not trained on voices; per-synth training | Watch; not for a prototype |
+
+### 5.2 Renders per match reported in the literature
+
+| System | Optimiser | Parameters | Renders per match | Wall-clock |
+|---|---|---|---|---|
+| FxSearcher 2025 | GP-BO | 26 (incl. 4 toggles) | ≤100 | ~72 s on RTX 3090, CLAP-dominated [V] |
+| Südholt 2023 | Gradient | vocal-tract areas | 100 steps | — [V] |
+| Salimi 2026 | RMSProp | small | 200 steps | — [V] |
+| ST-ITO 2024 | CMA-ES | 36–73 | ≤1,600 | ~1 min [V] |
+| Synth-JEPA 2026 | JADE + Adam | 139 | 2,048 objective evaluations | GPU, figure only [V] |
+| Shier 2025 | GA | per synth | 2,500 (25 × 100) | ~21 min for 267 hits [V] |
+| SynthBot 2008 | GA | 16–40 | 10⁴ | ~3 min [V] |
+| Bogdan 2026 | CMA-ES (λ=40) | 28 | 10⁴ (90% of the gain); 10⁵ total | 18 s per 10⁴ on an M4 CPU [V] |
+| CTAG 2024 | LES | 78 | 15k–30k | 28–50 s on V100 [V] |
+| Masuda QD 2021 | Novelty search | 30–61 | 4×10⁴ | 20–25 min (Dexed), 95% rendering [V] |
+| Yee-King 2018 | GA / HC | 22–132 | ~2×10⁵ / ~6.6×10⁵ | ~2 h / ~7 h [V] |
+| Mitchell 2007 | ES | 4–12 | 2.8×10⁵ | — [V] |
+| Garcia 2001 | GP + inner GA | topology | up to ~4×10⁵ | 22–100 h [V] |
+| Macret 2014 | CGP + GA | topology | ≤3.75×10⁶ | 5 h on 50 nodes [V] |
+| Hayes 2023 sinusoids | Adam (surrogate) | K sinusoids | 50k–100k steps | — [V] |
+
+**Rule of thumb** [E]. With f0 fixed by analysis and ≤20 continuous parameters per template:
+- about 300–1,000 renders gives a usable "convert" result;
+- about 2,000–10,000 renders is a "refine".
+
+### 5.3 Discrete choices and permutation symmetry
+
+**Handling discrete choices.** What the literature does [V], and what we recommend:
+- **Enumerate structures and pick by audio loss.** Sound2Synth trains 32 models, one per DX7 algorithm. Caren enumerates a full grid.
+  - *For Auralize:* a small library of 6–12 templates. Run each that the analysis cannot rule out, and pick by loss + complexity.
+- **One-hot / categorical heads** (Le Vaillant: categorical accuracy 63→86%), **Gumbel-softmax** (DiffMoog) and **discrete diffusion** (DDSynth-RL). These are needed only for amortised models.
+- **Binary toggles in BO** (FxSearcher: 4 on/off effect switches).
+  - *For Auralize:* use for optional modules: noise layer on/off, distortion, delay, room.
+- **Integer grids for ratio parameters.** DDX7 fixes FM ratios; NAS-FM searches them.
+  - *For Auralize:* `fmh` ∈ {0.5, 1, 2, 3, …}, `vowel` ∈ the 15 letters, oscillator ∈ {saw, square, triangle, sine, user+partials}. Use the outer loop, not a gradient.
+
+**Handling permutation symmetry.** Interchangeable stacked layers create K! equivalent optima.
+- It does not hurt black-box search's loss, but it does hurt:
+  - amortised models (Masuda 2023 "Unordered"; Hayes 2025 "even with permutation-invariant losses") [V];
+  - parameter-space evaluation (Hayes: parameter metrics "uninformative and possibly misleading") [V].
+- **Fix:** role-ordered slots. Layer 1 is the voiced source; formant layers are parametrised as F1 < F2 < F3 via cumulative log-gaps, e.g. F2 = F1·(1 + softplus(u)); the noise layer is last.
+- **Our pilot confirms the evaluation trap.** In-domain parameter error was almost the same with and without the best layer permutation (0.264 vs 0.268), because the search was far from recovering parameters at all (§5.5).
+
+### 5.4 Renderer options: the inner loop decides feasibility
+
+| Renderer | Fidelity to what users hear | Speed | Notes |
+|---|---|---|---|
+| **superdough in OfflineAudioContext** (Electron/Chromium) | Exact, if the same browser engine plays back | Faster than real time [R]; not measured here | Rendering in the app itself avoids parity problems. Parallelism needs several contexts or windows. Noise sources are not seedable, so use repeated renders or seed patches |
+| superdough in **node-web-audio-api** (v2.2.0, BSD-3-Clause, Rust) | Near-exact, if its node implementations match Chromium (unverified) | Not measured | A separate agent's render proof-of-concept exists under `/mnt/data/Auralize/ext/render-poc` (superdough 1.3.0 + node-web-audio-api 2.2.0) |
+| **supradough** (pure JS `Dough`, AGPL) | **Different engine**: 2-pole SVF filters, different `bpenv` formula; no `vowel`, `room` or `partials` | **8–26 ms per 1.2 s single voice on one core** [M] (sine+FM+penv 7.8 ms; saw+LPF env 10.1 ms; saw+BPF+vibrato 12.4 ms; white+HPF 9.2 ms; supersaw 26.1 ms) | Worker-thread parallel, deterministic if `Math.random` is seeded. **Option: make it, or the WASM `@strudel/dough`, Auralize's playback engine for Replicate output**, so optimiser and playback match |
+| Custom NumPy / JS proxy of the template subset | Approximate; must be validated | Fast (vectorised) | Risk of semantic drift |
+| Differentiable twin (PyTorch + torchlpc/philtorch biquads) | Approximate | 10–30 ms per gradient step | Only if strategy D is pursued |
+| SynthAX / torchsynth | Not superdough | ~1,000× real time on CPU (SynthAX) [V] | Templates for a vectorised proxy only |
+
+**Measured feasibility** [M]. supradough's single-voice cost implies about 50–150 single-voice renders per second per core. That is about 400–1,000/s on 8 workers for a ~1 s, 1–4-layer segment, so about **2–10 s for 2,000 renders**.
+- In the pilot, on a heavily shared machine (load average ~20) with the Python-side loss included, 2,000 renders of a 4-layer, 0.9 s patch took **~80 s**. That is ~40 ms per candidate end-to-end.
+- Faster options: compute the loss in the JS workers, cache target features, and downsample to 24 kHz for search.
+
