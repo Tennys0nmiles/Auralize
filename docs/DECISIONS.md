@@ -52,8 +52,9 @@ commercial or public release that includes Perform-drums.
 ### D13. Report the offline-render determinism bug upstream? — OPEN
 We found that superdough's `ended`-event cleanup races `OfflineAudioContext` rendering
 (non-deterministic `vowel` output), and three smaller offline-render bugs
-([research/05](research/05-strudel-audit.md) §4.1, §4.5). Track 6 lists an existing
-upstream determinism issue (#2117) that this may explain.
+([research/05](research/05-strudel-audit.md) §4.1, §4.5). An existing upstream
+issue (#2117, load-dependent non-determinism of `renderPatternAudio`) is probably a
+different cause: our renderer does not reproduce it.
 **Recommendation:** file a concise, human-written report with the minimal repro on
 Codeberg (no LLM-written patches, given maintainers' stance). Posting publicly is the
 owner's call.

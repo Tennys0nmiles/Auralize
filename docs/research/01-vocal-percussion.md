@@ -9,11 +9,12 @@ _Session 2, 2026-10-05. Rebuilt from the previous session's working files (`/mnt
    - Ramires 2018 (LVT, arXiv 1811.02406) argues the same, with a k-NN trained on each user's own vocalisations [V].
 2. **Onsets are easy; timing precision is the real constraint.** On AVP improvisations, librosa-only onset functions with 2-fold-tuned thresholds reach **F = 0.92–0.95 at ±50 ms** [M]. At ±25 ms, F drops to 0.82–0.90, and HFC has a mean bias of −8 ms. A 16th note at 120 BPM is 125 ms, so ±25 ms is adequate for grid quantisation, but onset bias must be compensated per method (§3.1).
 3. **A real-drum transcription model does not transfer to voices.** ADTOF (Frame-RNN trained on real drum recordings, PyTorch port) scored kick F = 0.0005, snare 0.02 and hi-hat 0.11 on AVP at its default thresholds, and at best 0.09 / 0.11 / 0.47 after a threshold sweep [M]. Do not build Perform-drums on a drum-audio ADT model.
-4. **Patents shape the design** (details in [08-verification.md](08-verification.md)):
+4. **Calibrated hand-crafted features win (measured, §3.3):** k-NN on ~60 MFCC/spectral/envelope features reaches 0.82 mean accuracy (4 classes) with full calibration and 0.80 with 5 examples per sound, vs 0.56–0.63 zero-shot; generic AudioSet embeddings do worse (0.67–0.78).
+5. **Patents shape the design** (details in [08-verification.md](08-verification.md)):
    - US 11,978,473 B1 (Bace) claims a *CNN* whose input layer is sized to the user's recorded sounds (kick + snare at least).
    - US 12,437,735 B2 (ByteDance, granted 2025-10-07) claims a *neural network trained on beatbox samples that produces an activation map with activation times* from a spectrogram, decoded into a transcript with instrumental music.
    - **Lower-risk design:** DSP onsets + per-hit features from a *generic* pretrained embedding + **k-NN / prototype calibration** (no CNN trained on the user's sounds, no beatbox-trained activation network). This is also what the evidence favours.
-5. **Nobody outputs Strudel from beatboxing** (track 6 checked GitHub and code search: 0 results) [V, track 6].
+6. **Nobody outputs Strudel from beatboxing** (track 6 checked GitHub and code search: 0 results) [V, track 6].
 
 ## 1. Literature
 
@@ -74,14 +75,31 @@ ADTOF Frame-RNN (PyTorch port in `/mnt/data/Auralize/ext/ADTOF-pytorch`; weights
 
 The model mostly stays silent on vocal kicks and snares. This matches Delgado's finding that instrument-level supervision transfers poorly across vocalisation styles.
 
-### 3.3 Per-hit classification
-_Pending: `features.py` (hand-crafted MFCC/spectral/envelope ~60-d, 40×24 log-mel patch, EfficientAT mn04 embedding, CED-tiny logits) was still running at the start of this session; `classify_eval.py` then runs five protocols: (A) calibrated on own isolated takes, (B) zero-shot leave-one-participant-out, (C) hybrid, (D) few-shot K = 1/3/5/10, (E) cross-subset. Results are added in §3.4 when available._
+### 3.3 Per-hit classification [M]
+`features.py` (session 1, finished in session 2) computed per-hit features for all 9,221 AVP events: hand-crafted (MFCC, spectral and envelope, ~60-d), a 40×24 log-mel patch, the EfficientAT mn04 embedding and CED-tiny AudioSet logits. `classify_eval.py` classifies each participant's **improvisation** hits (ground-truth onsets; 4 classes kd/sd/hhc/hho) and reports the **mean per-participant accuracy**. Only the **Personal** subset (28 participants, own vocalisations) finished; the Fixed half was cut off by a time limit. Log: `spikes/vocal-percussion/classify_log.txt`.
+
+| Features | Classifier | A: calibrated on own isolated takes | D: K-shot own examples (1 / 3 / 5 / 10) | B: zero-shot, other participants | C: others + own | E: zero-shot from the other subset |
+|---|---|---|---|---|---|---|
+| **hand-crafted** | k-NN | **0.821** | 0.666 / 0.787 / **0.802** / 0.805 | 0.559 | 0.725 | 0.558 |
+| hand-crafted | logistic reg. | 0.819 | 0.668 / 0.784 / 0.803 / 0.805 | **0.632** | 0.734 | 0.545 |
+| log-mel patch | k-NN / LR | 0.806 / 0.812 | – | 0.575 / 0.596 | 0.693 / 0.734 | 0.605 / 0.519 |
+| EfficientAT mn04 | k-NN / LR | 0.754 / 0.780 | k-NN 0.573 / 0.635 / 0.667 / 0.699 | 0.533 / 0.515 | 0.663 / 0.655 | 0.532 / 0.563 |
+| CED-tiny logits | k-NN / LR | 0.673 / 0.725 | – | 0.527 / 0.512 | 0.593 / 0.648 | 0.532 / 0.502 |
+| hand + EfficientAT | k-NN | 0.789 | 0.615 / 0.674 / 0.700 / 0.740 | 0.549 | 0.697 | 0.556 |
+
+Adding a zero-shot prior to the K-shot logistic regression *hurt* (hand-crafted, K = 5: 0.712 with the prior vs 0.803 without).
+
+**Reading:**
+- **Per-user calibration is worth ~+20–25 points** over zero-shot (0.80–0.82 vs 0.56–0.63), confirming Delgado et al. **5 examples per sound reach ~98% of the full-calibration accuracy.**
+- **Cheap hand-crafted features beat the generic AudioSet embeddings** for this task (0.82 vs 0.75–0.78 EfficientAT, 0.67–0.73 CED), and combining them didn't help. Delgado's .899 used embeddings *trained on vocal-percussion syllables*; generic sound-event embeddings are not a substitute.
+- Our 0.82 is a strict number: 4 classes including closed vs open hi-hat (a common confusion), amateur vocalisations on a laptop mic, improvisations scored against isolated-take calibration.
+- **Design consequence:** start Perform-drums with **hand-crafted features + k-NN, 5 calibration examples per sound**; drop the zero-shot prior once the user has calibrated; treat embeddings as optional. This also keeps the design far from both patents (no neural network at all).
 
 ## 4. Recommended pipeline for Perform-drums
 
 1. **Record against the click** with count-in; AGC, noise suppression and echo cancellation off; measured round-trip latency subtracted.
 2. **Onsets:** HFC detection, refined by log-RMS rise; minimum inter-onset gap ~40 ms. Optionally a "delayed decision" window of ~20–50 ms after each onset for classification features (Stowell & Plumbley).
-3. **Per-hit features:** hand-crafted (MFCC means and deltas, spectral centroid/flatness, envelope attack/decay, low-band energy ratio) plus a frozen generic embedding (EfficientAT or CED; see [07-embeddings.md](07-embeddings.md)).
+3. **Per-hit features:** hand-crafted (MFCC means and deltas, spectral centroid/flatness, envelope attack/decay, low-band energy ratio). A frozen generic embedding did *not* help on AVP (§3.3); keep it optional.
 4. **Classification:**
    - zero-shot prior: a small model trained on AVP (CC BY 4.0) over the four classes, used only before calibration;
    - **calibration:** the user records ~5 examples of each sound they use; prototype / k-NN classification in feature space; every correction the user makes in the UI becomes a new labelled example.
@@ -96,6 +114,6 @@ _Pending: `features.py` (hand-crafted MFCC/spectral/envelope ~60-d, 40×24 log-m
 - Laptop mics with built-in AGC compress dynamics and flatten velocity.
 
 ## 5. Open questions / TODO
-- Fill §3.3 with the classification protocol results.
+- Finish the Fixed-subset half of §3.3 (cut off by a time limit; same script).
 - Contact Ramires about an LVT licence (evaluation only for now).
 - Measure the zero-shot vs 5-shot gap on the owner's own recordings, with their mic.

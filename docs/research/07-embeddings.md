@@ -6,7 +6,7 @@ _Session 2, 2026-10-05. Rebuilt from the previous session's working files in `/m
 
 1. **Where embeddings help Auralize:**
    - **routing** a take (beatbox / hum / whistle / sung syllables / noise) with an AudioSet tagger;
-   - **per-hit features** for beatbox classification with per-user k-NN (track 1);
+   - ~~per-hit features for beatbox classification~~: measured worse than hand-crafted features (track 1 §3.3);
    - **ranking kits and presets** by similarity between the user's sound and rendered candidates (track 3);
    - **a perceptual term in the Replicate loss**, or a final re-ranking of Replicate candidates (track 4). For the inner CMA-ES loop, spectral/descriptor losses are cheaper and more controllable.
 2. **Commercially usable, CPU-fast choices exist:**
@@ -75,5 +75,5 @@ So **EfficientAT mn04 is ~3× cheaper than CED-tiny** and cheap enough to use as
 
 ## 4. TODO
 - ~~Re-time EfficientAT and CED-tiny on an idle machine~~ done (§2).
-- AVP per-hit classification with hand-crafted vs EfficientAT vs CED features (track 1 §3.3) is the first direct test of "embeddings for beatbox calibration".
+- ~~AVP per-hit classification~~ done (track 1 §3.3): **generic embeddings lost to hand-crafted features** for calibrated beatbox classification (EfficientAT 0.75–0.78, CED 0.67–0.73, hand-crafted 0.82 mean accuracy). Use embeddings for routing, kit/preset ranking and Replicate re-ranking, not for drum-hit classification.
 - Zero-shot CLAP on VocalSketch acoustic-instrument imitations (track 3 TODO E0; needs the 4.6 GB VocalSketch audio).

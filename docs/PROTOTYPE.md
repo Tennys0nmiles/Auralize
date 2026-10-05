@@ -31,7 +31,7 @@ Copies of the spike scripts are in this repo under [`spikes/`](../spikes/).
 5. Simplification pass, then emit code; save the fit WAV for listening.
 
 ### P2 Drums: steps
-HFC + log-RMS onsets → latency correction → MFCC/envelope + EfficientAT features → k-NN on the user's 5-shot calibration → grid DP → `s()` pattern with velocity; kit suggestion by embedding similarity to Strudel banks. Report onset F, class F and exact-slot accuracy against hand labels.
+HFC + log-RMS onsets → latency correction → hand-crafted MFCC/spectral/envelope features → k-NN on the user's 5-shot calibration (AVP baseline: 0.80 accuracy over 4 classes incl. open vs closed hat) → grid DP → `s()` pattern with velocity; kit suggestion by embedding similarity to Strudel banks. Report onset F, class F and exact-slot accuracy against hand labels.
 
 ### P3 Melody: steps
 SwiftF0 (fallback pYIN) → HMM notes + energy onsets → tuning/key → grid DP → `note()` per bar. Report COnP and exact-slot accuracy against hand labels.
@@ -43,7 +43,7 @@ Measured on the owner's test set (§4), on the laptop, CPU only.
 | Tool | Success (go) | Kill / pivot trigger | Pivot |
 |---|---|---|---|
 | **P1 Replicate** | In a blind MUSHRA-style test (≥ 5 listeners), the fit's **median score ≥ 60** for at least half the sounds and **clearly above the 1-layer anchor**; the owner rates ≥ 50% "recognisably my sound"; **≤ 30 s** per 1 s sound | Median **< 40** for the richer template after two template iterations, or > 2 min per sound | (a) "Replicate-lite": the take as a sample, with Strudel filters/envelopes/effects fitted on top; (b) retrieval of the nearest preset + parameter tweak; (c) a custom Auralize voice (R7), accepting less portable code |
-| **P2 Drums** | After 5-shot calibration, **≥ 90%** of hits get the right class *and* the right 16th slot at 90 BPM (the roadmap's M5 criterion); zero-shot ≥ 75% | < 80% after 5-shot calibration | More calibration shots; richer features; ask for distinct sounds per class |
+| **P2 Drums** | After 5-shot calibration, **≥ 90%** of hits get the right class *and* the right 16th slot at 90 BPM (the roadmap's M5 criterion) with the user's own distinct sounds (AVP's harder 4-class baseline is 0.80 class accuracy, so this is a stretch goal that tests whether the user's own, consistent sounds do better); zero-shot ≥ 60% | < 80% after 5-shot calibration | More calibration shots; richer features; ask for distinct sounds per class |
 | **P3 Melody** | **≥ 85%** of notes on the right pitch and slot for simple hummed phrases at 90 BPM; ≤ 1 correction per bar on average | < 70% | Stronger segmenter (basic-pitch onsets, small trained model); stricter key snapping; more calibration |
 | Engine | Search renders match playback (same Chromium engine, seeded, `ended` fix) | Audible mismatch between search renders and live playback | Upstream fix, or render the final playback offline |
 

@@ -52,7 +52,8 @@ Checked 2026-10-05 via the GitHub, Hugging Face and Zenodo APIs (repo-level lice
 | SwiftF0 (lars76/swift-f0) | f0 | MIT code; 135 KB ONNX | Yes, with caveat | partly trained on MDB-stem-synth (CC BY-NC 4.0); whether NC training data restricts weights is unsettled (track 2 §A) |
 | torchcrepe | f0 | MIT | Yes, same caveat | |
 | PESTO | f0 | LGPL-3.0 | Yes | |
-| RMVPE (Dream-High) | f0 | Apache-2.0 | Yes | yxlllc fork has no licence |
+| RMVPE | f0 | official code (Dream-High) Apache-2.0 but **no weights**; the commonly used `lj1995` weights add a "research use only" clause (track 2 §A) | **No** (research only) unless clean weights are trained | most noise-robust in our benchmark |
+| FCPE (CNChTu) | f0 | code MIT; paper model CC BY-NC-SA 4.0; bundled `torchfcpe` model has no separate licence | Caution | most accurate on clean vocadito |
 | pYIN (c4dm), Tony | f0 + note HMM | GPL-2.0 | Yes (as a reimplementation or GPL-compatible use) | |
 | essentia / essentia.js | DSP | AGPL-3.0 | Yes (AGPL app) | |
 | Meyda | JS audio features | MIT | Yes | |

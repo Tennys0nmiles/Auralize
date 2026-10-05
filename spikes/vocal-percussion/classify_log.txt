@@ -1,0 +1,10 @@
+events 9221 unlabelled 2
+Personal hand knn {'A_calibrated': 0.821, 'B_zeroshot_LOPO': 0.559, 'C_hybrid': 0.725, 'E_crossvocab_zeroshot': 0.558, 'D_fewshot_K1': 0.666, 'D_fewshot_K3': 0.787, 'D_fewshot_K5': 0.802, 'D_fewshot_K10': 0.805}
+Personal hand lr {'A_calibrated': 0.819, 'B_zeroshot_LOPO': 0.632, 'C_hybrid': 0.734, 'E_crossvocab_zeroshot': 0.545, 'D_fewshot_K1': 0.668, 'D_fewshot_K1+prior': 0.657, 'D_fewshot_K3': 0.784, 'D_fewshot_K3+prior': 0.703, 'D_fewshot_K5': 0.803, 'D_fewshot_K5+prior': 0.712, 'D_fewshot_K10': 0.805, 'D_fewshot_K10+prior': 0.729}
+Personal mel knn {'A_calibrated': 0.806, 'B_zeroshot_LOPO': 0.575, 'C_hybrid': 0.693, 'E_crossvocab_zeroshot': 0.605}
+Personal mel lr {'A_calibrated': 0.812, 'B_zeroshot_LOPO': 0.596, 'C_hybrid': 0.734, 'E_crossvocab_zeroshot': 0.519}
+Personal effat knn {'A_calibrated': 0.754, 'B_zeroshot_LOPO': 0.533, 'C_hybrid': 0.663, 'E_crossvocab_zeroshot': 0.532, 'D_fewshot_K1': 0.573, 'D_fewshot_K3': 0.635, 'D_fewshot_K5': 0.667, 'D_fewshot_K10': 0.699}
+Personal effat lr {'A_calibrated': 0.78, 'B_zeroshot_LOPO': 0.515, 'C_hybrid': 0.655, 'E_crossvocab_zeroshot': 0.563, 'D_fewshot_K1': 0.575, 'D_fewshot_K1+prior': 0.542, 'D_fewshot_K3': 0.701, 'D_fewshot_K3+prior': 0.572, 'D_fewshot_K5': 0.718, 'D_fewshot_K5+prior': 0.602, 'D_fewshot_K10': 0.762, 'D_fewshot_K10+prior': 0.618}
+Personal ced knn {'A_calibrated': 0.673, 'B_zeroshot_LOPO': 0.527, 'C_hybrid': 0.593, 'E_crossvocab_zeroshot': 0.532}
+Personal ced lr {'A_calibrated': 0.725, 'B_zeroshot_LOPO': 0.512, 'C_hybrid': 0.648, 'E_crossvocab_zeroshot': 0.502}
+Personal hand+effat knn {'A_calibrated': 0.789, 'B_zeroshot_LOPO': 0.549, 'C_hybrid': 0.697, 'E_crossvocab_zeroshot': 0.556, 'D_fewshot_K1': 0.615, 'D_fewshot_K3': 0.674, 'D_fewshot_K5': 0.7, 'D_fewshot_K10': 0.74}

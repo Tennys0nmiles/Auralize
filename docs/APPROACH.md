@@ -47,7 +47,7 @@ Objective: STFT loss, log-mel L1, f0 cents, envelope correlation, code size, tim
 | D4 | **End-to-end activation network** (ADT-style) | Single model | Real-drum ADT fails on voices (measured); a beatbox-trained activation network is what US 12,437,735 claims |
 | D5 | **Per-user CNN classifier keyed to recorded sounds** | Strong in papers | Close to US 11,978,473's claims; avoid |
 
-**Pipeline (D2 + D3):** HFC onsets refined with log-RMS (F = 0.95 at ±50 ms on AVP) → latency correction → per-hit features (MFCC/envelope + EfficientAT embedding) → k-NN on the user's classes → grid quantisation (DP, §3) → `s("bd ~ sd ~, hh*8")` with velocity → kit chosen by similarity between the user's hits and each Strudel bank's samples.
+**Pipeline (D2 + D3):** HFC onsets refined with log-RMS (F = 0.95 at ±50 ms on AVP) → latency correction → per-hit hand-crafted features (MFCC/spectral/envelope; on AVP these beat generic embeddings: 0.82 vs ≤ 0.78 accuracy) → k-NN on the user's classes (0.80 with 5 examples per sound vs ~0.6 zero-shot) → grid quantisation (DP, §3) → `s("bd ~ sd ~, hh*8")` with velocity → kit chosen by similarity between the user's hits and each Strudel bank's samples.
 
 **Failure cases:** rolls and flams (< 60 ms apart), hits under a hum or bass line, breath and handling noise, laptop-mic AGC flattening velocity.
 
@@ -57,7 +57,7 @@ Objective: STFT loss, log-mel L1, f0 cents, envelope correlation, code size, tim
 
 | Stage | Options | Recommendation |
 |---|---|---|
-| f0 | pYIN (DSP), SwiftF0 / CREPE / PESTO / RMVPE (neural, ONNX) | SwiftF0 (MIT, 135 KB, best accuracy and noise robustness measured on vocadito); pYIN as the DSP fallback |
+| f0 | pYIN (DSP), SwiftF0 / CREPE / PESTO / RMVPE (neural, ONNX) | SwiftF0 (MIT, 135 KB; best overall accuracy at its default voicing threshold on vocadito, RPA within 0.01 of the best neural trackers, robust to noise); pYIN as the DSP fallback. RMVPE is more noise-robust but its weights are research-only |
 | Note segmentation | HMM on f0 (Tony-style) + energy/consonant onsets; basic-pitch onsets as a second opinion; learned segmenters (mostly NC) | HMM + energy onsets now; a small clean-data segmenter later |
 | Tuning, key | global + drifting tuning offset; key from duration-weighted pitch-class profiles or the project key; soft snapping in a Viterbi | as listed; offer top-3 keys for short phrases |
 | Rhythm | known tempo and count-in; DP/HMM over metrical slots (1/12 beat), metrical prior, per-beat duple-vs-triplet | DP or simple snapping: ~99% exact slots for straight rhythms at ≤ 20 ms jitter in simulation; mixed triplets at fast tempi are the hard case (81–89%), so let the user set the grid/feel per phrase |

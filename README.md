@@ -15,7 +15,8 @@ that becomes code is a secondary feature. Auralize is a desktop app, runs locall
 modest laptop, and needs no AI subscription.
 
 > **Status (2026-10-05):** research done; first prototype specified, not built.
-> Start with [docs/RESEARCH.md](docs/RESEARCH.md) (what exists, what we measured) and
+> Start with [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md) (plain-language guide), then
+> [docs/RESEARCH.md](docs/RESEARCH.md) (what exists, what we measured) and
 > [docs/PROTOTYPE.md](docs/PROTOTYPE.md) (what to build first and how to judge it).
 > The code under `packages/` and `apps/` is a pre-pivot skeleton (interfaces only) and
 > will be reworked around Strudel.
@@ -37,6 +38,7 @@ modest laptop, and needs no AI subscription.
 
 ```
 docs/
+  HOW_IT_WORKS.md    plain-language guide: how each mode works, what works, choices (start here)
   RESEARCH.md        prior art, reuse table with licences, datasets, measurements, patents
   APPROACH.md        candidate approaches per mode: trade-offs, failure cases, evaluation
   PROTOTYPE.md       recommended direction, first prototype, success/kill criteria, recording protocol

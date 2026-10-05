@@ -35,8 +35,9 @@ Constraints: local CPU processing on a modest laptop, near-zero running cost, a 
 | Memory | Each render leaks ~2 MB in the page; recycle pages every 100 renders | [05](research/05-strudel-audit.md) §4.7b |
 | **CMA-ES Replicate spike**, 10 real voice sounds, 21-parameter Strudel template | Loss −16…−40% (mean −29%) vs DSP init; 73% of the gain within 250 renders (~6 s); ~35 s per 1 s sound at 1,500 renders; pitch within 10–35 cents; **the template limits fidelity** (log-mel error still 6–12 dB) | [04](research/04-sound-matching.md) §5.6 |
 | Beatbox onset detection on AVP | F = 0.92–0.95 at ±50 ms (HFC best; log-RMS most precise) | [01](research/01-vocal-percussion.md) §3.1 |
+| Beatbox hit classification on AVP (4 classes, improvisations) | Hand-crafted features + k-NN: **0.82** calibrated, **0.80 with 5 examples per sound**, 0.56–0.63 zero-shot; generic embeddings worse (0.67–0.78) | [01](research/01-vocal-percussion.md) §3.3 |
 | Real-drum transcription model (ADTOF) on beatbox | Fails (kick F 0.0005, snare 0.02 at default thresholds) | [01](research/01-vocal-percussion.md) §3.2 |
-| f0 trackers on vocadito (40 tracks, CPU) | SwiftF0 best and most robust (RPA 0.98 clean, 0.96 at 0 dB SNR); pYIN close | [02](research/02-melody-transcription.md) §A.9 |
+| f0 trackers on vocadito (40 tracks, CPU) | Neural trackers all reach RPA ≈ 0.98 clean (FCPE 0.988, RMVPE/CREPE-tiny 0.984, PESTO 0.982, SwiftF0 0.980; pYIN 0.968). RMVPE is the most noise-robust (0.973 at 0 dB SNR) but its usual weights are research-only; **SwiftF0 has the best overall accuracy at its default voicing threshold (OA 0.925)**, is MIT and 135 KB | [02](research/02-melody-transcription.md) §A.9 |
 | basic-pitch on 50 HumTrans clips | Onset F 0.63; onset+pitch 0.48 octave-invariant, 0.32 octave-aware (male "lowered octave" labels) | [02](research/02-melody-transcription.md) §2 |
 | Known-tempo rhythm quantisation (synthetic) | Straight 16ths: 99–100% exact slots at ≤ 20 ms jitter (80–140 BPM); with triplets mixed in, 98% at 80 BPM but 81–89% at 110–140 BPM; ~63–87% at 50 ms jitter | [02](research/02-melody-transcription.md) §D.1 |
 | Embeddings on CPU | EfficientAT mn04 0.9 ms, CED-tiny 3 ms, CLAP q8 63 ms (per 1 s / 1 s / 10 s) | [07](research/07-embeddings.md) §2 |
@@ -50,7 +51,7 @@ Ship = usable in a distributed AGPL Auralize build, commercially. Full table: [0
 | Engine, language, code as truth | Strudel / superdough (Codeberg uzu/strudel HEAD) | AGPL-3.0-or-later | Yes |
 | Desktop shell, identical Web Audio for search and playback | Electron | MIT | Yes |
 | Model runtime | onnxruntime | MIT | Yes |
-| f0 | SwiftF0 ONNX (135 KB); pYIN; torchcrepe; PESTO; RMVPE | MIT; GPL-2.0/ISC; MIT; LGPL-3.0; Apache-2.0 | Yes (NC-training-data caveat for SwiftF0/CREPE) |
+| f0 | SwiftF0 ONNX (135 KB); pYIN; torchcrepe; PESTO | MIT; GPL-2.0/ISC; MIT; LGPL-3.0 | Yes (NC-training-data caveat for SwiftF0/CREPE); RMVPE and FCPE weights are research-only or unclear |
 | Note candidates | basic-pitch (ONNX 230 KB) | Apache-2.0 | Yes |
 | Note HMM reference | Tony / pYIN-notes | GPL-2.0 | Yes |
 | Onsets, features | essentia.js; Meyda | AGPL-3.0; MIT | Yes |
