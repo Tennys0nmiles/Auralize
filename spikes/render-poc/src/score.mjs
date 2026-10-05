@@ -450,9 +450,24 @@ export function featLoss(T, C, w = FEAT_W, residual = false) {
   // centroid (relative: target-power-weighted means removed) and flatness, target-energetic frames
   const nf = T.cent.length;
   const mask = new Uint8Array(nf);
+  // frame weights follow perceived loudness (power^0.3), not power: a loud plosive burst must not outweigh
+  // the long "mm" of a "bumm" (round 2: the kick fit came out piercing instead of a thud)
   let wt = 0, mt = 0, mc = 0, nm = 0;
-  for (let i = 0; i < nf; i++) if (T.pw[i] > -40) { mask[i] = 1; nm++; const q = 10 ** (T.pw[i] / 20); wt += q; mt += q * T.cent[i]; mc += q * C.cent[i]; }
+  for (let i = 0; i < nf; i++) if (T.pw[i] > -40) { mask[i] = 1; nm++; const q = 10 ** (0.03 * T.pw[i]); wt += q; mt += q * T.cent[i]; mc += q * C.cent[i]; }
   if (wt > 0) { mt /= wt; mc /= wt; }
+  // absolute brightness: on frames where both are pitched, brightness relative to the note (octaves of
+  // centroid above f0, i.e. how strong the overtones are); elsewhere the centroid itself
+  let wa = 0, at = 0, ac = 0;
+  for (let i = 0; i < nf; i++) {
+    if (!mask[i]) continue;
+    const tc = (i * 256 + 512) / 24000, j = Math.round((tc * 8000 - 200) / 120);
+    const ft = j >= 0 && j < T.f0c.length ? T.f0c[j] : NaN, fc = j >= 0 && j < C.f0c.length ? C.f0c[j] : NaN;
+    const q = 10 ** (0.03 * T.pw[i]);
+    let bt = T.cent[i], bc = C.pw[i] > -60 ? C.cent[i] : mc + 3;
+    if (!Number.isNaN(ft) && !Number.isNaN(fc)) { bt -= Math.log2(440) + ft / 1200; bc -= Math.log2(440) + fc / 1200; }
+    wa += q; at += q * bt; ac += q * bc;
+  }
+  if (wa > 0) { at /= wa; ac /= wa; }
   let sc = 0, sf = 0;
   const cw = Math.sqrt(w.cent / Math.max(1, nm)), fw = Math.sqrt(w.flat / Math.max(1, nm));
   for (let i = 0; i < nf; i++) {
@@ -466,7 +481,7 @@ export function featLoss(T, C, w = FEAT_W, residual = false) {
     if (res) { res.push(dc * cw); res.push(df * fw); }
   }
   const cent = nm ? sc / nm : 0, flat = nm ? sf / nm : 0;
-  const centAbs = Math.max(0, Math.abs(mc - mt) - 0.3); // dead zone +-0.3 octave (was 0.5; round 1: bright 'ee' fit too dark)
+  const centAbs = Math.max(0, Math.abs(ac - at) - 0.3); // dead zone +-0.3 octave (was 0.5; round 1: bright 'ee' fit too dark)
   if (res) res.push(centAbs * Math.sqrt(w.centAbs));
   // f0 contour: per frame, semitone error / 2 (clipped at an octave) where both are voiced;
   // 0.5 per frame where exactly one of them is voiced (voicing term)

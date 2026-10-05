@@ -16,7 +16,7 @@ import fastfit as F
 import synthtpl as T
 
 K = int(os.environ.get('K', 4)); NICE = int(os.environ.get('NICE', 10)); SEED = int(os.environ.get('SEED', 0))
-RESTARTS = int(os.environ.get('RESTARTS', 1)); R1 = int(os.environ.get('R1', 160)); R2 = int(os.environ.get('R2', 640)); R3 = int(os.environ.get('R3', 480))
+RESTARTS = int(os.environ.get('RESTARTS', 1)); NOPT = int(os.environ.get('NOPT', 3)); POOR = float(os.environ.get('POOR', 1.0)); R1 = int(os.environ.get('R1', 160)); R2 = int(os.environ.get('R2', 640)); R3 = int(os.environ.get('R3', 480))
 SRC = os.environ.get('SRC', '/mnt/data/Auralize/renders/cmaes')
 OUT = os.environ.get('OUT', '/mnt/data/Auralize/renders/step_b')
 POP = 16
@@ -118,6 +118,42 @@ def simplify(search, eps=0.03, protect=()):
     return search.simple
 
 
+WAVE_ID = {'sine': 0.0, 'triangle': 0.33, 'sawtooth': 0.8, 'square': 1.0, None: 0.5}
+
+
+def describe(search):
+    """Coarse sound-character descriptor of a search's best patch, for picking *different* options."""
+    v = search.st.decode(search.best[1]); st = search.st
+    d = dict(wave=WAVE_ID.get(st.wave if st.tone else None, 0.5),
+             bright=(np.log2(v['cut']) - 6) / 8 if st.tone else (np.log2(v.get('nlp', 2000)) - 6) / 8,
+             grit=min(1.0, v.get('dist', 0) / 2 + (16 - v.get('crush', 16)) / 14 + min(1, v.get('fm', 0) / 3)) if st.tone else 0.0,
+             noise=min(1.0, v.get('ng', 0)) if st.noise else 0.0,
+             attack=(np.log10(v.get('att', v.get('natt', 0.01))) + 3) / 3,
+             tone=1.0 if st.tone else 0.0)
+    return d
+
+
+def ddist(a, b):
+    w = dict(wave=2.0, bright=1.5, grit=1.5, noise=0.7, attack=0.7, tone=2.0)
+    return float(np.sqrt(sum(w[k] * (a[k] - b[k]) ** 2 for k in w)))
+
+
+def pick_options(pool, n=3, delta=0.25):
+    """Best patch first, then greedily the most different patches within (1+delta) x the best loss
+    (falling back to the next best by loss when too few qualify)."""
+    pool = sorted(pool, key=lambda x: x.best[0])
+    opts = [pool[0]]
+    good = [x for x in pool[1:] if x.best[0] <= pool[0].best[0] * (1 + delta)]
+    D = {id(x): describe(x) for x in pool}
+    while len(opts) < n and good:
+        nxt = max(good, key=lambda x: min(ddist(D[id(x)], D[id(o)]) for o in opts))
+        opts.append(nxt); good.remove(nxt)
+    for x in pool[1:]:
+        if len(opts) >= n: break
+        if x not in opts: opts.append(x)
+    return opts, D
+
+
 class Clock:
     def __init__(self, t0):
         self.t0 = t0; self.n = 0; self.trace = []; self.best = np.inf
@@ -172,32 +208,53 @@ def main():
         # round 2
         cma_lockstep(keep, R2)
         r2 = {s.st.name: round(s.best[0], 4) for s in keep}
-        win = min(keep, key=lambda s: s.best[0])
-        before_lm = win.best[0]
-        # final stage on 48 kHz renders (the playback rate), decimated in the page to the 24 kHz features:
-        # FM, distortion and filters near 12 kHz behave differently at 24 kHz
-        loss24_search = win.best[0]
+        best_now = min(x.best[0] for x in keep)
+        extra = 0
+        if best_now > POOR:  # poor fit: more restarts around the two best structures before choosing options
+            more = [Search(S, name, k.st, k.best[1], midi, cps, tail, 0.15, SEED + 500 + j, clock) for j, k in enumerate(keep[:2]) for _ in range(2)]
+            cma_lockstep(more, R2); keep += more; extra = len(more)
+        pool = {id(x): x for x in searches + keep}.values()
+        options, D = pick_options(list(pool), n=NOPT)
         S48.set_target(name, x24, dict(mode='feat', sr=24000))
-        win.S = S48; win.best = (np.inf, win.best[1], None)
-        iters = win.lm(R3)
-        loss_full = win.best[0]; code_full = win.st.code(win.best[1], midi)
         protect = (['no pitch env'] if pl['bend'] >= 0.7 else []) + (['no vibrato'] if pl['vib_depth'] > 0 else [])
-        f_s, best_u, applied = simplify(win, protect=protect)
-        c = win.st.code(best_u, midi)
-        # final check on real superdough at 48 kHz
-        y48 = S48.render([c], cps, max(0.05, len(x48a) / 48000 - 1 / cps + 0.01))[0]
-        f48 = S.score_audio(name, resample_poly(y48, 1, 2))  # 48 kHz superdough render, scored with the 24 kHz features
+        opt_rows, outs = [], []
+        for oi, o in enumerate(options):
+            loss24_search = o.best[0]
+            # final stage on 48 kHz renders (the playback rate), decimated in the page to the 24 kHz features
+            o.S = S48; o.best = (np.inf, o.best[1], None)
+            iters = o.lm(R3 if oi == 0 else R3 // 2)
+            loss_full = o.best[0]; code_full = o.st.code(o.best[1], midi)
+            f_s, u_s, applied = simplify(o, protect=protect)
+            c = o.st.code(u_s, midi)
+            y48 = S48.render([c], cps, max(0.05, len(x48a) / 48000 - 1 / cps + 0.01))[0]
+            f48 = S.score_audio(name, resample_poly(y48, 1, 2))
+            tag = None
+            outs.append((y48, c, f48))
+            opt_rows.append(dict(tag=tag, structure=o.st.name, loss24_search=round(loss24_search, 4), loss24_full=round(loss_full, 4),
+                                 loss24=round(f_s, 4), loss48=round(f48['loss'], 4), parts48=f48.get('parts'), lm_iters=iters,
+                                 simplified=applied, code=c, code_full=code_full, descriptor={k: round(v, 3) for k, v in D[id(o)].items()}))
+        # re-rank after polishing: option 1 (the default) is the best final patch
+        order = sorted(range(len(opt_rows)), key=lambda i: opt_rows[i]['loss48'])
+        opt_rows = [opt_rows[i] for i in order]; outs = [outs[i] for i in order]
+        for oi, (r, (y48, c, f48)) in enumerate(zip(opt_rows, outs)):
+            r['tag'] = tag = f'opt{oi + 1}'
+            yn = (y48 / (np.max(np.abs(y48)) + 1e-9) * 0.5).astype(np.float32)
+            sf.write(f'{OUT}/{name}_{tag}_fit.wav', yn, 48000)
+            open(f'{OUT}/{name}_{tag}_fit.strudel', 'w').write(f'// {name} {tag}: {r["structure"]}, feature loss {f48["loss"]:.3f}\n' + c + '\n')
+            if oi == 0:
+                sf.write(f'{OUT}/{name}_fit.wav', yn, 48000)
+                open(f'{OUT}/{name}_fit.strudel', 'w').write(f'// {name}: {r["structure"]}, feature loss {f48["loss"]:.3f}\n' + c + '\n')
         wall = time.time() - t0
+        o1 = opt_rows[0]
         row = dict(target=name, pitched=pl['pitched'], vfrac=round(pl['vfrac'], 2), sharp=pl['sharp'], midi=round(midi, 2),
-                   prep_s=round(t_prep, 3), round1=r1, round2=r2, winner=win.st.name, loss_before_lm=round(before_lm, 4), loss24_search=round(loss24_search, 4), notes=pl['notes'], bend=round(pl['bend'], 2), vib_depth=round(pl['vib_depth'], 2), protect=protect,
-                   loss24=round(f_s, 4), loss24_full=round(loss_full, 4), simplified=applied, code_full=code_full, padded=bool(end_db < -35), lm_iters=iters, parts24=win.best[2], loss48=round(f48['loss'], 4), parts48=f48.get('parts'),
-                   renders=clock.n, wall_s=round(wall, 2), best_at={s: clock.at(s) for s in (1, 2, 5, 10)}, code=c,
-                   trace=clock.trace[::max(1, len(clock.trace) // 50)])
+                   notes=pl['notes'], bend=round(pl['bend'], 2), vib_depth=round(pl['vib_depth'], 2), protect=protect,
+                   prep_s=round(t_prep, 3), round1=r1, round2=r2, extra_restarts=extra, padded=bool(end_db < -35),
+                   winner=o1['structure'], loss24=o1['loss24'], loss48=o1['loss48'], parts48=o1['parts48'], simplified=o1['simplified'],
+                   renders=clock.n, wall_s=round(wall, 2), best_at={s: clock.at(s) for s in (1, 2, 5, 10)}, code=o1['code'],
+                   options=opt_rows, trace=clock.trace[::max(1, len(clock.trace) // 50)])
         sf.write(f'{OUT}/{name}_target.wav', x48a.astype(np.float32), 48000)
-        sf.write(f'{OUT}/{name}_fit.wav', (y48 / (np.max(np.abs(y48)) + 1e-9) * 0.5).astype(np.float32), 48000)
-        open(f'{OUT}/{name}_fit.strudel', 'w').write(f'// {name}: {win.st.name}, feature loss {f48["loss"]:.3f}\n' + c + '\n')
         rows.append(row)
-        print(json.dumps({k: row[k] for k in ('target', 'winner', 'loss_before_lm', 'loss24_full', 'loss24', 'loss48', 'simplified', 'padded', 'lm_iters', 'renders', 'wall_s', 'best_at')}), flush=True)
+        print(json.dumps(dict(target=name, options=[(o['tag'], o['structure'], o['loss48']) for o in opt_rows], extra=extra, renders=clock.n, wall_s=row['wall_s'])), flush=True)
         json.dump(rows, open(f'{OUT}/results.json', 'w'), indent=1)
     S.close(); S48.close()
 

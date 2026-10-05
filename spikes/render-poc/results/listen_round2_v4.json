@@ -1,0 +1,14 @@
+{
+ "_about": "Owner ratings, 2026-10-05, on the v4 page (/mnt/data/Auralize/renders/step_b_v4/listen.html), compared against the previously rated final-page version. like = 'Could the voice be imitating this synth?' 1-5; ab: new = v4 better, old = previous better.",
+ "beatbox_HHclosed": {"ab": "new", "like": "4", "note": "a bit different sounding but that synth would be hard for a person to sound like anyways so its plausible its what the voice aimed for"},
+ "beatbox_HHopened": {"ab": "new", "like": "4"},
+ "beatbox_Kick": {"ab": "old", "like": "3", "note": "voice was def going for more thud sound and close to the m in 'bumm'. the old one captured this a bit better. this new one is a bit piercing"},
+ "beatbox_Snare": {"ab": "same", "like": "4"},
+ "hum_F01_0143_0002_1": {"like": "4", "ab": "new", "note": "little click at the start actually too forced, not what a 'da' would want I think. we can get rid of trying to add the consonants in forcefully, fine to have it just be the natural note"},
+ "hum_F01_0195_0002_1_D": {"ab": "new", "like": "3", "note": "The sound and notes are actually pretty good. However the repeated note twice at the same pitch wasnt picked up as separate notes in rhythm so the synth played through them. the repeated 'da da' maybe the consonant on the da is readable in the spectrogram as new instance of note? otherwise rhythms will be lost"},
+ "sung_vocadito_2": {"ab": "new", "like": "5"},
+ "sung_vocadito_37": {"like": "5", "note": "Improvement on the ee noise!", "ab": "new"},
+ "sung_vocadito_39": {"note": "pitch seems a bit off? maybe overlapping pitching making it hard to tell in the fit. Synth now sounds too 'synthy' and not smooth like the last one did", "ab": "old", "like": "3"},
+ "sung_vocadito_4": {"like": "5", "ab": "new"},
+ "_owner_design_note": "If a fit does not match well, run restarts / neighbouring variants and offer THREE options; the user's pick both lets them audition sounds and tunes how the fitting works (learn to map patterns in their sound to what they wanted)."
+}

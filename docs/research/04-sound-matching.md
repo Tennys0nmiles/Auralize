@@ -985,6 +985,32 @@ Remaining comments:
   - Some drum losses came out worse than the rated v2 versions: run-to-run variance and the stricter brightness term.
   - vocadito_37 reaches "ee" brightness with `distort(2)` on a triangle, which may sound harsh. A brighter wave would be the more natural fix, and it's a listening question.
 
+### 5.10 Listening round 2 (v4) and the 3-option design [M]
+**Ratings on the v4 page** (`results/listen_round2_v4.json`, compared with the version rated in round 1):
+- **Scores:** 5 for vocadito_2, vocadito_37 ("improvement on the ee noise!") and vocadito_4; 4 for both hats, the snare and hum 0143; 3 for the kick, hum 0195 and vocadito_39. **Mean 4.0.**
+- **v4 preferred:** 6 times; the previous version 2 times; "same" once.
+
+| comment | cause | fix (v5) |
+|---|---|---|
+| kick: "voice was going for more thud … the m in 'bumm'. The old one captured this better; this one is a bit piercing" | brightness was averaged with *power* weights, so the loud plosive "b" burst outweighed the long "mm" | frames weighted by perceived loudness (power^0.3); on pitched frames absolute brightness is measured *relative to the note* (octaves of centroid above f0) |
+| hum 0143: "click at the start too forced … fine to have it just be the natural note" | multi-note takes were always given a click layer | no forced click (only when the attack is sharp and the take is not multi-note) |
+| hum 0195: "the repeated note twice at the same pitch wasn't picked up … the synth played through them" | plateaus on the same pitch were merged; the dip check only looked inside the short gap between plateaus | plateaus are split at deep loudness dips (> 12 dB below both sides); the dip check spans mid-plateau to mid-plateau; quiet gaps between notes become rests (`~@…`). Result: `67.3, 67.1, 63.8` with rests at 0.27–0.32 s and 0.57–0.63 s |
+| vocadito_39: "too 'synthy', not smooth like the last one" | a different local optimum (triangle + FM + distortion instead of a filtered square) | addressed by the 3-option design below |
+
+**3 options per take, and learning from picks** (owner's design note: when a fit isn't clearly right, run restarts or variants and let the user choose; the choice should tune the fitter):
+- `step_b.py`, `NOPT=3`:
+  - after the rounds, every structure's and restart's best patch is in a pool;
+  - if the best loss is above `POOR` (1.0), 4 extra restarts run around the two best structures first;
+  - option 1 is the best patch; options 2 and 3 are the most *different* patches within +25% of the best loss, by greedy farthest-point on a sound-character descriptor (wave, brightness, grit = distortion/crush/FM, noise level, attack, tonal vs noise-led);
+  - each option gets its own 48 kHz LM polish and simplification;
+  - options are re-ranked by final loss, so option 1 stays the default.
+- `make_pick.py`: a blind page with options A/B/C shuffled per take, "closest to what the voice was imitating" (or none), a 1–5 rating and a note. The export includes the option tags.
+- `prefs.py`: each pick is "chosen beats the other two". Two models are learned with Bradley–Terry and L2 priors:
+  - the feature-loss weights, pulled towards the defaults;
+  - a style vector over the descriptors, pulled towards 0.
+
+  The check is leave-one-out: train on all picks but one and predict the held-out pick, against "lowest loss wins" (option 1) and chance (1/3). In the app the learned weights would go into `featW`, and the style vector would bias which structures and options are tried first. The next step is conditioning on the take's own character (pitched/percussive/bright), so "this kind of noise" maps to "the sound this user means".
+
 ## 6. Code compactness vs fidelity
 
 ### 6.1 What others found

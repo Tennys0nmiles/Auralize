@@ -266,6 +266,22 @@ def segment_notes(f0_st, voiced, t, env_db, env_t, tol=0.6, min_plateau=0.08, mi
         if (j - i + 1) * dt >= min_plateau:
             plats.append([i, j, float(np.median(vals))])
         i = j + 1
+    # a plateau that contains a deep loudness dip (re-articulated "da da" on one pitch) is split at the dip
+    split = []
+    for a, b, m in plats:
+        ta, tb = t[a], t[b] + dt
+        sel = (env_t >= ta) & (env_t <= tb); e = env_db[sel]; et = env_t[sel]
+        cuts = []
+        for k in range(2, len(e) - 2):
+            if e[k] <= e[k - 1] and e[k] <= e[k + 1] and e[:k].max() - e[k] > 12 and e[k:].max() - e[k] > 12:
+                if not cuts or et[k] - cuts[-1] > min_plateau:
+                    cuts.append(et[k])
+        bounds = [a] + [int(np.searchsorted(t, c)) for c in cuts] + [b + 1]
+        for i0, i1 in zip(bounds[:-1], bounds[1:]):
+            if (i1 - i0) * dt >= min_plateau * 0.75:
+                v = sm[i0:i1]; v = v[~np.isnan(v)]
+                if len(v): split.append([i0, i1 - 1, float(np.median(v)), True])
+    plats = [[a, b, m] for a, b, m, _ in split] if split else plats
     if len(plats) < 2:
         return []
 
@@ -280,11 +296,27 @@ def segment_notes(f0_st, voiced, t, env_db, env_t, tol=0.6, min_plateau=0.08, mi
         trans = (a1 - b0) * dt
         gap = np.any(np.isnan(st[b0 + 1:a1])) and np.sum(np.isnan(st[b0 + 1:a1])) * dt > 0.05
         step = abs(m1 - m0) >= min_step and trans <= max_trans
-        if step or gap or dip(t[b0], t[a1]):
+        if step or gap or dip(t[(a0 + b0) // 2], t[(a1 + b1) // 2]):  # look from mid-plateau to mid-plateau
             notes[-1][2] = (t[b0] + dt + t[a1]) / 2 if not gap else t[b0] + dt
             notes.append([m1, (t[b0] + dt + t[a1]) / 2 if not gap else t[a1], t[b1] + dt])
         else:  # same note (drift or glide): extend
             notes[-1][2] = t[b1] + dt
+    # where neighbouring notes are separated by a quiet gap (> 15 dB below both), end/start the notes at
+    # the gap edges so the pattern gets a rest there instead of playing through
+    for i in range(len(notes) - 1):
+        c = notes[i][2]
+        sel = (env_t >= c - 0.08) & (env_t <= c + 0.08)
+        e, et = env_db[sel], env_t[sel]
+        if len(e) < 5: continue
+        k = int(np.argmin(e)); lo = e[k]
+        if e[:k + 1].max() - lo > 15 and e[k:].max() - lo > 15:
+            q = e < lo + 0.5 * (min(e[:k + 1].max(), e[k:].max()) - lo)
+            g0 = k
+            while g0 > 0 and q[g0 - 1]: g0 -= 1
+            g1 = k
+            while g1 < len(e) - 1 and q[g1 + 1]: g1 += 1
+            if et[g1] - et[g0] > 0.015:
+                notes[i][2] = float(et[g0]); notes[i + 1][1] = float(et[g1])
     return [tuple(n) for n in notes] if len(notes) >= 2 else []
 
 
@@ -344,7 +376,7 @@ def plan(x, sr, info, yin):
     structs = []
     if pitched:
         for w in ['sine', 'triangle', 'sawtooth', 'square']:
-            structs.append(Structure(wave=w, noise=True, click=sharp or bool(note_rel), ranges=ranges, notes=note_rel))
+            structs.append(Structure(wave=w, noise=True, click=sharp and not note_rel, ranges=ranges, notes=note_rel))
         # no single-event fallback when clear notes were found: a slide scores almost as well on the pitch
         # term but sounds wrong (owner, listening round 1)
     else:
