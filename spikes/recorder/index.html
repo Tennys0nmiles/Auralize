@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Auralize voice calibration</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#fbfaf7;--fg:#1d1d1b;--mut:#6b6a66;--line:#e2e0da;--card:#fff;--acc:#2f6f5e;--bad:#b3261e}
+@media (prefers-color-scheme: dark){:root{--bg:#151514;--fg:#ecebe7;--mut:#a3a19b;--line:#33322f;--card:#1e1e1c;--acc:#6fc2a8;--bad:#f2b8b5}}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif;max-width:900px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:4px 0} h2{font-size:17px;margin:22px 0 6px} .mut{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:8px 0;display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center}
+button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+button.rec{border-color:var(--acc)} button:disabled{opacity:.5;cursor:default}
+.status{font-size:13px;color:var(--mut);grid-column:1/3} .bad{color:var(--bad)} .ok{color:var(--acc)}
+audio{height:32px;max-width:100%} input[type=text]{font:inherit;padding:4px 6px;width:min(320px,100%)}
+#meter{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:6px} #meter>div{height:100%;width:0;background:var(--acc)}
+</style></head><body>
+<h1>Voice calibration + your imitations</h1>
+<p class="mut">About 1 minute for the calibration, then as many imitations as you like. Use your normal mic (laptop or headset)
+in your normal room. <b>Headphones recommended</b> for the two click prompts. Everything is saved locally to the SSD.</p>
+<p>Session: <input type="text" id="session"> <button id="init">Enable microphone</button></p>
+<div id="micinfo" class="mut"></div><div id="meter"><div></div></div>
+
+<h2>1 · Calibration</h2>
+<div id="calib"></div>
+<h2>2 · Your imitations (test set)</h2>
+<p class="mut">Imitate synth sounds the way you would in the app: a laser zap, a deep 808, a wobble bass, a bright pluck, a pad
+swell, a riser… Type what you were going for first. That label is what we compare the fit against.</p>
+<div id="imit"></div>
+<p><button id="more">+ another imitation</button></p>
+
+<script>
+const BPM = 90;
+const CALIB = [
+  {id:'silence', text:'Stay quiet (room and mic noise)', sec:3},
+  {id:'ooh', text:'Sing a steady "ooh" at a comfortable pitch', sec:3},
+  {id:'eee', text:'Sing a steady "eee" at the same pitch', sec:3},
+  {id:'ahh', text:'Sing a steady "ahh" at the same pitch', sec:3},
+  {id:'mmm', text:'Hum a steady "mmm"', sec:3},
+  {id:'hhh', text:'Breathe out a steady "hhhh" (no pitch)', sec:3},
+  {id:'siren', text:'Slow siren: glide from your lowest to your highest comfortable note', sec:5},
+  {id:'steady', text:'Hold one "aah" as steady as you can (no wobble)', sec:4},
+  {id:'ta', text:'"ta ta ta ta" on the beat: 4 clicks count-in, then 4 "ta"s with the clicks', sec:0, click:true},
+  {id:'ma', text:'"ma ma ma ma" on the beat: 4 clicks count-in, then 4 "ma"s with the clicks', sec:0, click:true},
+];
+const $ = (s) => document.querySelector(s);
+const d = new Date(), pad = (n) => String(n).padStart(2, '0');
+$('#session').value = `owner-${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
+let ctx, node, settings = {}, chunks = [], capturing = null, meta = {prompts: {}};
+
+const WORKLET = `class Cap extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage({t:currentTime,d:c.slice(0)});return true}}registerProcessor('cap',Cap);`;
+
+$('#init').onclick = async () => {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1}});
+    ctx = new AudioContext(); // device rate (Firefox refuses a mic source at a different rate)
+    await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], {type: 'text/javascript'})));
+    const src = ctx.createMediaStreamSource(stream);
+    node = new AudioWorkletNode(ctx, 'cap');
+    src.connect(node);
+    const mute = ctx.createGain(); mute.gain.value = 0; node.connect(mute).connect(ctx.destination);
+    node.port.onmessage = (e) => onChunk(e.data);
+    settings = stream.getAudioTracks()[0].getSettings();
+    const off = (k) => settings[k] === false ? '<span class="ok">off</span>' : `<span class="bad">${settings[k]}</span>`;
+    $('#micinfo').innerHTML = `Mic: ${settings.deviceId ? 'ok' : '?'} · ${ctx.sampleRate} Hz · echo cancellation ${off('echoCancellation')} · noise suppression ${off('noiseSuppression')} · auto gain ${off('autoGainControl')}`;
+    meta.sampleRate = ctx.sampleRate; meta.trackSettings = settings; meta.userAgent = navigator.userAgent;
+    $('#init').disabled = true;
+    document.querySelectorAll('button.rec').forEach((b) => (b.disabled = false));
+  } catch (e) { $('#micinfo').innerHTML = `<span class="bad">Microphone error: ${e.message}</span>`; }
+};
+
+let lastPeak = 0;
+function onChunk({t, d}) {
+  let p = 0; for (let i = 0; i < d.length; i++) p = Math.max(p, Math.abs(d[i]));
+  lastPeak = Math.max(p, lastPeak * 0.9);
+  $('#meter>div').style.width = Math.min(100, lastPeak * 100) + '%';
+  if (capturing && t + d.length / ctx.sampleRate >= capturing.t0 && t < capturing.t1) chunks.push({t, d});
+}
+
+function clickAt(time, accent) {
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.frequency.value = accent ? 1500 : 1000;
+  g.gain.setValueAtTime(0.0001, time); g.gain.exponentialRampToValueAtTime(0.5, time + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, time + 0.04);
+  o.connect(g).connect(ctx.destination); o.start(time); o.stop(time + 0.05);
+}
+
+function wav16(samples, sr) {
+  const b = new ArrayBuffer(44 + samples.length * 2), v = new DataView(b);
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, samples.length * 2, true);
+  for (let i = 0; i < samples.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, samples[i])) * 32767, true);
+  return b;
+}
+
+async function record(p, card) {
+  const st = card.querySelector('.status'), btn = card.querySelector('button');
+  const session = $('#session').value.trim();
+  if (p.label !== undefined) { p.label = card.querySelector('input').value.trim(); if (!p.label) { st.innerHTML = '<span class="bad">Type what you are imitating first.</span>'; return; } }
+  btn.disabled = true; chunks = [];
+  const beat = 60 / BPM, start = ctx.currentTime + 0.5;
+  let t0 = start, t1, clicks = [];
+  if (p.click) {
+    for (let k = 0; k < 8; k++) { clickAt(start + k * beat, k % 4 === 0); clicks.push(+(k * beat).toFixed(4)); }
+    t1 = start + 8 * beat + 0.6;
+    st.textContent = 'count-in…';
+    setTimeout(() => (st.textContent = 'now!'), (0.5 + 4 * beat) * 1000);
+  } else {
+    clickAt(start - 0.25, true); // a short cue beep before the take
+    t1 = start + p.sec;
+    st.textContent = 'recording…';
+  }
+  capturing = {t0, t1};
+  await new Promise((r) => setTimeout(r, (t1 - ctx.currentTime + 0.15) * 1000));
+  capturing = null;
+  const sr = ctx.sampleRate, n = Math.round((t1 - t0) * sr), out = new Float32Array(n);
+  for (const c of chunks) {
+    const off = Math.round((c.t - t0) * sr);
+    for (let i = 0; i < c.d.length; i++) { const j = off + i; if (j >= 0 && j < n) out[j] = c.d[i]; }
+  }
+  let peak = 0; for (const x of out) peak = Math.max(peak, Math.abs(x));
+  const name = p.id;
+  await fetch(`/save?session=${encodeURIComponent(session)}&name=${encodeURIComponent(name)}`, {method: 'POST', body: wav16(out, sr)});
+  meta.prompts[name] = {text: p.text, seconds: +(t1 - t0).toFixed(3), label: p.label, clickTimes: p.click ? clicks : undefined,
+                        countIn: p.click ? 4 : undefined, bpm: p.click ? BPM : undefined, peak: +peak.toFixed(3), recordedAt: new Date().toISOString()};
+  await fetch(`/meta?session=${encodeURIComponent(session)}`, {method: 'POST', body: JSON.stringify(meta, null, 1)});
+  const warn = peak > 0.99 ? ' <span class="bad">clipped, move back a little and redo</span>' : peak < 0.03 ? ' <span class="bad">very quiet, move closer and redo</span>' : ' <span class="ok">saved</span>';
+  st.innerHTML = `peak ${peak.toFixed(2)}${warn} <audio controls src="/rec/${session}/${name}.wav?${Date.now()}"></audio>`;
+  btn.textContent = 'Redo'; btn.disabled = false;
+}
+
+function addCard(where, p) {
+  const c = document.createElement('div'); c.className = 'card';
+  c.innerHTML = `<div>${p.label !== undefined ? `<input type="text" placeholder="what are you imitating? e.g. laser zap">` : p.text}</div>
+    <button class="rec" ${ctx ? '' : 'disabled'}>Record</button><div class="status"></div>`;
+  c.querySelector('button').onclick = () => record(p, c);
+  where.appendChild(c);
+}
+CALIB.forEach((p) => addCard($('#calib'), p));
+let ni = 0;
+const addImit = () => { ni++; addCard($('#imit'), {id: `imit_${String(ni).padStart(2, '0')}`, text: 'imitation', sec: 4, label: ''}); };
+for (let i = 0; i < 6; i++) addImit();
+$('#more').onclick = addImit;
+</script>
+</body></html>
