@@ -158,15 +158,11 @@ def rhythm(x, bpm=None, bars=None, countin=True, latency=0.0, params=None):
     grid = bool(bpm and bars)
     dur = len(xw) / SR - offset
     if grid:
+        import rquant
         step = 60.0 / bpm / 4; n = bars * 16
-        ts = np.array([h['t'] for h in hits])
-        if len(ts):  # align the grid phase to this take (+-80 ms), as for melodies
-            shifts = np.arange(-0.08, 0.0801, 0.005)
-            sh = float(shifts[int(np.argmin([np.sum(np.abs((ts - s) / step - np.round((ts - s) / step))) for s in shifts]))])
-        else:
-            sh = 0.0
-        for h in hits:
-            h['step'] = int(round((h['t'] - sh) / step))
+        pos = rquant.quantise([h['t'] for h in hits], step) if hits else []   # metrical-prior Viterbi (see rquant.py)
+        for h, s_ in zip(hits, pos):
+            h['step'] = s_
         hits = [h for h in hits if 0 <= h['step'] < n]
         lines = []
         for c in CLASSES:

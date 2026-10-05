@@ -43,6 +43,9 @@ tr.click{cursor:pointer} tr.click:hover{background:var(--bg)} details summary{cu
       <span id="status" class="mut">Enable the mic with the first recording. Bars = 0 means free timing.</span>
     </div>
     <p class="help" id="modehelp"></p>
+    <div class="row" id="teach" hidden><span class="mut">Teach it your sounds (4–6 hits each, then press the button again to stop):</span>
+      <button class="b" data-cls="kick">Teach kick</button><button class="b" data-cls="snare">Teach snare</button><button class="b" data-cls="hat">Teach hat</button>
+      <span id="teachmsg" class="mut"></span></div>
   </div>
   <div class="card" id="result" hidden>
     <div class="row" style="justify-content:space-between"><strong id="rtitle"></strong><span class="mut" id="rmeta"></span></div>
@@ -89,7 +92,7 @@ function setTab(t) {
   tab = t; document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
   $('#view-rec').hidden = t === 'history'; $('#view-history').hidden = t !== 'history';
   if (t === 'history') return loadHistory();
-  $('#modehelp').textContent = HELP[t];
+  $('#modehelp').textContent = HELP[t]; $('#teach').hidden = t !== 'rhythm';
   if (!result || result.mode !== t) { $('#result').hidden = true; $('#fb').hidden = true; }
   buildFeedback();
 }
@@ -142,6 +145,22 @@ async function record() {
   show(r);
 }
 $('#recbtn').onclick = record;
+// teach: record free-running hits of one drum sound; each detected hit becomes a labelled example
+let teaching = null;
+document.querySelectorAll('#teach button').forEach((b) => b.onclick = async () => {
+  await initMic();
+  if (teaching) { capturing.t1 = ctx.currentTime; return; }
+  teaching = b.dataset.cls; chunks = []; const start = ctx.currentTime + 0.2; capturing = { t0: start, t1: null };
+  b.classList.add('on'); $('#teachmsg').textContent = `make your ${teaching} sound 4–6 times, then press again`;
+  await new Promise((res) => { const iv = setInterval(() => { if (capturing.t1 != null && ctx.currentTime > capturing.t1 + 0.1) { clearInterval(iv); res(); }
+    if (ctx.currentTime - start > 15) capturing.t1 = ctx.currentTime; }, 50); });
+  const sr = ctx.sampleRate, N = Math.round((capturing.t1 - start) * sr), x = new Float32Array(N);
+  for (const c of chunks) { const off = Math.round((c.t - start) * sr); for (let i = 0; i < c.d.length; i++) { const j = off + i; if (j >= 0 && j < N) x[j] = c.d[i]; } }
+  capturing = null; b.classList.remove('on');
+  const r = await fetch('/api/teach?cls=' + teaching, { method: 'POST', body: wav16(x, sr) }).then((r) => r.json());
+  $('#teachmsg').textContent = r.error ? 'error: ' + r.error : `added ${r.added} ${r.cls} hits · examples so far: kick ${r.counts.kick}, snare ${r.counts.snare}, hat ${r.counts.hat}`;
+  teaching = null;
+});
 
 // ------------------------------------------------------------------ result view
 function show(r) {

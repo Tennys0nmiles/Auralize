@@ -132,17 +132,14 @@ def line_events(xw, sr, bpm, bars, offset):
             end = a + (np.argmax(seg < seg.max() - 25) if np.any(seg < seg.max() - 25) else len(seg)) * lh / sr
             events.append(dict(midi=None, t0=a - offset, t1=min(b, end) - offset))
         kind = 'hits'
-    if bpm:  # quantise to 16ths, after aligning the grid phase to this take's onsets (+-80 ms)
+    if bpm:  # quantise to 16ths: Viterbi with a metrical prior + IOI consistency + phase search (rquant)
+        import rquant
         step = 60 / bpm / 4; nsteps = bars * 16
-        ons = np.array([ev['t0'] for ev in events])
-        if len(ons):
-            shifts = np.arange(-0.08, 0.0801, 0.005)
-            cost = [np.sum(np.abs((ons - sh) / step - np.round((ons - sh) / step))) for sh in shifts]
-            sh = float(shifts[int(np.argmin(cost))])
-            for ev in events: ev['t0'] -= sh; ev['t1'] -= sh
+        events = sorted(events, key=lambda e: e['t0'])
+        pos = rquant.quantise([ev['t0'] for ev in events], step) if events else []
         q = []
-        for ev in events:
-            s0 = int(round(ev['t0'] / step)); s1 = max(s0 + 1, int(round(ev['t1'] / step)))
+        for ev, s0 in zip(events, pos):
+            s1 = max(s0 + 1, int(round(ev['t1'] / step + (s0 - ev['t0'] / step))))
             if 0 <= s0 < nsteps:
                 q.append(dict(ev, s0=s0, s1=min(s1, nsteps)))
         q.sort(key=lambda e: e['s0'])

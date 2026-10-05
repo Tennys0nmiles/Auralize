@@ -172,6 +172,15 @@ class H(BaseHTTPRequestHandler):
                 assert SAFE.match(tid)
                 with LOCK:
                     return self._send(200, run(tid, r.get('mode', 'melody'), r))
+            if u.path == '/api/teach':  # record one drum sound a few times -> stored as labelled examples for the k-NN
+                cls = q.get('cls', 'kick'); assert cls in A.CLASSES
+                y, sr = sf.read(io.BytesIO(body), always_2d=True); x = y.mean(1)
+                y22 = resample_poly(x, 22050, sr)
+                on = A.onsets_superflux(y22)
+                fs = [A.hit_features(y22[int(t * 22050):int((t + 0.15) * 22050)]) for t in on]
+                for f in fs: A.add_example([round(float(v), 4) for v in f], cls)
+                X, yl = A.load_examples()
+                return self._send(200, dict(added=len(fs), cls=cls, counts={c: yl.count(c) for c in A.CLASSES}))
             if u.path == '/api/feedback':
                 r = json.loads(body); r['saved_at'] = time.strftime('%Y-%m-%d %H:%M:%S')
                 with open(f'{LAB}/feedback.jsonl', 'a') as fh:

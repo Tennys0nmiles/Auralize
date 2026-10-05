@@ -1,0 +1,36 @@
+"""Rhythm quantisation to a 16th grid with a metrical prior (beat > 8th > 16th), consistent inter-onset intervals and
+a global phase search (Viterbi). Compact version of session 2's dp_quant (spikes/rhythm-quant/quant_sim.py), straight
+grid only. quantise(onsets_s, step_s) -> list of 16th-step positions (strictly increasing)."""
+import numpy as np
+
+# -log prior by position within a beat (16th index 0..3): beat, 16th, 8th, 16th
+PRIOR = -np.log(np.array([0.40, 0.08, 0.25, 0.10]))
+
+
+def quantise(t, step, sigma=0.035, offsets=np.arange(-0.08, 0.0801, 0.01), prior_w=1.0, ioi_w=1.0, reach=3):
+    t = np.asarray(t, float)
+    if len(t) == 0:
+        return []
+    best = (np.inf, None)
+    for off in offsets:
+        x = (t - off) / step
+        cands = [np.arange(max(0, int(round(xi)) - reach), int(round(xi)) + reach + 1) for xi in x]
+        V = [((x[0] - cands[0]) * step / sigma) ** 2 + prior_w * PRIOR[cands[0] % 4]]
+        B = [None]
+        for n in range(1, len(x)):
+            c, pc = cands[n], cands[n - 1]
+            absc = ((x[n] - c) * step / sigma) ** 2 * 0.5 + prior_w * PRIOR[c % 4]
+            # transition: strictly increasing positions, IOI consistency
+            dp = c[:, None] - pc[None, :]
+            ioi = ((((x[n] - x[n - 1]) - dp) * step) / (sigma * 1.2)) ** 2 * ioi_w
+            tot = V[-1][None, :] + ioi
+            tot[dp <= 0] = np.inf
+            j = np.argmin(tot, axis=1)
+            V.append(tot[np.arange(len(c)), j] + absc); B.append(j)
+        k = int(np.argmin(V[-1])); cost = V[-1][k]
+        if cost < best[0]:
+            path = [cands[-1][k]]
+            for n in range(len(x) - 1, 0, -1):
+                k = B[n][k]; path.append(cands[n - 1][k])
+            best = (cost, path[::-1])
+    return [int(p) for p in best[1]]
