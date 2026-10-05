@@ -203,6 +203,20 @@ matrices and correlating?":
 
 ---
 
+## 5b. Optional text hints ("techno synth", "heavy bass, low bit depth, crunchy")
+
+You can type a short description with a take. **By default the box is empty and nothing
+changes.** If you fill it in:
+- an AI model, if you've set one up, or a built-in word list if not, turns the text into
+  rules like "role = bass, low register, add bit-crushing and distortion, only synth presets";
+- those rules **narrow** what the audio analysis considers: which templates Replicate tries,
+  which effects it may add (Strudel has `crush`, `coarse` and `distort` for "crunchy"), which
+  preset families and drum kits are candidates;
+- **the audio still decides the details**: timing, notes and the final numbers come from
+  measuring your recording, never from the text.
+
+Details: [APPROACH.md §5](APPROACH.md).
+
 ## 6. The engine underneath (why "desktop app" and "Chromium" keep coming up)
 
 - Strudel plays sound through the browser's audio engine (Web Audio).
@@ -244,7 +258,7 @@ matrices and correlating?":
 |---|---|---|---|---|
 | — | **Record your test set** | ~45–60 min, protocol in [PROTOTYPE.md §4](PROTOTYPE.md) | do it before the prototype | every success/fail judgement uses it |
 | D11 | **Desktop (Electron) vs lighter desktop (Tauri) vs webpage** | Electron: same sound everywhere, ~100 MB download. Tauri: ~10 MB but each OS has a different audio engine. Web: no install, Chromium-only guarantee | Electron, with the core kept browser-compatible | packaging only; the research and plan don't change |
-| D12 | **Patent check before a commercial release** | ignore / design-around only / lawyer | design-around now (already done), lawyer before any commercial release with beatbox drums | only matters for release |
+| D12 | **Patents** | — | low risk: the drum design uses no neural network, so it avoids both patents' specific claims; optional attorney check before a *commercial* release | nothing for now |
 | D13 | **Report the engine bug to Strudel's maintainers** | yes / no | yes, a short human-written report with the tiny reproduction | public post under your name |
 | D14 | **How close must Replicate sound?** | decided by a listening test in the prototype | let the test decide; fallbacks are "sample + Strudel effects" or "custom synth" | whether Replicate stays pure code |
 | D7/D8 | How mic results are inserted; where projects live | auto-insert with undo; local folders | as listed | later UI work |

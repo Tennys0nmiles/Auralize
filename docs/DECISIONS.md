@@ -21,6 +21,7 @@ a recommendation. **These are the owner's calls**; recommendations are only inpu
 | L12 | Defaults accepted: amateur voices on laptop or headset mics in normal rooms; the user picks the mode (auto-detection is a nice-to-have); zero-shot first, improved by optional per-user calibration and corrections. | 2026-10-05 |
 | L13 | Heavy compute may use Runpod (prepaid credit); each pod is announced first with purpose, GPU, runtime and cost. | 2026-10-05 |
 | L14 | The project lives in a **private GitHub repo**, `Tennys0nmiles/Auralize`. | 2026-10-05 |
+| L15 | **Optional text hints** for Replicate and Perform matching ("drums", "techno synth", "heavy bass, low bit depth, crunchy"). An LLM (if configured) or a built-in keyword/CLAP fallback turns the hint into constraints that narrow the deterministic audio analysis. Off by default; without a hint the pipeline works from audio alone. Design: [APPROACH.md §5](APPROACH.md). | 2026-10-05 |
 
 Consequences of L5 + L7 for the old open decisions: **D1** (web vs app) → app (L7);
 **D3** (audio backend) → superdough (L5); **D4** (sound names) → Strudel's names;
@@ -42,12 +43,20 @@ Consequences of L5 + L7 for the old open decisions: **D1** (web vs app) → app 
 **Recommendation: Electron**, because Replicate depends on search renders sounding exactly
 like playback. Owner to confirm.
 
-### D12. Patent review before a commercial release — OPEN
-Two active US patents touch Perform-drums (Bace US 11,978,473; ByteDance US 12,437,735).
-The recommended design (DSP onsets + k-NN calibration on generic embeddings) avoids their
-literal claim elements as read by us, but that is not legal advice.
-**Recommendation:** keep the design as above; get a patent attorney's opinion before any
-commercial or public release that includes Perform-drums.
+### D12. Patents — LOW RISK, design-around already in place
+Patents cover the specific combination in their claims, not generic techniques. The two
+relevant US patents each need a specific neural element:
+- Bace US 11,978,473: a CNN whose input layer is sized to the user's recorded sounds.
+- ByteDance US 12,437,735: a network trained on beatbox audio that outputs an activation
+  map of hit times.
+
+Auralize's drum pipeline uses DSP onsets, hand-crafted features and k-NN, with no neural
+network, which is also the variant that measured best. It therefore doesn't contain either
+claim's elements (our reading, not legal advice). Writing the code ourselves would *not*
+by itself avoid a patent; avoiding the claimed elements does. The constraint only bites if
+we later want one of those two neural designs.
+**Recommendation:** keep the design; optionally get a short attorney opinion before a
+*commercial* release; not needed for a free/open-source release.
 
 ### D13. Report the offline-render determinism bug upstream? — OPEN
 We found that superdough's `ended`-event cleanup races `OfflineAudioContext` rendering

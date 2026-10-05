@@ -79,5 +79,36 @@ Objective: STFT loss, log-mel L1, f0 cents, envelope correlation, code size, tim
 
 **Recommendation:** I1 + I2 combined into a top-3 suggestion list (default = top-1), with I4 re-weighting over time. Presets: Strudel GM soundfonts (clean banks first), VCSL, drum-machine banks loaded from their CDN, user packs. Evaluate with the VocalSketch name-stimulus imitations and a choice log.
 
-## 5. Text and voice prompts (secondary)
+## 5. Optional text hints for Replicate and instrument matching (owner request, L15)
+
+The user can add a short description to a take, e.g. "drums", "techno synth", "heavy bass sound, low bit depth, crunchy". **Empty by default:** without a hint, everything works from the audio alone, as above.
+
+**Principle: the hint narrows the search; the audio decides.** Measurements (timing, pitch, loudness, spectrum) are never overridden by text. The hint only changes *which* candidates are considered and where the search starts.
+
+**How it works:**
+1. **Parse the hint into a structured constraint object** (a fixed JSON schema, validated):
+   ```json
+   { "role": "bass", "families": ["synth bass"], "register": "low",
+     "character": ["crunchy", "lo-fi"], "effects": {"crush": [3, 6], "distort": [0.3, 0.8]},
+     "templates": ["saw+sub", "square+sub"], "exclude": ["pads", "acoustic"] }
+   ```
+2. **Parsers, in order of preference:**
+   - **an LLM, if one is configured** (provider-agnostic: BYOK, a local model, or the manual copy-paste mode). It only fills the schema; it never writes code or numbers that bypass the search.
+   - **a built-in, LLM-free fallback**: a vocabulary table mapping common words to constraints ("crunchy / bitcrushed / lo-fi" → `crush`, `coarse`, `distort`; "sub / heavy / low" → low register and low-pass ranges; "techno" → drum-machine banks such as TR-909 and saw/square leads), plus **CLAP text–audio similarity** (local ONNX, ~63 ms per 10 s, Apache-2.0) to score presets against the free-text hint.
+3. **Use the constraints:**
+
+   | Where | Effect of a hint |
+   |---|---|
+   | Routing | "drums" forces the drum pipeline; "bass"/"lead" picks the melody pipeline and target register |
+   | Replicate | Restricts the structure loop to matching templates; adds effect layers the analysis wouldn't propose (e.g. `.crush(4).distort(.5)` for "crunchy"); narrows parameter ranges for CMA-ES. The spectrogram score still picks the final values |
+   | Instrument choice | Filters the candidate presets (families, banks, exclusions) before render-and-compare; adds a CLAP text-similarity term to the ranking |
+   | Drum kit choice | "techno" / "808" / "acoustic" narrows the bank list |
+
+4. **Conflicts:** if the hint and the audio disagree badly (e.g. "drums" on a sustained sung vowel), show both readings and let the user choose. Don't silently trust either.
+
+**Strudel already has the vocabulary for many hints:** `crush` (bit depth), `coarse` (sample-rate reduction), `distort`, `shape`, `lpf`/`hpf` with envelopes, `room`, `delay`, `phaser`, `ftype("ladder")`, `supersaw`, drum-machine banks. So most hints map to existing controls.
+
+**Evaluation:** the same takes with and without hints, measuring whether the hint raises the user's acceptance rate (top-1 / top-3 choice) and the listening score. Plus a hint-robustness check: vague or wrong hints must not make results worse than no hint.
+
+## 6. Text and voice prompts (secondary)
 Unchanged in spirit from the pre-pivot design: an optional, provider-agnostic LLM edits code through validated operations, with a manual copy-paste mode. Not part of the first prototype.
