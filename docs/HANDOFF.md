@@ -1,5 +1,124 @@
 # Session handoff
 
+## Session 3 status (2026-10-05, paused for the night) — read this first
+Owner stopped for the night mid-session. Everything below is committed; big files are on the SSD.
+
+### Done this session
+- **Step A, fast scoring:** in-page JS loss, cached targets, 24 kHz, pipelined; 4–5× faster.
+  research/04 §5.7.
+- **Step B, synth-target Replicate (L8):**
+  - imitation-feature loss (loudness, pitch contour with octave fix, relative and absolute brightness, flatness, attack);
+  - synth-only templates;
+  - lockstep CMA-ES with restarts, then LM polish and a 48 kHz final stage;
+  - greedy simplification;
+  - note segmentation with rests, vibrato caps, clip-edge handling, protected bends;
+  - **3 options per take**, with extra restarts when a fit is poor.
+
+  research/04 §5.8–5.10.
+- **Listening rounds:**
+
+  | page | ratings file | result |
+  |---|---|---|
+  | preview | `listen_round1_preview.json` | mean 3.6 |
+  | final | `listen_round1_final.json` | mean 4.3 |
+  | v4 | `listen_round2_v4.json` | mean 4.0 |
+  | 3-option picks | `picks_round3_v5.json` | the lowest-loss option was picked only 3/9 times; owner liked the spread but found several pairs too similar |
+
+  All files are in `spikes/render-poc/results/`. `prefs.py` predicts 4/9 held-out picks, against 3/9 for "lowest loss wins" (too few picks to conclude).
+- **Runpod works:**
+  - The key is the Runpod plugin's OAuth token in `~/.claude-amiles/.credentials.json`, used with the v2 REST API. Recipe in `spikes/runpod/README.md`; the memory file has it too.
+  - The blank `~/.runpod/config.toml` was deleted at the owner's request.
+  - One cpu3c 32-vCPU pod ran for ~15 min ($0.24) and was deleted. Balance $10.83.
+- **L16, per-user voice calibration:** decision logged, and a local recorder built (`spikes/recorder/`).
+  - Start it with `python3 spikes/recorder/server.py`, then open http://127.0.0.1:8765.
+  - It records with AEC/NS/AGC off and offers bar-length takes at a BPM with a 1-bar count-in.
+  - The owner recorded session **`/mnt/data/Auralize/recordings/owner-20261005-0608/`**:
+    - full calibration: silence, ooh, eee, ahh, mmm, hhh, siren, steady, ta, ma;
+    - **7 labelled imitations:**
+      1. "lazer/buzzy synth" (2 bars at 90 BPM)
+      2. "thumping bass synth" (2 bars)
+      3. "wowowow spacey synth, high" (2 bars)
+      4. "splunky funky goopy sound" (free 4 s)
+      5. "machine gun rapid 'krrr' just breath" (1 bar)
+      6. "whistle notes/flute/whistley synth" (2 bars)
+      7. "warping sounding synth" (2 bars)
+
+      `meta.json` holds the click times, BPM and bars.
+- **Timbre-word reference library, round 1:** 18 words × 3 patches.
+  `/mnt/data/Auralize/renders/words_v1/words.html`, sources in `spikes/descriptors/`.
+  **Waiting on the owner's picks.**
+
+### Next, in this order (the owner wants to listen and test after each significant step)
+1. **Word library:** ingest the owner's picks (they paste JSON). Save them to `spikes/descriptors/picks_v1.json`. Round 2 varies around the winners and re-interprets words marked "none".
+2. **Calibration profile** from `owner-20261005-0608`:
+   - brightness scale: harmonic brightness from ooh to eee (ahh as the midpoint);
+   - noisiness scale: flatness from mmm to hhh;
+   - pitch range from the siren;
+   - natural jitter/drift from the steady note, used as the vibrato and bend threshold;
+   - timing offset and spread from ta/ma against the click times (beats 5–8 after the count-in);
+   - attack scale from ta to ma;
+   - noise floor from the silence take.
+3. **Person-relative features:**
+   - map the take's brightness and noisiness positions in the user's own range onto synth ranges, by passing target values and scales into `featLoss` (e.g. `absBright`, `centScale`);
+   - vibrato/bend thresholds come from the steady-note baseline.
+4. **Long-take pipeline** for 1–8-bar lines:
+   - trim the count-in using `clickTimes`, then segment notes/hits across the line;
+   - quantise to the BPM grid with the measured latency offset;
+   - emit bar-based Strudel code (1 cycle = 1 bar, `setcps(bpm/60/4)`), readable mini-notation;
+   - fit the patch on 1–3 representative note units (medoid), then render the full line once for the final check;
+   - unpitched lines (the "krrr" machine gun) → hit patterns.
+5. **Option diversity:**
+   - enforce a minimum descriptor distance;
+   - when the pool lacks variety, generate constrained variants (darker, brighter, grittier, softer attack);
+   - notes and rhythm stay identical across options;
+   - no note splitting on short percussive hits (the kick "discrete switch" complaint).
+6. **Run on the owner's 7 imitations:** a 3-option pick page, with vs without calibration. Feed the picks to `prefs.py`.
+7. **Speed** (laptop 14–134 s per sound; goal: first draft 1–2 s, refined 5–10 s):
+   - show the round-1 best early;
+   - worklet effects only when analysis or a text hint asks;
+   - prune structures;
+   - start the LM earlier;
+   - optionally a pod for batch runs.
+8. **Then Step C** (unit-based instrument matching, SESSION3_PROMPT.md §4).
+9. **Loose ends:**
+   - the AVP Fixed-subset classification;
+   - the f0 timing table;
+   - D13 upstream bug report (owner's call);
+   - stereo (A2DP) silence on the owner's WH-1000XM4: a system issue; mono HFP works and is in use.
+
+### Owner preferences learned this session
+- **Listening and process:**
+  - listening tests at every significant step;
+  - always 3 options, *decently varied*, with notes and rhythm preserved;
+  - picks should tune the fitter (`prefs.py`).
+- **Sound:**
+  - no forced consonant clicks; the natural note is fine;
+  - repeated same-pitch "da da" must stay separate notes;
+  - drums from voice are fine as "the synth the voice imitated", not real drums.
+- **Scope:**
+  - the real use case is **lines of a track (1+ bars)**, not 1-second clips;
+  - brightness etc. are only imitated relative to the user's own voice, hence calibration.
+- **Housekeeping:**
+  - watch token use;
+  - avoid subagents unless asked;
+  - commit and push as you go.
+
+### Where things are
+- **Working copy of the search code:** `/mnt/data/Auralize/ext/render-poc/` (has node_modules and dist).
+  Synced into `spikes/render-poc/`. Rebuild the bundle with `node build.mjs` (Node 22: `/mnt/data/Auralize/ext/node22/bin`).
+- **Key scripts:**
+  - `score-server.mjs` + `fastfit.py`: the K-page render+score server and its client;
+  - `synthtpl.py`: templates, analysis and note segmentation;
+  - `step_b.py`: the search; env K, K48, RESTARTS, NOPT, POOR, R1/R2/R3, SRC, OUT, ONLY;
+  - `make_pick.py`, `make_listen.py`, `prefs.py`.
+- **Results folders:** `/mnt/data/Auralize/renders/{step_a, step_b_local, step_b_final, step_b_v3, step_b_v4, step_b_v5, pod1, words_v1}`.
+- **Run Python drivers** with `OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1`. Local runs use 4 pages at nice 10.
+- **Recorder server:** stopped for the night. Restart with `python3 spikes/recorder/server.py`.
+- **Audio on this machine:** PipeWire.
+  - Sonic Pi was shut down; it had been left running from an old terminal.
+  - The headphones are on profile `headset-head-unit-msbc` (mono); the input is the LCS USB mic.
+
+
 ## Session 2 outcome (2026-10-05) — read this first
 **The research phase is done.** Start with [HOW_IT_WORKS.md](HOW_IT_WORKS.md) (plain language), then [PROTOTYPE.md](PROTOTYPE.md).
 - Deliverables: RESEARCH.md, APPROACH.md, PROTOTYPE.md, HOW_IT_WORKS.md; revised README, ARCHITECTURE, DECISIONS (L1–L14 logged; open D11–D14, D2, D7–D10), ROADMAP; LANGUAGE.md archived.
