@@ -16,11 +16,35 @@ import fastfit as F
 import synthtpl as T
 
 K = int(os.environ.get('K', 4)); NICE = int(os.environ.get('NICE', 10)); SEED = int(os.environ.get('SEED', 0))
-R1 = int(os.environ.get('R1', 160)); R2 = int(os.environ.get('R2', 640)); R3 = int(os.environ.get('R3', 480))
+RESTARTS = int(os.environ.get('RESTARTS', 1)); R1 = int(os.environ.get('R1', 160)); R2 = int(os.environ.get('R2', 640)); R3 = int(os.environ.get('R3', 480))
 SRC = os.environ.get('SRC', '/mnt/data/Auralize/renders/cmaes')
 OUT = os.environ.get('OUT', '/mnt/data/Auralize/renders/step_b')
 POP = 16
 os.makedirs(OUT, exist_ok=True)
+
+
+def cma_lockstep(searches, budget):
+    """Advance several CMA-ES searches together: one score call carries every search's population,
+    so all pages stay busy (a single population of 16 would leave most of 24+ pages idle)."""
+    ends = {id(x): x.used + budget for x in searches}
+    while True:
+        active = [x for x in searches if x.used < ends[id(x)]]
+        if not active:
+            break
+        asks = [(x, x.es.ask()) for x in active]
+        S = active[0].S
+        codes = [x.st.code(u, x.midi) for x, U in asks for u in U]
+        r = S.score(active[0].tid, codes, active[0].cps, active[0].tail)['results']
+        k = 0
+        for x, U in asks:
+            res = r[k:k + len(U)]; k += len(U)
+            f = np.array([q['loss'] + 0.1 * np.sum((u - np.clip(u, 0, 1)) ** 2) for q, u in zip(res, U)])
+            x.used += len(U)
+            i = int(np.argmin(f))
+            if f[i] < x.best[0]:
+                x.best = (float(f[i]), np.clip(U[i], 0, 1), res[i].get('parts'))
+            x.clock.tick(len(U), x.best[0])
+            x.es.tell(U, f)
 
 
 class Search:
@@ -65,6 +89,35 @@ class Search:
         return iters
 
 
+# Optional parts that can be switched off, and leftovers reset to neutral values, if the loss allows.
+TOGGLES = [('no distort', {'dist': 0.0}), ('no crush', {'crush': 16}), ('no room', {'room': 0.0}), ('no delay', {'delay': 0.0}),
+           ('no noise layer', {'ng': 0.0}), ('no click', {'kg': 0.0}), ('no vibrato', {'vibmod': 0.0}), ('no FM', {'fm': 0.0}),
+           ('no osc noise', {'nz': 0.0}), ('no filter env', {'lpenv': 0.0}), ('no noise filter env', {'nenv': 0.0}),
+           ('no pitch env', {'pa': 0.0, 'pb': 0.0}), ('no resonance', {'lpq': 0.0}), ('short release', {'rel': 0.08}),
+           ('open noise filters', {'nhp': 20, 'nlp': 18000})]
+
+
+def simplify(search, eps=0.03):
+    """Greedy: apply the cheapest toggle while the loss stays within (1+eps) x the best loss."""
+    st = search.st; f0 = search.best[0]; u = search.best[1].copy(); applied = []
+    cands = [(n, ch) for n, ch in TOGGLES if all(k in st.index for k in ch)]
+    for _ in range(len(cands)):
+        trial = []
+        for n, ch in cands:
+            if n in applied: continue
+            v = st.decode(u); v.update(ch); trial.append((n, st.encode(v, base=u)))
+        if not trial: break
+        f, _ = search.evaluate(np.array([t[1] for t in trial]))
+        i = int(np.argmin(f))
+        if f[i] > f0 * (1 + eps): break
+        applied.append(trial[i][0]); u = trial[i][1]; f_u = f[i]
+    if applied:
+        search.simple = (float(f_u), u, applied)
+    else:
+        search.simple = (f0, search.best[1], [])
+    return search.simple
+
+
 class Clock:
     def __init__(self, t0):
         self.t0 = t0; self.n = 0; self.trace = []; self.best = np.inf
@@ -88,6 +141,9 @@ def main():
         _, info = F.analyse(x48, fast=True)
         x48a = x48[int(info['on'] * 48000):]
         pl = T.plan(x48a, 48000, info, F.yin_f0)
+        end_db = 20 * np.log10(np.sqrt(np.mean(x48a[-2400:] ** 2)) / (np.max(np.abs(x48a)) + 1e-9) + 1e-9)
+        if end_db < -35:  # the take ends in silence: pad 150 ms so release tails are scored
+            x48a = np.concatenate([x48a, np.zeros(7200)])
         x24 = resample_poly(x48a, 1, 2)
         cps = 1.0 / max(0.05, pl['dur']); tail = max(0.05, len(x24) / 24000 - 1 / cps + 0.01)
         tinfo = S.set_target(name, x24, dict(mode='feat'))
@@ -96,37 +152,44 @@ def main():
         # round 1
         searches = []
         for i, st in enumerate(pl['structs']):
-            s = Search(S, name, st, st.encode(pl['vals']), midi, cps, tail, 0.2, SEED + i, clock)
-            s.cma(R1); searches.append(s)
-        r1 = {s.st.name: round(s.best[0], 4) for s in searches}
+            for rr in range(RESTARTS):
+                searches.append(Search(S, name, st, st.encode(pl['vals']), midi, cps, tail, 0.2, SEED + i + 1000 * rr, clock))
+        cma_lockstep(searches, R1)
+        r1 = {}
+        for s in searches:
+            r1[s.st.name] = round(min(r1.get(s.st.name, 9e9), s.best[0]), 4)
         searches.sort(key=lambda s: s.best[0])
-        keep = searches[:2]
+        keep = []
+        for s in searches:  # best 2 distinct structures
+            if all(k.st.name != s.st.name for k in keep): keep.append(s)
+            if len(keep) == 2: break
         b = keep[0]; fxst = T.Structure(wave=b.st.wave, noise=b.st.noise, click=b.st.click, fx=True, noise_type=b.st.noise_type, tone=b.st.tone)
         fxu = fxst.encode(dict(pl['vals'], **b.st.decode(b.best[1])))
         keep.append(Search(S, name, fxst, fxu, midi, cps, tail, 0.12, SEED + 50, clock))
         t_r1 = time.time() - t0
         # round 2
-        for s in keep:
-            s.cma(R2)
+        cma_lockstep(keep, R2)
         r2 = {s.st.name: round(s.best[0], 4) for s in keep}
         win = min(keep, key=lambda s: s.best[0])
         before_lm = win.best[0]
         iters = win.lm(R3)
-        best_u = win.best[1]; c = win.st.code(best_u, midi)
+        loss_full = win.best[0]; code_full = win.st.code(win.best[1], midi)
+        f_s, best_u, applied = simplify(win)
+        c = win.st.code(best_u, midi)
         # final check on real superdough at 48 kHz
         y48 = S48.render([c], cps, max(0.05, len(x48a) / 48000 - 1 / cps + 0.01))[0]
         f48 = S.score_audio(name, resample_poly(y48, 1, 2))  # 48 kHz superdough render, scored with the 24 kHz features
         wall = time.time() - t0
         row = dict(target=name, pitched=pl['pitched'], vfrac=round(pl['vfrac'], 2), sharp=pl['sharp'], midi=round(midi, 2),
                    prep_s=round(t_prep, 3), round1=r1, round2=r2, winner=win.st.name, loss_before_lm=round(before_lm, 4),
-                   loss24=round(win.best[0], 4), lm_iters=iters, parts24=win.best[2], loss48=round(f48['loss'], 4), parts48=f48.get('parts'),
+                   loss24=round(f_s, 4), loss24_full=round(loss_full, 4), simplified=applied, code_full=code_full, padded=bool(end_db < -35), lm_iters=iters, parts24=win.best[2], loss48=round(f48['loss'], 4), parts48=f48.get('parts'),
                    renders=clock.n, wall_s=round(wall, 2), best_at={s: clock.at(s) for s in (1, 2, 5, 10)}, code=c,
                    trace=clock.trace[::max(1, len(clock.trace) // 50)])
         sf.write(f'{OUT}/{name}_target.wav', x48a.astype(np.float32), 48000)
         sf.write(f'{OUT}/{name}_fit.wav', (y48 / (np.max(np.abs(y48)) + 1e-9) * 0.5).astype(np.float32), 48000)
         open(f'{OUT}/{name}_fit.strudel', 'w').write(f'// {name}: {win.st.name}, feature loss {f48["loss"]:.3f}\n' + c + '\n')
         rows.append(row)
-        print(json.dumps({k: row[k] for k in ('target', 'winner', 'round1', 'loss_before_lm', 'loss24', 'loss48', 'lm_iters', 'renders', 'wall_s', 'best_at')}), flush=True)
+        print(json.dumps({k: row[k] for k in ('target', 'winner', 'loss_before_lm', 'loss24_full', 'loss24', 'loss48', 'simplified', 'padded', 'lm_iters', 'renders', 'wall_s', 'best_at')}), flush=True)
         json.dump(rows, open(f'{OUT}/results.json', 'w'), indent=1)
     S.close(); S48.close()
 

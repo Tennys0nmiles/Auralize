@@ -1,0 +1,512 @@
+[
+{
+"target": "beatbox_HHclosed",
+"pitched": false,
+"vfrac": 0.0,
+"sharp": true,
+"midi": 45.0,
+"prep_s": 1.454,
+"round1": {
+"notone+white+click": 3.1401,
+"notone+pink+click": 2.0352,
+"sine+white+click": 2.4926,
+"triangle+white+click": 1.9452
+},
+"round2": {
+"triangle+white+click": 1.2117,
+"notone+pink+click": 1.4163,
+"triangle+white+click+fx": 1.5185
+},
+"winner": "triangle+white+click",
+"loss_before_lm": 1.2117,
+"loss24": 1.0745,
+"lm_iters": 3,
+"parts24": {
+"loud": 0.19572460536416292,
+"f0": 0,
+"voicing": 0,
+"cent": 0.30806070297567617,
+"centAbs": 0,
+"flat": 0.2493162372354728,
+"att": 0.792481250360578
+},
+"loss48": 1.1867,
+"parts48": {
+"loud": 0.2557519825184196,
+"f0": 0,
+"voicing": 0.1111111111111111,
+"cent": 0.3022241039957424,
+"centAbs": 0,
+"flat": 0.2527746473852116,
+"att": 0.792481250360578
+},
+"renders": 2681,
+"wall_s": 5.41,
+"best_at": {
+"1": null,
+"2": 2.0352,
+"5": 1.2117,
+"10": 1.0745
+},
+"code": "stack(\n  note(45.05).s(\"triangle\").attack(0.00137).decay(0.194).sustain(0.0337).release(1).penv(-20).panchor(0.00869).psustain(0.895).pattack(0.0041).pdecay(0.0752).vib(8.5).vibmod(2).lpf(18000).lpq(15).lpenv(5.19).lpattack(1).lpdecay(2).lpsustain(1).noise(0.667),\n  s(\"white\").gain(0.664).attack(0.001).decay(0.005).sustain(0.00191).release(1).hpf(20).lpf(7526).lpenv(3.47).lpattack(0.0102).lpdecay(2).lpsustain(0.791),\n  s(\"white\").gain(1.16).attack(0.001).decay(0.0737).sustain(0).release(0.005).hpf(551)\n)"
+},
+{
+"target": "beatbox_HHopened",
+"pitched": true,
+"vfrac": 0.45,
+"sharp": false,
+"midi": 56.34,
+"prep_s": 0.039,
+"round1": {
+"sine+white": 3.0648,
+"triangle+white": 3.9912,
+"sawtooth+white": 3.9078,
+"square+white": 4.0532
+},
+"round2": {
+"sine+white": 3.0648,
+"sawtooth+white": 3.1099,
+"sine+white+fx": 2.3314
+},
+"winner": "sine+white+fx",
+"loss_before_lm": 2.3314,
+"loss24": 1.149,
+"lm_iters": 11,
+"parts24": {
+"loud": 0.38430255961323345,
+"f0": 0.07647174626833363,
+"voicing": 0.48148148148148145,
+"cent": 0.23291358509277232,
+"centAbs": 0.1042083084952452,
+"flat": 0.1774820973406425,
+"att": 0
+},
+"loss48": 1.3851,
+"parts48": {
+"loud": 0.3984266065004009,
+"f0": 0.07664004479171728,
+"voicing": 0.48148148148148145,
+"cent": 0.2401316647270901,
+"centAbs": 0.30872830795581585,
+"flat": 0.2083702585140292,
+"att": 0.18128503969235407
+},
+"renders": 3034,
+"wall_s": 6.6,
+"best_at": {
+"1": 3.0648,
+"2": 3.0648,
+"5": 3.003,
+"10": 1.149
+},
+"code": "stack(\n  note(55.97).s(\"sine\").attack(0.107).decay(0.292).sustain(0.0144).release(0.146).penv(8.44).panchor(0.704).psustain(-1).pattack(0.0385).pdecay(1.76).vib(3.6).vibmod(0.44).lpf(18000).lpq(3.86).lpenv(0.273).lpattack(0.182).lpdecay(1.03).lpsustain(0.33).fm(0.2).fmh(3.51).fmdecay(0.217).fmsustain(0.0292).noise(0.132),\n  s(\"white\").gain(0.774).attack(0.0557).decay(0.0919).sustain(0.00619).release(0.146).hpf(5231).lpf(18000).lpenv(0.485).lpattack(0.0121).lpdecay(0.109).lpsustain(0.236)\n)"
+},
+{
+"target": "beatbox_Kick",
+"pitched": true,
+"vfrac": 0.96,
+"sharp": true,
+"midi": 52.95,
+"prep_s": 0.034,
+"round1": {
+"sine+white+click": 1.8535,
+"triangle+white+click": 1.6038,
+"sawtooth+white+click": 2.2577,
+"square+white+click": 1.8831
+},
+"round2": {
+"triangle+white+click": 1.6038,
+"sine+white+click": 1.8535,
+"triangle+white+click+fx": 1.2338
+},
+"winner": "triangle+white+click+fx",
+"loss_before_lm": 1.2338,
+"loss24": 1.1412,
+"lm_iters": 4,
+"parts24": {
+"loud": 0.26425828484206776,
+"f0": 0.29179212114604247,
+"voicing": 0.11538461538461539,
+"cent": 0.14659454756816737,
+"centAbs": 0.1138916127122096,
+"flat": 0.2542833155551821,
+"att": 0
+},
+"loss48": 1.2761,
+"parts48": {
+"loud": 0.27584985547516,
+"f0": 0.3017793242384653,
+"voicing": 0.11538461538461539,
+"cent": 0.18126770324634195,
+"centAbs": 0.191511068481641,
+"flat": 0.30405851067959877,
+"att": 0
+},
+"renders": 2745,
+"wall_s": 6.73,
+"best_at": {
+"1": 1.6038,
+"2": 1.6038,
+"5": 1.5697,
+"10": 1.1412
+},
+"code": "stack(\n  note(52.98).s(\"triangle\").attack(0.00211).decay(0.174).sustain(0.136).release(1).penv(4.68).panchor(0.634).psustain(0.726).pattack(0.00128).pdecay(0.00207).vib(12).vibmod(0.365).lpf(1916).lpq(4.55).lpenv(-1.67).lpattack(0.0148).lpdecay(1.23).lpsustain(0.744).fm(0.123).fmh(7.88).fmdecay(1.01).fmsustain(0.761).noise(0.286),\n  s(\"white\").gain(0.339).attack(0.001).decay(0.0448).sustain(0).release(0.005).hpf(200)\n).crush(14.9)"
+},
+{
+"target": "beatbox_Snare",
+"pitched": true,
+"vfrac": 0.78,
+"sharp": false,
+"midi": 54.2,
+"prep_s": 0.034,
+"round1": {
+"sine+white": 2.5024,
+"triangle+white": 3.6633,
+"sawtooth+white": 2.9517,
+"square+white": 2.6341
+},
+"round2": {
+"sine+white": 2.5024,
+"square+white": 2.0104,
+"sine+white+fx": 2.2304
+},
+"winner": "square+white",
+"loss_before_lm": 2.0104,
+"loss24": 1.8979,
+"lm_iters": 2,
+"parts24": {
+"loud": 0.6619364519671814,
+"f0": 0.26270823458792125,
+"voicing": 0.1111111111111111,
+"cent": 0.3877117755543992,
+"centAbs": 0,
+"flat": 0.5415714492396235,
+"att": 0.03900125600063661
+},
+"loss48": 1.9064,
+"parts48": {
+"loud": 0.6522499721473112,
+"f0": 0.2662114916174937,
+"voicing": 0.1111111111111111,
+"cent": 0.4153758559451923,
+"centAbs": 0,
+"flat": 0.5484064214388468,
+"att": 0
+},
+"renders": 2635,
+"wall_s": 4.69,
+"best_at": {
+"1": 2.5024,
+"2": 2.5024,
+"5": 1.8979,
+"10": 1.8979
+},
+"code": "stack(\n  note(53.70).s(\"square\").attack(0.147).decay(0.0615).sustain(0.6).release(0.0208).penv(-13.8).panchor(0.362).psustain(0.319).pattack(0.0373).pdecay(0.00682).vib(3.07).vibmod(0.484).lpf(912).lpq(1.67).lpenv(-1.29).lpattack(0.001).lpdecay(0.661).lpsustain(0.644).noise(0.206),\n  s(\"white\").gain(0.631).attack(0.0267).decay(0.117).sustain(0.227).release(0.0208).hpf(8000).lpf(6368).lpenv(3.32).lpattack(0.00119).lpdecay(0.34).lpsustain(0.47)\n)"
+},
+{
+"target": "hum_F01_0143_0002_1",
+"pitched": true,
+"vfrac": 0.97,
+"sharp": false,
+"midi": 72.16,
+"prep_s": 0.073,
+"round1": {
+"sine+white": 2.8252,
+"triangle+white": 2.7998,
+"sawtooth+white": 2.068,
+"square+white": 2.9221
+},
+"round2": {
+"sawtooth+white": 2.068,
+"triangle+white": 2.4852,
+"sawtooth+white+fx": 2.1169
+},
+"winner": "sawtooth+white",
+"loss_before_lm": 2.068,
+"loss24": 1.6404,
+"lm_iters": 12,
+"parts24": {
+"loud": 0.7456759395801663,
+"f0": 0.20943332668733525,
+"voicing": 0.1076923076923077,
+"cent": 0.23424300640310866,
+"centAbs": 0,
+"flat": 0.3621951389542814,
+"att": 0.07782543523009709
+},
+"loss48": 1.7182,
+"parts48": {
+"loud": 0.7404528995274937,
+"f0": 0.2066750013210089,
+"voicing": 0.1076923076923077,
+"cent": 0.23666213752217816,
+"centAbs": 0,
+"flat": 0.43548067872557067,
+"att": 0.14475330859749252
+},
+"renders": 3005,
+"wall_s": 8.61,
+"best_at": {
+"1": 2.7998,
+"2": 2.068,
+"5": 2.068,
+"10": 1.6404
+},
+"code": "note(71.92).s(\"sawtooth\").attack(0.5).decay(0.446).sustain(0.117).release(0.0658).penv(3.68).panchor(0.794).psustain(-0.457).pattack(0.592).pdecay(2).lpf(873).lpq(9.78).lpenv(-1.32).lpattack(0.00219).lpdecay(0.181).lpsustain(0.711).noise(0.495)"
+},
+{
+"target": "hum_F01_0195_0002_1_D",
+"pitched": true,
+"vfrac": 0.88,
+"sharp": false,
+"midi": 63.99,
+"prep_s": 0.072,
+"round1": {
+"sine+white": 3.4275,
+"triangle+white": 2.9185,
+"sawtooth+white": 3.0379,
+"square+white": 2.4285
+},
+"round2": {
+"square+white": 2.4285,
+"triangle+white": 2.8284,
+"square+white+fx": 2.2862
+},
+"winner": "square+white+fx",
+"loss_before_lm": 2.2862,
+"loss24": 1.7783,
+"lm_iters": 9,
+"parts24": {
+"loud": 0.5510249149969482,
+"f0": 0.4747226125606188,
+"voicing": 0.1076923076923077,
+"cent": 0.2231070736827925,
+"centAbs": 0,
+"flat": 0.3403412817735415,
+"att": 0
+},
+"loss48": 1.8394,
+"parts48": {
+"loud": 0.5538692224118205,
+"f0": 0.4747551814051635,
+"voicing": 0.1076923076923077,
+"cent": 0.24183658525142518,
+"centAbs": 0,
+"flat": 0.3967891161366538,
+"att": 0
+},
+"renders": 2948,
+"wall_s": 8.05,
+"best_at": {
+"1": 2.9185,
+"2": 2.4285,
+"5": 2.2862,
+"10": 1.7783
+},
+"code": "stack(\n  note(63.90).s(\"square\").attack(0.0467).decay(1.6).sustain(0.0496).release(0.121).penv(9.81).panchor(0.588).psustain(0.663).pattack(0.00101).pdecay(0.701).vib(11.4).vibmod(0.131).lpf(507).lpq(11.2).lpenv(-4).lpattack(0.00302).lpdecay(0.105).lpsustain(0.269),\n  s(\"white\").gain(0.0196).attack(0.0751).decay(2).sustain(1).release(0.121).hpf(3390).lpf(683).lpenv(-0.191).lpattack(0.0518).lpdecay(1.52).lpsustain(0.619)\n).crush(9.5)"
+},
+{
+"target": "sung_vocadito_2",
+"pitched": true,
+"vfrac": 1.0,
+"sharp": false,
+"midi": 67.12,
+"prep_s": 0.068,
+"round1": {
+"sine+white": 2.0395,
+"triangle+white": 1.7655,
+"sawtooth+white": 2.0902,
+"square+white": 2.044
+},
+"round2": {
+"triangle+white": 1.6001,
+"sine+white": 1.8838,
+"triangle+white+fx": 1.0471
+},
+"winner": "triangle+white+fx",
+"loss_before_lm": 1.0471,
+"loss24": 0.6113,
+"lm_iters": 11,
+"parts24": {
+"loud": 0.2741959009904127,
+"f0": 0.06584310053821955,
+"voicing": 0,
+"cent": 0.06777549574120567,
+"centAbs": 0,
+"flat": 0.2103635291828484,
+"att": 0.04655470219574074
+},
+"loss48": 0.6451,
+"parts48": {
+"loud": 0.27363754059553613,
+"f0": 0.05120046195916291,
+"voicing": 0,
+"cent": 0.06756723865109861,
+"centAbs": 0,
+"flat": 0.29119635255486614,
+"att": 0.04655470219574074
+},
+"renders": 3034,
+"wall_s": 8.3,
+"best_at": {
+"1": 2.0395,
+"2": 1.6001,
+"5": 1.6001,
+"10": 0.6113
+},
+"code": "stack(\n  note(67.49).s(\"triangle\").attack(0.12).decay(0.0302).sustain(0.479).release(0.005).penv(0.984).panchor(1.48).psustain(-0.661).pattack(0.708).pdecay(0.986).vib(2.25).vibmod(0.0788).lpf(1994).lpq(0.305).lpenv(-0.0724).lpattack(0.01).lpdecay(2).lpsustain(1).fm(0.868).fmh(7.97).fmdecay(0.005).fmsustain(0.923).noise(0.233),\n  s(\"white\").gain(0.00595).attack(0.0995).decay(0.054).sustain(0.0154).release(0.005).hpf(20).lpf(18000).lpenv(4.8).lpattack(0.0155).lpdecay(0.0352).lpsustain(0.72)\n)"
+},
+{
+"target": "sung_vocadito_37",
+"pitched": true,
+"vfrac": 1.0,
+"sharp": false,
+"midi": 65.79,
+"prep_s": 0.076,
+"round1": {
+"sine+white": 1.4565,
+"triangle+white": 1.4916,
+"sawtooth+white": 1.3259,
+"square+white": 1.2116
+},
+"round2": {
+"square+white": 0.5932,
+"sawtooth+white": 1.03,
+"square+white+fx": 0.6983
+},
+"winner": "square+white",
+"loss_before_lm": 0.5932,
+"loss24": 0.3015,
+"lm_iters": 3,
+"parts24": {
+"loud": 0.09854675652981096,
+"f0": 0.0487240287835761,
+"voicing": 0,
+"cent": 0.01855140007587294,
+"centAbs": 0.08034042447187595,
+"flat": 0.07524851850644852,
+"att": 0.037000290721888464
+},
+"loss48": 0.3546,
+"parts48": {
+"loud": 0.09907312503523759,
+"f0": 0.04885062970612641,
+"voicing": 0,
+"cent": 0.01770465845644127,
+"centAbs": 0.09098850676006265,
+"flat": 0.14359434858512043,
+"att": 0.037000290721888464
+},
+"renders": 2672,
+"wall_s": 7.26,
+"best_at": {
+"1": 1.4565,
+"2": 0.8138,
+"5": 0.5932,
+"10": 0.3015
+},
+"code": "stack(\n  note(65.32).s(\"square\").attack(0.147).decay(0.005).sustain(0.804).release(0.028).penv(-9.13).panchor(1.05).psustain(0.983).pattack(0.0126).pdecay(2).lpf(1270).lpq(4.58).lpenv(-0.302).lpattack(0.001).lpdecay(2).lpsustain(1).fm(0.0908).fmh(1.09).fmdecay(0.182).fmsustain(0.768).noise(0.308),\n  s(\"white\").gain(0.0635).attack(0.119).decay(0.005).sustain(0.563).release(0.028).hpf(20).lpf(942).lpenv(1.5).lpattack(0.001).lpdecay(0.126).lpsustain(0.979)\n)"
+},
+{
+"target": "sung_vocadito_39",
+"pitched": true,
+"vfrac": 1.0,
+"sharp": true,
+"midi": 52.3,
+"prep_s": 0.072,
+"round1": {
+"sine+white+click": 1.5296,
+"triangle+white+click": 1.7602,
+"sawtooth+white+click": 0.9171,
+"square+white+click": 1.4048
+},
+"round2": {
+"sawtooth+white+click": 0.9171,
+"square+white+click": 1.4048,
+"sawtooth+white+click+fx": 0.9124
+},
+"winner": "sawtooth+white+click+fx",
+"loss_before_lm": 0.9124,
+"loss24": 0.7978,
+"lm_iters": 2,
+"parts24": {
+"loud": 0.16690835826318115,
+"f0": 0.13083405900970912,
+"voicing": 0.030303030303030304,
+"cent": 0.2840058692647026,
+"centAbs": 0,
+"flat": 0.1936057238628638,
+"att": 0
+},
+"loss48": 0.9839,
+"parts48": {
+"loud": 0.17325506580953262,
+"f0": 0.13082468034508435,
+"voicing": 0.030303030303030304,
+"cent": 0.2833540646089788,
+"centAbs": 0,
+"flat": 0.451248786909639,
+"att": 0
+},
+"renders": 2653,
+"wall_s": 8.03,
+"best_at": {
+"1": 1.5296,
+"2": 0.9171,
+"5": 0.9171,
+"10": 0.7978
+},
+"code": "stack(\n  note(51.80).s(\"sawtooth\").attack(0.001).decay(1.77).sustain(0.349).release(0.005).penv(-14.6).panchor(1.04).psustain(1).pattack(0.0242).pdecay(0.0632).vib(6.71).vibmod(0.126).lpf(1778).lpq(6.17).lpenv(-2.38).lpattack(0.001).lpdecay(0.148).lpsustain(0.91).noise(0.122),\n  s(\"white\").gain(0.136).attack(0.001).decay(0.0378).sustain(0).release(0.005).hpf(643)\n)"
+},
+{
+"target": "sung_vocadito_4",
+"pitched": true,
+"vfrac": 0.98,
+"sharp": false,
+"midi": 46.02,
+"prep_s": 0.076,
+"round1": {
+"sine+white": 1.4744,
+"triangle+white": 1.4952,
+"sawtooth+white": 1.738,
+"square+white": 1.5649
+},
+"round2": {
+"sine+white": 1.4744,
+"triangle+white": 1.4952,
+"sine+white+fx": 1.354
+},
+"winner": "sine+white+fx",
+"loss_before_lm": 1.354,
+"loss24": 0.8447,
+"lm_iters": 8,
+"parts24": {
+"loud": 0.09551027858907968,
+"f0": 0.08729143965274175,
+"voicing": 0.015151515151515152,
+"cent": 0.09069526074245633,
+"centAbs": 0.07059150966330208,
+"flat": 0.6924136020130508,
+"att": 0
+},
+"loss48": 1.0854,
+"parts48": {
+"loud": 0.095891891416929,
+"f0": 0.08978746209288223,
+"voicing": 0.015151515151515152,
+"cent": 0.07882804615614676,
+"centAbs": 0.4840477890203303,
+"flat": 0.7519992767292403,
+"att": 0
+},
+"renders": 2905,
+"wall_s": 7.63,
+"best_at": {
+"1": 1.4744,
+"2": 1.4744,
+"5": 1.354,
+"10": 0.8447
+},
+"code": "stack(\n  note(46.33).s(\"sine\").attack(0.0456).decay(1.51).sustain(0.2).release(0.0108).penv(-22.9).panchor(0.986).psustain(0.998).pattack(0.00391).pdecay(2).vib(3.82).vibmod(0.101).lpf(18000).lpq(15).lpenv(6).lpattack(1).lpdecay(2).lpsustain(1),\n  s(\"white\").gain(0.751).attack(0.00568).decay(0.0812).sustain(0.485).release(0.0108).hpf(3354).lpf(1215).lpenv(1.92).lpattack(0.0718).lpdecay(1.18).lpsustain(0.246)\n).delay(0.125).delaytime(0.0517).delayfeedback(0)"
+}
+]

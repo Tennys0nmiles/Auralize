@@ -97,7 +97,23 @@ research says it's the approach that works on real-world sounds.
 - It found sensible things by itself: for the beatbox kick it chose a fast downward pitch
   sweep, which is how synth kicks are made.
 
-### What doesn't work well yet
+### Session 3 update (synth target)
+- **Scoring now happens inside the hidden render pages:** no audio goes back to Python, so it's 4–5× faster.
+- **The new loss compares what an imitation carries:**
+  - pitch movement;
+  - loudness shape;
+  - brightness changes (relative to the sound's own average);
+  - noisiness;
+  - attack.
+- **The templates are synth-only:**
+  - one oscillator layer, with sine, triangle, saw or square tried in turn;
+  - a pitch envelope that can rise and fall;
+  - a filter with envelope, FM and vibrato;
+  - optionally a noise layer, a click and effects (`distort`, `crush`, `room`, `delay`).
+- **A cleanup pass** switches off every part that barely changes the score, so the code stays short.
+- Listen at `/mnt/data/Auralize/renders/step_b_final/listen.html`. Details: [research/04 §5.7–5.8](research/04-sound-matching.md).
+
+### What doesn't work well yet (session 2 spike)
 - **The results are still clearly different from the recordings.** The 4-layer template can't
   express enough. Hums fit worst: a hum is a smooth tone with a nasal colour, and filtered
   sawtooth waves are too buzzy. Several numbers hit the edges of their allowed ranges, which is
@@ -257,7 +273,8 @@ Details: [APPROACH.md §5](APPROACH.md).
 | Pitch of hummed/sung notes | measured: ~98% of frames | high |
 | Cutting pitch into notes | measured: ~69% of notes right in timing and pitch on hums (pYIN + HMM), before grid/key clean-up | medium; the main melody risk |
 | Snapping to the beat | simulated: ~99% straight, ~80–90% fast triplets | medium-high |
-| Replicate fidelity | measured: improves but still clearly different | **low**; the main project risk, which the prototype tests first |
+| Replicate speed | measured (session 3): scoring moved into the render pages, 4–5× faster; with the old loss a first draft ~1 s and a refined fit ~5–8 s on 4 laptop pages. With the new synth-target loss: ~10 s per sound on a 32-core pod, ~20 s on the laptop | medium: Step B still needs the speed-ups listed in research/04 §5.8 |
+| Replicate fidelity (synth target, L8) | measured on 10 sounds (session 3): loss falls ~2× from round 1 to the final patch; code is simplified automatically; results vary a lot between runs, so restarts help more than a longer search | **low–medium**; waiting on your listening test (`/mnt/data/Auralize/renders/step_b_final/listen.html`) |
 | Instrument suggestions | planned only | low-medium; designed as top-3 + learning |
 
 ---

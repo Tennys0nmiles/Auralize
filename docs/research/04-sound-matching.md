@@ -843,6 +843,102 @@ What the table shows:
 
 Results: `/mnt/data/Auralize/renders/step_a/` (results.json with traces; fit WAVs and `.strudel` per method).
 
+### 5.8 Session-3 Step B: synth-target Replicate (L8), imitation-feature loss, synth-only templates [M]
+**Goal change (DECISIONS L8):** the patch should sound like *the synth the voice was imitating*, so the
+loss compares what imitations carry, not spectra.
+
+**Feature loss** (`featuresOf` / `featLoss` in `src/score.mjs`, computed in the page at 24 kHz; the
+target's features are cached once). Weights in `FEAT_W`:
+
+| term | definition | weight |
+|---|---|---|
+| loudness envelope | 20 ms frames, 5 ms hop, dB re peak (floor −60); mean abs. difference / 10 over frames where either is above −50 dB | 1.0 |
+| pitch contour | YIN on 8 kHz audio (25 ms frame, 15 ms hop, threshold 0.15) with an octave-error fix (§ below); mean semitone error / 2 on jointly voiced frames, clipped at an octave | 1.5 |
+| voicing | fraction of frames where exactly one of the two is voiced | 0.5 |
+| relative brightness | spectral centroid (log2 Hz, 90 Hz–10 kHz) per 1024-point frame, each sound's power-weighted mean removed; mean abs. difference in octaves on frames where the target is above −40 dB | 1.0 |
+| absolute brightness | difference of the mean centroids beyond a ±0.5 octave dead zone | 0.5 |
+| noisiness | log spectral flatness per frame, mean abs. difference / 3 | 0.7 |
+| attack | −30 dB → −3 dB rise time, abs. log ratio / log 4 (floor 5 ms) | 0.5 |
+
+The least-squares residual for the LM polish uses masks from the target only, so it has a fixed
+layout across candidates.
+
+**Octave errors.** Plain YIN locked onto the 2nd harmonic of a sung "ee" for 14 of 66 frames
+(vocadito_2), and the search then "matched" the octave errors.
+- **Fix:** split the voiced track at jumps > 600 cents between adjacent frames, and fold back runs
+  shorter than 120 ms that sit 1200 ± 350 cents from a longer neighbour. Continuous glides are
+  untouched.
+- **Effect:** vocadito_2's final loss went from 2.83 to 0.65 (local run).
+
+**Templates** (`synthtpl.py`): a `Structure` is a tone layer (wave ∈ sine / triangle / sawtooth / square; supersaw is supported but not tried yet because it is a slow AudioWorklet) plus optional parts:
+
+| part | parameters |
+|---|---|
+| tone layer | amplitude ADSR; a 3-point pitch contour (start / peak / end) mapped exactly onto superdough's pitch envelope (`penv`, `panchor`, `psustain` — which may be negative — `pattack`, `pdecay`); vibrato; low-pass with resonance and envelope; FM (index, harmonicity, decay, sustain); oscillator noise mix |
+| noise layer | white / pink, with its own envelope, high-pass, low-pass and filter envelope |
+| click | a short high-passed white burst |
+| effects | `distort`, `crush`, `room`, `delay` |
+| optional | a 2-segment glide (implemented, not yet chosen by the planner) |
+
+Deliberately excluded:
+- `vowel` and formant band-pass stacks (L8).
+- `coarse`, which holds every Nth sample, so it sounds different at 24 and 48 kHz (and at 44.1 kHz playback).
+
+**Search** (`step_b.py`):
+1. **Analysis.** Fast YIN, loudness and attack (same definition as the page), centroid and flatness. It picks 4 structures: the four waves if pitched; noise-led variants if not; a click if the attack is under 20 ms.
+2. **Round 1.** CMA-ES for R1 renders per structure, stepped in lockstep so one batch carries every population (`RESTARTS` seeds per structure).
+3. **Round 2.** The best 2 structures continue, plus an `+fx` variant of the winner, for R2 renders each.
+4. **Round 3.** LM polish of the winner on the feature residual (R3 renders).
+5. **Simplification.** Greedily switch off optional parts and reset leftovers (effects, noise layer, click, vibrato, FM, envelopes, resonance, long release) while the loss stays within +3%.
+6. **Final check.** The patch is rendered at 48 kHz on real superdough, resampled to 24 kHz, and scored with the same features.
+
+Takes that end in silence get 150 ms of padding, so release tails are scored.
+
+**Runs** (10 spike sounds; laptop = 4 pages; pod = Runpod `cpu3c`, 32 vCPU, 24 pages; total pod cost $0.24):
+
+| run | config | mean loss (48 kHz render) | median | wall per sound |
+|---|---|---|---|---|
+| pod seed 0 / 1 / 2 | v1 (no lockstep, no simplification), R1/R2/R3 = 160/640/480 per search, 1 restart | 1.208 / 1.238 / 1.159 | 0.92 / 1.23 / 0.94 | 7 s |
+| best of those 3 seeds | — | 0.992 | | |
+| pod 3× budget | v1, 480/1920/1440 | 1.065 | 1.08 | 19 s |
+| pod final (`b2_r2`) | v2: lockstep, 2 restarts per structure, simplification, tail padding | 1.078 | 1.04 | 10 s (3,600 renders) |
+| pod final 2× (`b2_r2x2`) | v2, 320/1280/960 | 1.240 | 1.12 | 17 s |
+| laptop | v1, 1 restart | 1.132 | | 20 s (2,900 renders) |
+
+Scaling of the feature-loss loop on the pod (`bench/bench_feat.py`, candidates/s at 8/16/24/32 pages):
+
+| template | 1 s sung note | 0.43 s kick |
+|---|---|---|
+| plain | 696 / 1115 / 1196 / 1151 | 1185 / 1603 / 1636 / 1591 |
+| with `distort` / `crush` (worklets) | 229 / 351 / 382 / 424 | 288 / 446 / 469 / 541 |
+
+What it shows:
+1. **The search is multimodal; restarts beat budget.**
+   - Across 3 seeds the per-sound standard deviation of the final loss is 0.18 (mean ≈ 1.2).
+   - Taking the best of 3 seeds gives 0.99. Tripling one search's budget gives only 1.07.
+   - Doubling the budget of the final pipeline made 6/10 sounds *worse* through different structure choices and local minima.
+   - The simplification pass sometimes *lowered* the loss (switching a part off is a jump CMA-ES doesn't make), which is another sign of local minima.
+   - **Next:** multi-start from analysis, more restarts per structure, and "switch-off" moves inside the search rather than only at the end.
+2. **LM matters with the feature loss.** The polish cut the loss by 32% on average (it was 1–4% with the Step A spectral loss). Its residual is smooth in the envelope, contour and centroid terms.
+3. **Simplification is almost free.** It removes 1–12 optional parts per sound for ≤ +3% loss, so the code shrinks to the parts that matter (e.g. the kick became a single sawtooth with a pitch envelope and a filter envelope).
+4. **24 vs 48 kHz is not fully solved.** For some patches the 48 kHz render scores clearly worse than the 24 kHz search predicted, e.g. open hi-hat 1.97 → 2.77 and vocadito_4 0.33 → 0.52. The likely causes, all harmless at 48 kHz but different at 24 kHz:
+   - FM sidebands and `distort`/`crush` harmonics alias differently;
+   - low-pass cutoffs set above the 12 kHz Nyquist are clamped.
+
+   **Next:** run the LM polish and the simplification on 48 kHz renders (decimated in the page to the same 24 kHz features), keeping 24 kHz for the broad rounds.
+5. **Not yet within the speed goal for Step B.**
+   - **Pod:** mean best loss after 2 s 1.92, after 5 s 1.67, after 10 s 1.14 (final 0.98 at 24 kHz).
+   - **Laptop:** ~20 s per sound.
+   - Feature scoring is ~2× the cost of the spectral loss per candidate (the JS YIN), and worklet effects cost 3× in rendering.
+   - **Next:**
+     - show the best round-1 patch as the first draft;
+     - only try worklet effects when analysis or a text hint (L15) asks for them;
+     - prune structures with better analysis;
+     - start the LM earlier.
+6. **The loss weights are guesses until the listening test.** Pitch contour and loudness behave well. Brightness and noisiness can be "explained" by distortion or crush, which the simplification pass removes only when cheap. `listen.html` (below) is the first calibration point.
+
+Results: `/mnt/data/Auralize/renders/pod1/` (all pod runs), `/mnt/data/Auralize/renders/step_b_final/` (best of the two final runs per sound, chosen by the 48 kHz check, with `listen.html`), and `spikes/render-poc/results/step_b_*.json`.
+
 ## 6. Code compactness vs fidelity
 
 ### 6.1 What others found

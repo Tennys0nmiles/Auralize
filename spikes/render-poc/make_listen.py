@@ -23,7 +23,7 @@ for r in R:
   </div>
   <details><summary>Strudel code &middot; loss {r['loss48']:.3f} &middot; {r['renders']} renders in {r['wall_s']:.1f} s</summary><pre>{html.escape(code)}</pre><p class="parts">{html.escape(parts)}</p></details>
   <div class="rate">
-    <label>Sounds like a synth imitating your voice? <select data-k="like"><option></option>{''.join(f'<option>{i}</option>' for i in range(1, 6))}</select></label>
+    <label title="1 = no relation · 3 = right idea, details off · 5 = clearly the sound being imitated">Could the voice be imitating this synth? (1 no relation … 5 clearly) <select data-k="like"><option></option>{''.join(f'<option>{i}</option>' for i in range(1, 6))}</select></label>
     <label>Better than the old fit? <select data-k="ab"><option></option><option>new</option><option>same</option><option>old</option></select></label>
     <label>Note <input data-k="note" size="40"></label>
   </div>
@@ -43,8 +43,11 @@ pre{{white-space:pre-wrap;font-size:12px;background:var(--bg);padding:8px;border
 button{{font:inherit;padding:6px 12px}}
 </style></head><body>
 <h1>Replicate: does the synth sound like what you were imitating?</h1>
-<p>Each row: the recorded voice, the synth code Auralize found (Step B: imitation features, synth-only templates), and
-the old session-2 fit for comparison. Ratings stay in this browser; press the button at the end to copy them.</p>
+<p>Each row: a recorded voice, the synth code Auralize found for it (Step B), and the old session-2 fit, which tried to copy the voice itself.
+The goal is <b>not</b> a synth that sounds like a voice. It's the synth sound the person was imitating: the same pitch movement,
+loudness shape (attack, decay), brightness and noisiness, but clearly a synth.</p>
+<p><b>Rating:</b> "Could the voice be imitating this synth?" 1 = no relation · 3 = right idea, details off · 5 = clearly the sound being imitated.
+"Better than the old fit?" asks which of the two is the more plausible thing being imitated. Ratings stay in this browser; press the button at the end to copy them.</p>
 {''.join(rows)}
 <p><button id="copy">Copy my ratings</button> <span id="msg"></span></p>
 <script>

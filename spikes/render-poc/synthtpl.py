@@ -51,7 +51,8 @@ NOISE = [P('ng', 0, 1.5), P('nhp', 20, 8000, 'log'), P('nlp', 200, 18000, 'log')
          P('nla', 0.001, 1.0, 'log'), P('nld', 0.005, 2.0, 'log'), P('nls', 0, 1),
          P('natt', 0.001, 0.5, 'log'), P('ndec', 0.005, 2.0, 'log'), P('nsus', 0, 1)]
 CLICK = [P('kg', 0, 1.5), P('kdec', 0.003, 0.08, 'log'), P('khp', 200, 10000, 'log')]
-FX = [P('dist', 0, 2), P('crush', 2, 16, 'log'), P('coarse', 1, 24, 'log'), P('room', 0, 0.9),
+# coarse is left out: it holds every Nth sample, so it sounds different at 24 and 48 kHz (and on 44.1 kHz playback)
+FX = [P('dist', 0, 2), P('crush', 2, 16, 'log'), P('room', 0, 0.9),
       P('delay', 0, 0.7), P('dtime', 0.03, 0.5, 'log'), P('dfb', 0, 0.8)]
 SEG2 = [P('split', 0.15, 0.85), P('pa2', -24, 24), P('pb2', -24, 24), P('pc2', -1, 1),
         P('patt2', 0.001, 1.0, 'log'), P('pdec2', 0.001, 2.0, 'log'), P('jump2', -24, 24)]
@@ -143,7 +144,6 @@ class Structure:
         if self.fx:
             if v['dist'] >= 0.05: body += f'.distort({fmt(v["dist"])})'
             if v['crush'] < 15: body += f'.crush({fmt(v["crush"])})'
-            if v['coarse'] >= 1.5: body += f'.coarse({fmt(v["coarse"])})'
             if v['room'] >= 0.02: body += f'.room({fmt(v["room"])})'
             if v['delay'] >= 0.02: body += f'.delay({fmt(v["delay"])}).delaytime({fmt(v["dtime"])}).delayfeedback({fmt(v["dfb"])})'
         return body

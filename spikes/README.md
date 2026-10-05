@@ -5,6 +5,8 @@ Throw-away scripts that produced the measurements in [docs/research/](../docs/re
 | Folder | What | Doc |
 |---|---|---|
 | `render-poc/` | Headless Strudel/superdough rendering: browser route (`browser-renderer.mjs`, deterministic and page-recycling), Node route, chunked long renders, batch render server, benchmarks, determinism and leak tests; `cmaes_vocal.py` (CMA-ES fits of 10 vocal sounds) with `results.json`, `summary.md` and the fitted patches in `fits/` | [05](../docs/research/05-strudel-audit.md), [04 §5.6](../docs/research/04-sound-matching.md) |
+| `render-poc/` (session 3) | Step A: `src/score.mjs` (in-page FFT loss + imitation-feature loss), `score-server.mjs`, `fastfit.py`, `step_a.py`, `bench/bench_score.py`. Step B: `synthtpl.py` (synth-only templates), `step_b.py` (structure search, lockstep CMA-ES, LM, simplification), `make_listen.py`, `bench/bench_feat.py`; results in `render-poc/results/` | [04 §5.7–5.8](../docs/research/04-sound-matching.md) |
+| `runpod/` | `pack.sh` + `setup_pod.sh`: reusable CPU-pod setup (Node 22, Playwright Chromium, Python venv) for the search scripts | [runpod/README.md](runpod/README.md) |
 | `sound-matching-pilot/` | Session-1 pilot on supradough with synthetic voices (`pilot2.py`, log) | [04 §5.5](../docs/research/04-sound-matching.md) |
 | `vocal-percussion/` | AVP onset evaluation, ADTOF transfer test, per-hit features, classification protocols | [01](../docs/research/01-vocal-percussion.md) |
 | `f0bench/` | f0 tracker benchmark on vocadito (accuracy, robustness, speed) | [02 §A.9](../docs/research/02-melody-transcription.md) |
