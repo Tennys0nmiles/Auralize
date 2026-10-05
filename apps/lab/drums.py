@@ -1,10 +1,10 @@
 """Vocal-percussion hit classification for the Lab (kick / snare / hat).
-Features: session 2's 'hand' set (MFCC + spectral + envelope, 61-d; spikes/vocal-percussion/features.py), on the segment
+Features: session 2's 'hand' set (MFCC + spectral + envelope, 56-d; spikes/vocal-percussion/features.py), on the segment
 from 10 ms before the onset to min(onset + 250 ms, next onset - 5 ms).
 Before the user teaches anything: logistic regression trained on AVP (Zenodo 3250230, CC BY 4.0; open+closed hats
 merged into 'hat'), stored as plain JSON (drums_model.json). Once the user has >= 2 examples of every class (taught
-or corrected): k-NN on the user's own examples, standardised with the AVP scaler (session 2: few-shot K5 kNN 0.80 vs
-zero-shot 0.56-0.63 on 4 classes)."""
+or corrected): k-NN on the user's own examples, standardised with the AVP scaler (AVP Personal subset, where everyone
+uses their own sounds, 3 classes: zero-shot 0.73, taught K=3/5/8 per class 0.82/0.86/0.86)."""
 import json, os
 import numpy as np
 
@@ -57,7 +57,7 @@ def features_for(y22, onsets):
 
 
 def level_db(f):
-    return float(f[44])  # peak RMS level (dB) inside the hand features
+    return float(f[49])  # peak RMS level (dB): 39 MFCC stats + 10 spectral/envelope values, then db[pk], then 6 bands
 
 
 def model():
@@ -68,13 +68,17 @@ def model():
     return _M
 
 
-def classify(F, X, y, k=5):
-    """F: features of one hit; X, y: the user's examples. Returns (class, how, confidence)."""
+def classify(F, X, y, k=None):
+    """F: features of one hit; X, y: the user's examples. Returns (class, how, confidence).
+    k-NN neighbours: 1 while the smallest class has < 6 examples, else 3 (AVP Personal, taught K per class, test on
+    the same person's improvisation: K3 k1 0.822 vs k5 0.784; K5 0.858 vs 0.829; K8 k1 0.862, k3 0.860;
+    spikes/vocal-percussion/fewshot_variants.py)."""
     m = model(); mu, sd = m['mean'], m['scale']
     z = (np.asarray(F) - mu) / sd
     if len(y) >= 6 and all(y.count(c) >= 2 for c in CLASSES):
         Z = (np.asarray(X) - mu) / sd
         d = np.sqrt(((Z - z) ** 2).sum(1))
+        if k is None: k = 1 if min(y.count(c) for c in CLASSES) < 6 else 3
         idx = np.argsort(d)[:min(k, len(y))]
         w = {c: 0.0 for c in CLASSES}
         for i in idx: w[y[i]] += 1.0 / (d[i] + 1e-6)

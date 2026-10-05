@@ -107,7 +107,7 @@ def load_examples():
         for line in open(CAL):
             try:
                 r = json.loads(line)
-                if len(r['f']) == 61: X.append(r['f']); y.append(r['cls'])   # current feature set only
+                if len(r['f']) == 56: X.append(r['f']); y.append(r['cls'])   # current feature set only
             except Exception:
                 pass
     return np.array(X), y
@@ -117,7 +117,7 @@ def rhythm(x, bpm=None, bars=None, countin=True, latency=0.0, params=None):
     p = dict(params or {})
     xw, offset, t0 = window(x, bpm, bars, countin, latency)
     y22 = resample_poly(xw, 22050, SR)
-    on = onsets_superflux(y22, delta=float(p.get('delta', 0.1)), wait_s=float(p.get('wait', 0.07)))
+    on = onsets_superflux(y22, delta=float(p.get('delta', 0.07)), wait_s=float(p.get('wait', 0.07)))  # delta 0.07: rhythm_bench hit F 0.938 -> 0.956
     X, y = load_examples()
     hits = []
     for t, F in zip(on, D.features_for(y22, list(on))):

@@ -7,7 +7,12 @@ import numpy as np
 PRIOR = -np.log(np.array([0.40, 0.08, 0.25, 0.10]))
 
 
-def quantise(t, step, sigma=0.035, offsets=np.arange(-0.08, 0.0801, 0.01), prior_w=1.0, ioi_w=1.0, reach=3):
+def quantise(t, step, sigma=None, offsets=np.arange(-0.08, 0.0801, 0.01), prior_w=None, ioi_w=None, reach=3):
+    import os
+    # sigma 0.05 (was 0.035): rhythm_bench (AVP voices, 35 ms jitter) hit F 0.896 -> 0.911; HumTrans held-out step+pitch 0.702 -> 0.707
+    sigma = float(os.environ.get('RQ_SIGMA', 0.05)) if sigma is None else sigma
+    prior_w = float(os.environ.get('RQ_PRIOR', 1.0)) if prior_w is None else prior_w
+    ioi_w = float(os.environ.get('RQ_IOI', 1.0)) if ioi_w is None else ioi_w
     t = np.asarray(t, float)
     if len(t) == 0:
         return []

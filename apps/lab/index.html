@@ -83,7 +83,7 @@ const TAGS = {
 };
 const PARAMS = {
   melody: [['ONSET_RISE', 12, 'note onset: loudness rise (dB)'], ['MIN_NOTE', 0.12, 'shortest note (s)'], ['MERGE_DIP', 9, 'dip needed to re-articulate a same-pitch note (dB)'], ['PITCH', 'pyin', 'pitch tracker: pyin | swift | yin'], ['SPELL_LAM', 0.3, 'key pull: penalty for notes outside the detected scale (0 = none)']],
-  rhythm: [['delta', 0.1, 'onset threshold (lower = more hits)'], ['wait', 0.07, 'min gap between hits (s)']],
+  rhythm: [['delta', 0.07, 'onset threshold (lower = more hits)'], ['wait', 0.07, 'min gap between hits (s)']],
 };
 const HELP = {
   melody: 'Hum, sing or whistle a melody. A (filled boxes) = the new default: note boundaries from SOME, a pretrained singing model, with Auralize\'s pitch and key spelling. B (outlined) = the previous onset-first transcriber. Both are drawn over your pitch line (orange) and played on a plain piano. Rate A with 1 / 2 / 3, then say which is closer with 4 / 5 / 6. Judge only the notes and rhythm.',

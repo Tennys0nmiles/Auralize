@@ -1,0 +1,21 @@
+{"name": "base_j20", "teach": 0, "jitter": 0.02, "params": "{}", "takes": 112, "hit_F": 0.925, "cls_acc": 0.6, "exact_F": 0.556, "bar_exact": 0.027, "est_per_ref": 0.921}
+{"name": "teach3", "teach": 3, "jitter": 0.02, "params": "{}", "takes": 112, "hit_F": 0.934, "cls_acc": 0.707, "exact_F": 0.66, "bar_exact": 0.067, "est_per_ref": 0.927}
+{"name": "teach5", "teach": 5, "jitter": 0.02, "params": "{}", "takes": 112, "hit_F": 0.938, "cls_acc": 0.766, "exact_F": 0.717, "bar_exact": 0.121, "est_per_ref": 0.925}
+{"name": "teach8", "teach": 8, "jitter": 0.02, "params": "{}", "takes": 112, "hit_F": 0.943, "cls_acc": 0.807, "exact_F": 0.76, "bar_exact": 0.174, "est_per_ref": 0.932}
+{"name": "teach3_k1", "teach": 3, "jitter": 0.02, "params": "{}", "takes": 112, "hit_F": 0.934, "cls_acc": 0.816, "exact_F": 0.762, "bar_exact": 0.165, "est_per_ref": 0.927}
+{"name": "teach5_k1", "teach": 5, "jitter": 0.02, "params": "{}", "takes": 112, "hit_F": 0.938, "cls_acc": 0.844, "exact_F": 0.789, "bar_exact": 0.165, "est_per_ref": 0.925}
+{"name": "onset", "teach": 5, "jitter": 0.02, "params": "{\"delta\": 0.07}", "takes": 112, "hit_F": 0.956, "cls_acc": 0.842, "exact_F": 0.804, "bar_exact": 0.241, "est_per_ref": 0.973}
+{"name": "onset", "teach": 5, "jitter": 0.02, "params": "{\"delta\": 0.05}", "takes": 112, "hit_F": 0.96, "cls_acc": 0.842, "exact_F": 0.807, "bar_exact": 0.241, "est_per_ref": 0.999}
+{"name": "onset", "teach": 5, "jitter": 0.02, "params": "{\"delta\": 0.07, \"wait\": 0.05}", "takes": 112, "hit_F": 0.952, "cls_acc": 0.839, "exact_F": 0.798, "bar_exact": 0.219, "est_per_ref": 0.986}
+{"name": "onset", "teach": 5, "jitter": 0.02, "params": "{\"delta\": 0.1, \"wait\": 0.05}", "takes": 112, "hit_F": 0.934, "cls_acc": 0.84, "exact_F": 0.783, "bar_exact": 0.161, "est_per_ref": 0.932}
+{"name": "j35", "teach": 5, "jitter": 0.035, "params": "{}", "takes": 112, "hit_F": 0.896, "cls_acc": 0.835, "exact_F": 0.749, "bar_exact": 0.165, "est_per_ref": 0.963}
+{"name": "j35_zeroshot", "teach": 0, "jitter": 0.035, "params": "{}", "takes": 112, "hit_F": 0.883, "cls_acc": 0.611, "exact_F": 0.538, "bar_exact": 0.022, "est_per_ref": 0.963}
+{"name": "rq_RQ_PRIOR=2", "teach": 5, "jitter": 0.035, "params": "{}", "takes": 112, "hit_F": 0.91, "cls_acc": 0.836, "exact_F": 0.76, "bar_exact": 0.174, "est_per_ref": 0.962}
+{"name": "rq_RQ_IOI=0.5", "teach": 5, "jitter": 0.035, "params": "{}", "takes": 112, "hit_F": 0.912, "cls_acc": 0.836, "exact_F": 0.761, "bar_exact": 0.174, "est_per_ref": 0.963}
+{"name": "rq_RQ_IOI=2", "teach": 5, "jitter": 0.035, "params": "{}", "takes": 112, "hit_F": 0.886, "cls_acc": 0.831, "exact_F": 0.738, "bar_exact": 0.152, "est_per_ref": 0.963}
+{"name": "rq_RQ_SIGMA=0.025", "teach": 5, "jitter": 0.035, "params": "{}", "takes": 112, "hit_F": 0.888, "cls_acc": 0.834, "exact_F": 0.742, "bar_exact": 0.156, "est_per_ref": 0.963}
+{"name": "rq_RQ_SIGMA=0.05", "teach": 5, "jitter": 0.035, "params": "{}", "takes": 112, "hit_F": 0.911, "cls_acc": 0.835, "exact_F": 0.76, "bar_exact": 0.174, "est_per_ref": 0.962}
+{"name": "rq20_RQ_SIGMA=0.035", "teach": 5, "jitter": 0.02, "params": "{}", "takes": 112, "hit_F": 0.956, "cls_acc": 0.842, "exact_F": 0.804, "bar_exact": 0.241, "est_per_ref": 0.973}
+{"name": "rq20_RQ_SIGMA=0.05", "teach": 5, "jitter": 0.02, "params": "{}", "takes": 112, "hit_F": 0.958, "cls_acc": 0.842, "exact_F": 0.806, "bar_exact": 0.241, "est_per_ref": 0.973}
+{"name": "rq20_RQ_IOI=0.5", "teach": 5, "jitter": 0.02, "params": "{}", "takes": 112, "hit_F": 0.958, "cls_acc": 0.842, "exact_F": 0.806, "bar_exact": 0.241, "est_per_ref": 0.973}
+{"name": "rq20_RQ_PRIOR=2", "teach": 5, "jitter": 0.02, "params": "{}", "takes": 112, "hit_F": 0.958, "cls_acc": 0.842, "exact_F": 0.806, "bar_exact": 0.241, "est_per_ref": 0.973}
