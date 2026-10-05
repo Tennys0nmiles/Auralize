@@ -1,0 +1,457 @@
+[
+ {
+  "hint": "drums",
+  "expect": {
+   "route": "drums",
+   "role": "drums"
+  }
+ },
+ {
+  "hint": "techno synth",
+  "expect": {
+   "families_include": [
+    "synth"
+   ]
+  }
+ },
+ {
+  "hint": "heavy bass sound, low bit depth, crunchy",
+  "expect": {
+   "role": "bass",
+   "register": "low",
+   "effects.crush": "heavy",
+   "words": [
+    "gritty"
+   ]
+  }
+ },
+ {
+  "hint": "airy pad",
+  "expect": {
+   "role": "pad",
+   "words": [
+    "airy"
+   ],
+   "attack": "soft",
+   "sustain": "long"
+  }
+ },
+ {
+  "hint": "plucky bell",
+  "expect": {
+   "role": "pluck",
+   "words": [
+    "plucky"
+   ],
+   "attack": "sharp",
+   "families_include": [
+    "chromatic perc"
+   ]
+  }
+ },
+ {
+  "hint": "warm fat bass",
+  "expect": {
+   "role": "bass",
+   "register": "low",
+   "words": [
+    "warm",
+    "fat"
+   ]
+  }
+ },
+ {
+  "hint": "bright buzzy lead",
+  "expect": {
+   "role": "lead",
+   "words": [
+    "bright",
+    "buzzy"
+   ],
+   "brightness": "bright"
+  }
+ },
+ {
+  "hint": "808 kick",
+  "expect": {
+   "route": "drums",
+   "drum_kit": "808"
+  }
+ },
+ {
+  "hint": "lofi hip hop keys",
+  "expect": {
+   "role": "keys",
+   "words": [
+    "lo-fi"
+   ]
+  }
+ },
+ {
+  "hint": "spacey arp with lots of echo",
+  "expect": {
+   "role": "arp",
+   "words": [
+    "spacey"
+   ],
+   "effects.delay": "heavy"
+  }
+ },
+ {
+  "hint": "wobbly dubstep bass",
+  "expect": {
+   "role": "bass",
+   "register": "low",
+   "words": [
+    "wobbly"
+   ]
+  }
+ },
+ {
+  "hint": "glassy chimes",
+  "expect": {
+   "words": [
+    "glassy"
+   ],
+   "families_include": [
+    "chromatic perc"
+   ],
+   "attack": "sharp"
+  }
+ },
+ {
+  "hint": "make it sound like a trumpet",
+  "expect": {
+   "families_include": [
+    "brass"
+   ]
+  }
+ },
+ {
+  "hint": "clean sine sub",
+  "expect": {
+   "role": "bass",
+   "register": "low",
+   "wave": "sine",
+   "noisiness": "clean"
+  }
+ },
+ {
+  "hint": "gritty distorted guitar",
+  "expect": {
+   "families_include": [
+    "guitar"
+   ],
+   "words": [
+    "gritty"
+   ],
+   "effects.distort": "heavy"
+  }
+ },
+ {
+  "hint": "soft flute melody",
+  "expect": {
+   "families_include": [
+    "pipe"
+   ],
+   "role": "lead",
+   "attack": "soft"
+  }
+ },
+ {
+  "hint": "punchy synth stab",
+  "expect": {
+   "words": [
+    "punchy"
+   ],
+   "attack": "sharp",
+   "sustain": "short",
+   "families_include": [
+    "synth"
+   ]
+  }
+ },
+ {
+  "hint": "dark ambient drone",
+  "expect": {
+   "role": "pad",
+   "brightness": "dark",
+   "sustain": "long",
+   "effects.room": "heavy"
+  }
+ },
+ {
+  "hint": "metallic percussion",
+  "expect": {
+   "route": "drums",
+   "words": [
+    "metallic"
+   ]
+  }
+ },
+ {
+  "hint": "thin reedy lead",
+  "expect": {
+   "role": "lead",
+   "words": [
+    "thin"
+   ],
+   "families_include": [
+    "reed"
+   ]
+  }
+ },
+ {
+  "hint": "just a normal piano",
+  "expect": {
+   "families_include": [
+    "piano"
+   ],
+   "role": "keys"
+  }
+ },
+ {
+  "hint": "nothing too fancy",
+  "expect": {}
+ },
+ {
+  "hint": "idk something cool",
+  "expect": {}
+ },
+ {
+  "hint": "8-bit square lead",
+  "expect": {
+   "wave": "square",
+   "role": "lead",
+   "words": [
+    "lo-fi"
+   ]
+  }
+ },
+ {
+  "hint": "chiptune",
+  "expect": {
+   "wave": "square",
+   "words": [
+    "lo-fi"
+   ]
+  }
+ },
+ {
+  "hint": "deep rumbling bass, no reverb",
+  "expect": {
+   "role": "bass",
+   "register": "low",
+   "brightness": "dark",
+   "effects.room": "off"
+  }
+ },
+ {
+  "hint": "dry snare",
+  "expect": {
+   "route": "drums",
+   "effects.room": "off"
+  }
+ },
+ {
+  "hint": "909 hats",
+  "expect": {
+   "route": "drums",
+   "drum_kit": "909"
+  }
+ },
+ {
+  "hint": "acoustic drum kit",
+  "expect": {
+   "route": "drums",
+   "drum_kit": "acoustic"
+  }
+ },
+ {
+  "hint": "bassline but bright and plucky",
+  "expect": {
+   "role": "bass",
+   "brightness": "bright",
+   "words": [
+    "plucky"
+   ],
+   "attack": "sharp"
+  }
+ },
+ {
+  "hint": "pad that swells in slowly",
+  "expect": {
+   "role": "pad",
+   "attack": "soft",
+   "sustain": "long"
+  }
+ },
+ {
+  "hint": "staccato organ",
+  "expect": {
+   "families_include": [
+    "organ"
+   ],
+   "sustain": "short"
+  }
+ },
+ {
+  "hint": "choir aahs",
+  "expect": {
+   "families_include": [
+    "ensemble"
+   ],
+   "sustain": "long"
+  }
+ },
+ {
+  "hint": "squelchy acid bass",
+  "expect": {
+   "role": "bass",
+   "families_include": [
+    "synth"
+   ],
+   "wave": "saw"
+  }
+ },
+ {
+  "hint": "smooth jazz sax",
+  "expect": {
+   "families_include": [
+    "reed"
+   ],
+   "words": [
+    "smooth"
+   ]
+  }
+ },
+ {
+  "hint": "harsh noisy lead",
+  "expect": {
+   "role": "lead",
+   "noisiness": "noisy",
+   "words": [
+    "gritty"
+   ]
+  }
+ },
+ {
+  "hint": "breathy whisper texture",
+  "expect": {
+   "noisiness": "noisy"
+  }
+ },
+ {
+  "hint": "hollow woodwind",
+  "expect": {
+   "words": [
+    "hollow"
+   ],
+   "families_include": [
+    "reed"
+   ]
+  }
+ },
+ {
+  "hint": "big fat supersaw chords",
+  "expect": {
+   "role": "chords",
+   "words": [
+    "fat"
+   ],
+   "wave": "saw"
+  }
+ },
+ {
+  "hint": "subtle vibrato strings",
+  "expect": {
+   "families_include": [
+    "strings"
+   ],
+   "effects.vibrato": "light"
+  }
+ },
+ {
+  "hint": "no effects at all",
+  "expect": {
+   "effects.crush": "off",
+   "effects.distort": "off",
+   "effects.room": "off",
+   "effects.delay": "off"
+  }
+ },
+ {
+  "hint": "tons of reverb",
+  "expect": {
+   "effects.room": "heavy"
+  }
+ },
+ {
+  "hint": "short percussive blip",
+  "expect": {
+   "attack": "sharp",
+   "sustain": "short"
+  }
+ },
+ {
+  "hint": "warm Rhodes",
+  "expect": {
+   "families_include": [
+    "piano"
+   ],
+   "words": [
+    "warm"
+   ]
+  }
+ },
+ {
+  "hint": "dark but very bright",
+  "expect": {
+   "brightness": "any"
+  }
+ },
+ {
+  "hint": "glitchy bitcrushed fx",
+  "expect": {
+   "role": "fx",
+   "effects.crush": "heavy"
+  }
+ },
+ {
+  "hint": "marimba",
+  "expect": {
+   "families_include": [
+    "chromatic perc"
+   ]
+  }
+ },
+ {
+  "hint": "dreamy",
+  "expect": {
+   "words": [
+    "spacey"
+   ],
+   "effects.room": "light"
+  }
+ },
+ {
+  "hint": "bass drum",
+  "expect": {
+   "route": "drums"
+  }
+ },
+ {
+  "hint": "not a piano, something synthy and airy",
+  "expect": {
+   "families_exclude": [
+    "piano"
+   ],
+   "families_include": [
+    "synth"
+   ],
+   "words": [
+    "airy"
+   ]
+  }
+ }
+]

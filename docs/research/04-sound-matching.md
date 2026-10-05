@@ -1011,6 +1011,49 @@ Remaining comments:
 
   The check is leave-one-out: train on all picks but one and predict the held-out pick, against "lowest loss wins" (option 1) and chance (1/3). In the app the learned weights would go into `featW`, and the style vector would bias which structures and options are tried first. The next step is conditioning on the take's own character (pitched/percussive/bright), so "this kind of noise" maps to "the sound this user means".
 
+### 5.11 Per-user calibration, real takes, 1–8-bar lines, speed (session 3, later) [M]
+**Calibration profile (L16)** (`calib.py` → `recordings/<session>/profile.json`; owner's copy in `spikes/render-poc/profiles/`). Every number comes from the same in-page feature code as the loss.
+
+| measure | from | owner (2026-10-05) |
+|---|---|---|
+| brightness scale: **upper-band energy ratio** (1.5–6 kHz vs 0.09–10 kHz, "alpha") | ooh / ahh / eee | −26.7 / −20.6 / −14.7 dB. The power centroid ordered ee < ah (the strong low F1 of "ee"), so it was replaced for this purpose |
+| noisiness scale: median log flatness | mmm / hhhh | −6.3 / −2.9 |
+| comfortable pitch, range | vowels, siren | MIDI 44.2, 40.2–63.9 (E2–D#4) |
+| wobble baseline | steady "aah" | jitter 12.5 cents, no vibrato, drift −0.05 st/s |
+| timing offset | ta/ma against the click | **+230 ms** (mostly Bluetooth headphone latency; spread 26 ms) |
+| attack scale | ta / ma | 75 / 102 ms |
+
+**Optional profile mapping in the loss** (`setTarget(..., {profile})`):
+- **Absolute brightness:** compared against a synth target, −40 + 28·p dB, where p is the take's position on the user's ooh → eee scale. Measured synth range: dark saw / triangle ≈ −40 dB, open saw ≈ −12 dB.
+- **Noisiness:** frame flatness is mapped from the user's mmm → hhhh scale to synth flatness −8 → −1, compared with a ±1.5 dead zone.
+- **No profile:** the loss is unchanged. One user's profile is never wired in (owner).
+
+**Real takes and lines** (`replicate_lines.py`):
+- **Trim:** remove the 1-bar count-in using the click times plus the device latency (applied in both conditions, because latency is the device's, not the voice's).
+- **Onset-first notes:** a loudness rise of > 12 dB starts a note; pitch steps start one too; same-pitch neighbours without a > 9 dB dip are merged; notes < 120 ms are folded into the previous one; pitch is pYIN over the middle 60% of each note; unvoiced notes borrow a neighbour's pitch.
+- **Grid:** the phase is aligned to the take's onsets (±80 ms), then snapped to 16ths.
+- **Bar-based code:** 1 cycle = 1 bar, `setcps(bpm/60/4)`, `note("<[...] [...]>")`.
+- **Fit:** on a ≤ 1.5 s excerpt around a typical note (with that excerpt's notes), then the whole line is rendered once at 48 kHz per option.
+
+**Transcription check on the 50-clip HumTrans benchmark** (`spikes/notes-bench/eval_lines_seg.py`, same shifted protocol as session 2):
+
+| variant | onset F | onset+pitch F (octave-invariant) | notes found / real |
+|---|---|---|---|
+| first version (YIN, rise 9 dB, no merging) | 0.657 | 0.48 | 1.83 |
+| + same-pitch merging, rise 12 dB | 0.797 | 0.614 | 1.20 |
+| + mid-note pitch, fold < 120 ms | 0.808 | 0.631 | 1.13 |
+| + pYIN (default now) | **0.815** | **0.648** | 1.11 |
+| session-2 pYIN + note HMM, for reference | 0.825 | 0.685 | 0.96 |
+
+**Speed** (owner: "will 2-bar takes always take long?"; no, the cost is the search, not the take length):
+- 3 template shapes picked by brightness instead of 4–5;
+- the effects round only on request (worklet effects render ~3× slower);
+- full 48 kHz LM polish only for option 1.
+
+imit_02 (2 bars): **27 s for all 3 options, first draft after 7 s** (was ~100 s). Across all 7 takes: first drafts 2.5–15 s, totals 19–98 s on 4 laptop pages.
+
+Runs: `/mnt/data/Auralize/renders/lines_v1/` (with and without profile; `pick.html` has 6 blind options per take plus a "notes/rhythm right?" question).
+
 ## 6. Code compactness vs fidelity
 
 ### 6.1 What others found

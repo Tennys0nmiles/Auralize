@@ -1,0 +1,232 @@
+{
+ "type": "object",
+ "additionalProperties": false,
+ "properties": {
+  "route": {
+   "enum": [
+    "auto",
+    "drums",
+    "melody",
+    "sound"
+   ]
+  },
+  "role": {
+   "enum": [
+    "none",
+    "bass",
+    "lead",
+    "pad",
+    "pluck",
+    "keys",
+    "chords",
+    "arp",
+    "drums",
+    "fx"
+   ]
+  },
+  "register": {
+   "enum": [
+    "any",
+    "low",
+    "mid",
+    "high"
+   ]
+  },
+  "wave": {
+   "enum": [
+    "any",
+    "sine",
+    "triangle",
+    "saw",
+    "square",
+    "noise"
+   ]
+  },
+  "words": {
+   "type": "array",
+   "items": {
+    "enum": [
+     "airy",
+     "bright",
+     "buzzy",
+     "clear",
+     "dark",
+     "fat",
+     "glassy",
+     "gritty",
+     "hollow",
+     "lo-fi",
+     "metallic",
+     "plucky",
+     "punchy",
+     "smooth",
+     "spacey",
+     "thin",
+     "warm",
+     "wobbly"
+    ]
+   },
+   "maxItems": 4
+  },
+  "brightness": {
+   "enum": [
+    "any",
+    "dark",
+    "neutral",
+    "bright"
+   ]
+  },
+  "noisiness": {
+   "enum": [
+    "any",
+    "clean",
+    "some",
+    "noisy"
+   ]
+  },
+  "attack": {
+   "enum": [
+    "any",
+    "soft",
+    "medium",
+    "sharp"
+   ]
+  },
+  "sustain": {
+   "enum": [
+    "any",
+    "short",
+    "medium",
+    "long"
+   ]
+  },
+  "effects": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "crush": {
+     "enum": [
+      "off",
+      "any",
+      "light",
+      "heavy"
+     ]
+    },
+    "distort": {
+     "enum": [
+      "off",
+      "any",
+      "light",
+      "heavy"
+     ]
+    },
+    "room": {
+     "enum": [
+      "off",
+      "any",
+      "light",
+      "heavy"
+     ]
+    },
+    "delay": {
+     "enum": [
+      "off",
+      "any",
+      "light",
+      "heavy"
+     ]
+    },
+    "vibrato": {
+     "enum": [
+      "off",
+      "any",
+      "light",
+      "heavy"
+     ]
+    }
+   },
+   "required": [
+    "crush",
+    "distort",
+    "room",
+    "delay",
+    "vibrato"
+   ]
+  },
+  "families_include": {
+   "type": "array",
+   "items": {
+    "enum": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar",
+     "bass",
+     "strings",
+     "ensemble",
+     "brass",
+     "reed",
+     "pipe",
+     "synth lead",
+     "synth pad",
+     "synth fx",
+     "ethnic",
+     "percussive",
+     "sound fx",
+     "synth"
+    ]
+   },
+   "maxItems": 4
+  },
+  "families_exclude": {
+   "type": "array",
+   "items": {
+    "enum": [
+     "piano",
+     "chromatic perc",
+     "organ",
+     "guitar",
+     "bass",
+     "strings",
+     "ensemble",
+     "brass",
+     "reed",
+     "pipe",
+     "synth lead",
+     "synth pad",
+     "synth fx",
+     "ethnic",
+     "percussive",
+     "sound fx",
+     "synth",
+     "acoustic"
+    ]
+   },
+   "maxItems": 4
+  },
+  "drum_kit": {
+   "enum": [
+    "any",
+    "808",
+    "909",
+    "acoustic",
+    "lofi"
+   ]
+  }
+ },
+ "required": [
+  "route",
+  "role",
+  "register",
+  "wave",
+  "words",
+  "brightness",
+  "noisiness",
+  "attack",
+  "sustain",
+  "effects",
+  "families_include",
+  "families_exclude",
+  "drum_kit"
+ ]
+}

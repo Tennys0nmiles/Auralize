@@ -92,3 +92,17 @@ Checked 2026-10-05 via the GitHub, Hugging Face and Zenodo APIs (repo-level lice
 | supradough renders 1.2 s in 8–26 ms (track 4) | Not re-run; superseded by measurements on superdough itself (track 5): 1 s saw candidate 5.7 ms in-page, ~15 ms round trip. |
 | Headless superdough rendering is deterministic | **Only after a fix**: `ended` callbacks during offline rendering made `vowel` renders non-deterministic (26–39 dB SNR); fixed in the renderer (track 5 §4.5). |
 | Batching candidates into one context is slow (quadratic) | **Confirmed** and generalised: a dense 61 s pattern took 56 s in one context, 4.4 s chunked (track 5 §4.7). |
+
+## Session 3 additions (2026-10-05)
+
+| item | source | licence | use |
+|---|---|---|---|
+| VocalSketch v1.1.2 (Zenodo 1251982; 4.6 GB) | Cartwright & Pardo, Interactive Audio Lab | Zenodo lists "other-open"; the README has no licence text (it says the referent sounds are redistributable except the "everyday" set) | **evaluation only** until a licence text is found: Step C instrument-matching benchmark on the acoustic-instrument imitations |
+| GM soundfont data used by Strudel (`webaudiofontdata`), vendored to `/mnt/data/Auralize/soundfonts` | felixroos/webaudiofontdata, converted from SF2 | only the **FluidR3_GM** (MIT) and **GeneralUser GS** (permissive custom licence) variants are used; JCLive/Aspirin/Chaos variants are skipped (provenance unclear) | Step C preset renders, 122 of Strudel's 125 `gm_*` instruments |
+| llama.cpp b11413 (CPU build) | ggml-org/llama.cpp | MIT | D15 hint-parsing evaluation |
+| Qwen3-1.7B (Q8_0), Qwen3-4B (Q4_K_M) | Qwen/Qwen3-*-GGUF | Apache-2.0 (HF model card) | D15 candidates |
+| Phi-4-mini-instruct (Q4_K_M) | unsloth/Phi-4-mini-instruct-GGUF | MIT | D15 candidate |
+| SmolLM3-3B (Q4_K_M) | ggml-org/SmolLM3-3B-GGUF | Apache-2.0 | D15 candidate |
+| Granite-3.3-2B-instruct (Q4_K_M) | ibm-granite/granite-3.3-2b-instruct-GGUF | Apache-2.0 | D15 candidate |
+
+Strudel's own `gm.mjs` has a typo for `gm_electric_bass_finger` (`0330_FluidR3_GM_sf2_fible`), so that entry cannot load in Strudel either; Auralize uses the GeneralUser GS variant (`n(3)`).
