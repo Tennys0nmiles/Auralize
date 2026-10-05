@@ -234,7 +234,10 @@ changes.** If you fill it in:
   of controls and your sound libraries, and turns your words into checked rules like
   "role = bass, low register, add bit-crushing and distortion, only synth presets";
 - a separate text–audio model (CLAP) also scores candidates directly against your words,
-  which helps with descriptive words like "airy" or "metallic";
+  as a final check on the overall impression. Descriptive words still map to concrete settings:
+  "airy" (light, spacious, ethereal) → big reverb (`room`, large `size`), soft delay, slow attack
+  and long release, soft or gently detuned waves, a quiet high-passed noise "breeze", little low
+  end and no distortion;
 - those rules **narrow** what the audio analysis considers: which templates Replicate tries,
   which effects it may add (Strudel has `crush`, `coarse` and `distort` for "crunchy"), which
   preset families and drum kits are candidates;
