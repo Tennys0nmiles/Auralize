@@ -48,6 +48,30 @@ Owner stopped for the night mid-session. Everything below is committed; big file
   `/mnt/data/Auralize/renders/words_v1/words.html`, sources in `spikes/descriptors/`.
   **Waiting on the owner's picks.**
 
+### Update later the same night (session 3, continued)
+- **Word library** (`spikes/descriptors/library.json`): rounds 1–2 picked. Round-3 winners: **airy = round-3 B**
+  (owner: "by a lot"; definition: light, spacious, ethereal, like a breeze); glassy round 3 is pending
+  (`renders/words_v3_glassy`, built from flicked-glass physics). GM presets with these names (FX 3 crystal,
+  Pad 2 warm, Pad 7 halo, …) are planned as references once Step C makes soundfonts renderable.
+- **Calibration profile** (`calib.py` → `recordings/owner-20261005-0608/profile.json`, copy in
+  `spikes/render-poc/profiles/`):
+  - brightness via the upper-band energy ratio ("alpha": ooh −26.7, ahh −20.6, eee −14.7 dB; the power
+    centroid misordered ee/ah);
+  - flatness mmm −6.3 vs hhh −2.9;
+  - pitch range E2–D#4;
+  - jitter 12.5 cents;
+  - **latency ~230 ms (Bluetooth)**.
+  Optional profile mapping in the loss (alphaTarget, mapped flatness); no profile = the old behaviour.
+- **Line pipeline** (`replicate_lines.py`):
+  - count-in trim with latency, onset-first notes (lenient YIN, unpitched notes borrow a neighbour's pitch),
+    grid phase alignment (±80 ms), bar-based code;
+  - fit on a ≤ 1.5 s excerpt, diverse options;
+  - **speed:** 3 shapes picked by brightness, no automatic fx round, full 48 kHz polish only for option 1
+    (imit_02: 27 s total, draft after 7 s; was ~100 s).
+- `results_noprof.json` is done; the profile pass is running; the pick page is `renders/lines_v1/pick.html`
+  (6 blind options per take plus a "notes/rhythm right?" question).
+- Pod 2 was created then deleted unused (~$0.13); balance $10.70.
+
 ### Next, in this order (the owner wants to listen and test after each significant step)
 1. **Word library:** ingest the owner's picks (they paste JSON). Save them to `spikes/descriptors/picks_v1.json`. Round 2 varies around the winners and re-interprets words marked "none".
 2. **Calibration profile** from `owner-20261005-0608`:

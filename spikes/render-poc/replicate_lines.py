@@ -181,11 +181,11 @@ def fit_excerpt(S, S48, xw, events, kind, bpm, profile, nopt, clock):
         ex_ev = []
         for e in sel:
             a = e['s0'] * step if step else e['t0']; b = e['s1'] * step if step else e['t1']
-            if b - t_start > 2.5 and ex_ev: break
+            if b - t_start > float(os.environ.get('EXCERPT_MAX', 1.5)) and ex_ev: break
             ex_ev.append((e, a - t_start, b - t_start)); t_end = b
-        dur = max(0.15, t_end - t_start)
+        dur = min(float(os.environ.get('EXCERPT_MAX', 1.5)), max(0.15, t_end - t_start))
     else:
-        t_start, dur, ex_ev = 0.0, min(2.5, len(xw) / sr), []
+        t_start, dur, ex_ev = 0.0, min(float(os.environ.get('EXCERPT_MAX', 1.5)), len(xw) / sr), []
     a = int(max(0, t_start) * sr); b = int(min(len(xw), (t_start + dur + 0.25) * sr))
     xe = xw[a:b]
     _, info = F.analyse(xe, fast=True)
@@ -207,6 +207,11 @@ def fit_excerpt(S, S48, xw, events, kind, bpm, profile, nopt, clock):
                               natt=float(np.median(atk)), ndec=float(np.median(dec)), nsus=float(np.clip(np.median(sus), 0, 1)))
     # excerpt structures carry the excerpt's own (quantised) notes/hits, so options keep the rhythm
     structs = [s.variant(notes=rel if len(rel) >= 2 else None) for s in pl['structs']]
+    if kind == 'notes' and pl['pitched'] and len(structs) > 3:
+        # 3 shapes instead of 4: two waves that suit the take's brightness + one contrast
+        hb = np.log2(max(pl['centroid'], 1) / (440 * 2 ** ((pl['midi'] - 69) / 12)))
+        want = ['triangle', 'sine', 'sawtooth'] if hb < 2.5 else ['sawtooth', 'square', 'triangle']
+        structs = [next(s for s in structs if s.wave == w) for w in want if any(s.wave == w for s in structs)]
     if kind == 'hits':
         structs = [T.Structure(tone=False, noise=True, click=True, noise_type=n, notes=rel if len(rel) >= 2 else None) for n in ('white', 'pink')] + \
                   [T.Structure(wave=w, noise=True, click=True, notes=rel if len(rel) >= 2 else None) for w in ('sine', 'triangle')]
@@ -226,9 +231,10 @@ def fit_excerpt(S, S48, xw, events, kind, bpm, profile, nopt, clock):
     for s in searches:
         if all(k.st.name != s.st.name for k in keep): keep.append(s)
         if len(keep) == 2: break
-    bst = keep[0]
-    fxst = bst.st.variant(fx=True)
-    keep.append(B.Search(S, tid, fxst, fxst.encode(dict(pl['vals'], **bst.st.decode(bst.best[1]))), midi, cps, tail, 0.12, 50, clock))
+    clock.draft_s = round(time.time() - clock.t0, 2)  # a first draft (round-1 best) exists from here on
+    if os.environ.get('FX', 'off') == 'on':  # effects round only on request (worklet effects render ~3x slower)
+        bst = keep[0]; fxst = bst.st.variant(fx=True)
+        keep.append(B.Search(S, tid, fxst, fxst.encode(dict(pl['vals'], **bst.st.decode(bst.best[1]))), midi, cps, tail, 0.12, 50, clock))
     B.cma_lockstep(keep, B.R2)
     pool = list({id(x): x for x in searches + keep}.values())
     options, D = diverse_options(S, tid, pool, pl, midi, cps, tail, clock, nopt)
@@ -236,8 +242,11 @@ def fit_excerpt(S, S48, xw, events, kind, bpm, profile, nopt, clock):
     protect = (['no pitch env'] if pl['bend'] >= 0.7 else []) + (['no vibrato'] if pl['vib_depth'] > 0 else [])
     res = []
     for oi, o in enumerate(options):
-        o.S = S48; o.best = (np.inf, o.best[1], None)
-        o.lm(B.R3 if oi == 0 else B.R3 // 2)
+        if oi == 0:
+            o.S = S48; o.best = (np.inf, o.best[1], None)
+            o.lm(B.R3)
+        else:
+            o.lm(B.R3 // 3)
         f_s, u_s, applied = B.simplify(o, protect=protect)
         res.append(dict(search=o, u=u_s, loss_excerpt=f_s, simplified=applied, descriptor=D.get(id(o)) or B.describe(o)))
     return res, pl, dict(t_start=t_start, dur=dur, n_events=len(ex_ev))
@@ -339,10 +348,10 @@ def main():
         row = dict(take=name, label=p['label'], kind=kind, bpm=bpm, bars=bars, n_events=len(events), vfrac=round(vfrac, 2), tuning=round(tuning, 2),
                    events=[{k: (round(v, 3) if isinstance(v, float) else v) for k, v in e.items()} for e in events],
                    excerpt=ex, profile=(opts.get('profile') and {k: round(v, 3) if isinstance(v, float) else v for k, v in opts['profile'].items()}),
-                   options=outs, renders=clock.n, wall_s=round(time.time() - t_begin, 1))
+                   options=outs, renders=clock.n, draft_s=getattr(clock, 'draft_s', None), wall_s=round(time.time() - t_begin, 1))
         rows.append(row)
         print(json.dumps(dict(take=name, label=p['label'], kind=kind, events=len(events), options=[(o['tag'], o['structure'], round(o['loss_line'], 3)) for o in outs],
-                              wall=row['wall_s'])), flush=True)
+                              draft_s=row['draft_s'], wall=row['wall_s'])), flush=True)
         json.dump(rows, open(f'{a.out}/results_{a.tag or ("prof" if prof_all else "noprof")}.json', 'w'), indent=1)
     S.close(); S48.close()
 
