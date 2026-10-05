@@ -92,9 +92,18 @@ The user can add a short description to a take, e.g. "drums", "techno synth", "h
      "character": ["crunchy", "lo-fi"], "effects": {"crush": [3, 6], "distort": [0.3, 0.8]},
      "templates": ["saw+sub", "square+sub"], "exclude": ["pads", "acoustic"] }
    ```
-2. **Parsers, in order of preference:**
-   - **an LLM, if one is configured** (provider-agnostic: BYOK, a local model, or the manual copy-paste mode). It only fills the schema; it never writes code or numbers that bypass the search.
-   - **a built-in, LLM-free fallback**: a vocabulary table mapping common words to constraints ("crunchy / bitcrushed / lo-fi" → `crush`, `coarse`, `distort`; "sub / heavy / low" → low register and low-pass ranges; "techno" → drum-machine banks such as TR-909 and saw/square leads), plus **CLAP text–audio similarity** (local ONNX, ~63 ms per 10 s, Apache-2.0) to score presets against the free-text hint.
+2. **The hint is always interpreted by a language model. No keyword tables** (owner decision: it must be robust and flexible to any wording).
+   - **Default: a small local LLM on the CPU**, so hints work with no API key and at $0. It is downloaded on first use and run with llama.cpp-style grammar-constrained decoding, so the output is always valid JSON for the schema. Candidates with licences that allow shipping, checked 2026-10-05 via the Hugging Face API:
+     - **Qwen3-1.7B / Qwen3-4B**, Apache-2.0;
+     - **Phi-4-mini-instruct** (3.8B), MIT;
+     - **SmolLM3-3B**, Apache-2.0;
+     - **Granite-3.3-2B-instruct**, Apache-2.0.
+
+     Avoid Llama 3.2 and Gemma (custom licences) and Qwen2.5-3B ("other"). Expected cost on the target laptop at 4-bit: a ~1–2.5 GB download and a few seconds to ~20 s per hint [R, to be measured]. Pick the model with a small hint-parsing eval in the prototype.
+   - **Optional: the user's own provider** (BYOK, a different local server, or the manual copy-paste mode) for better understanding of unusual descriptions. Same schema, same validation.
+   - **Grounding, so any wording maps onto what Strudel can actually do:** the prompt contains the schema plus **Strudel's real vocabulary**, generated from the source (every control registered in `core/controls.mjs` with a one-line meaning and valid range; every sound and bank name in the user's loaded libraries, with family tags). The output is **validated against that registry**: unknown controls or out-of-range values are rejected and re-asked once, then dropped.
+   - The model only fills the schema. It never writes code or final numbers that bypass the search.
+   - **Complementary semantic score:** CLAP text–audio similarity (local ONNX, Apache-2.0, ~63 ms per 10 s) compares the hint text directly with rendered candidates, as an extra ranking term. This helps with descriptive words ("airy", "metallic") that are hard to turn into explicit parameters. It is an embedding model, not a word list.
 3. **Use the constraints:**
 
    | Where | Effect of a hint |

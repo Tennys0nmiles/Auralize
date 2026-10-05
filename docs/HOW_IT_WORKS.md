@@ -207,8 +207,13 @@ matrices and correlating?":
 
 You can type a short description with a take. **By default the box is empty and nothing
 changes.** If you fill it in:
-- an AI model, if you've set one up, or a built-in word list if not, turns the text into
-  rules like "role = bass, low register, add bit-crushing and distortion, only synth presets";
+- a language model always reads the text; there's no fixed word list, so any phrasing works.
+  By default it's a small model that runs on your laptop (one-time ~1–2.5 GB download, no
+  API key); you can point it at your own AI provider instead. It's given Strudel's full list
+  of controls and your sound libraries, and turns your words into checked rules like
+  "role = bass, low register, add bit-crushing and distortion, only synth presets";
+- a separate text–audio model (CLAP) also scores candidates directly against your words,
+  which helps with descriptive words like "airy" or "metallic";
 - those rules **narrow** what the audio analysis considers: which templates Replicate tries,
   which effects it may add (Strudel has `crush`, `coarse` and `distort` for "crunchy"), which
   preset families and drum kits are candidates;

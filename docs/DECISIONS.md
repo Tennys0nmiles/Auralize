@@ -21,7 +21,7 @@ a recommendation. **These are the owner's calls**; recommendations are only inpu
 | L12 | Defaults accepted: amateur voices on laptop or headset mics in normal rooms; the user picks the mode (auto-detection is a nice-to-have); zero-shot first, improved by optional per-user calibration and corrections. | 2026-10-05 |
 | L13 | Heavy compute may use Runpod (prepaid credit); each pod is announced first with purpose, GPU, runtime and cost. | 2026-10-05 |
 | L14 | The project lives in a **private GitHub repo**, `Tennys0nmiles/Auralize`. | 2026-10-05 |
-| L15 | **Optional text hints** for Replicate and Perform matching ("drums", "techno synth", "heavy bass, low bit depth, crunchy"). An LLM (if configured) or a built-in keyword/CLAP fallback turns the hint into constraints that narrow the deterministic audio analysis. Off by default; without a hint the pipeline works from audio alone. Design: [APPROACH.md §5](APPROACH.md). | 2026-10-05 |
+| L15 | **Optional text hints** for Replicate and Perform matching ("drums", "techno synth", "heavy bass, low bit depth, crunchy"). **Always read by an LLM, never a keyword table** (must be robust and flexible): a small local model by default (no API key, $0), or the user's own provider. It turns the hint into validated constraints that narrow the deterministic audio analysis. Off by default; without a hint the pipeline works from audio alone. Design: [APPROACH.md §5](APPROACH.md). | 2026-10-05 |
 
 Consequences of L5 + L7 for the old open decisions: **D1** (web vs app) → app (L7);
 **D3** (audio backend) → superdough (L5); **D4** (sound names) → Strudel's names;
@@ -67,6 +67,10 @@ different cause: our renderer does not reproduce it.
 **Recommendation:** file a concise, human-written report with the minimal repro on
 Codeberg (no LLM-written patches, given maintainers' stance). Posting publicly is the
 owner's call.
+
+### D15. Which local LLM reads text hints? — OPEN (decided by a prototype eval)
+Candidates with shippable licences: Qwen3-1.7B or Qwen3-4B (Apache-2.0), Phi-4-mini (MIT), SmolLM3-3B, Granite-3.3-2B (Apache-2.0). Trade-off: bigger understands more unusual descriptions; smaller downloads faster (~1 vs ~2.5 GB) and answers faster on the laptop CPU.
+**Recommendation:** build a ~50-hint eval (hint → expected constraints, including vague, slangy and contradictory hints), test 2–3 candidates on the laptop, and ship the smallest that passes. Download on first use of the hint box, not with the installer.
 
 ### D2. Which AI adapters first, and who pays? — PARTLY DECIDED (L3), lower priority now
 Options: manual copy-paste ($0), BYOK, local model, MCP (desktop makes this possible),

@@ -21,7 +21,7 @@ spec is in [archive/LANGUAGE.md](archive/LANGUAGE.md).
    the same take and settings give the same code.
 5. **Local-first and cheap.** All analysis runs on the user's CPU. Models are small ONNX
    files with permissive licences. A server is never required.
-6. **AI is optional and pluggable** (L3). No feature in the mic pipeline depends on an LLM. An optional text hint per take (L15) can narrow the search; an LLM, if configured, only turns that hint into structured constraints.
+6. **AI is optional and pluggable** (L3). No feature in the mic pipeline depends on an LLM. An optional text hint per take (L15) can narrow the search. The hint is always read by an LLM (a small local model by default, or the user's provider), which only turns it into validated, structured constraints.
 
 ## 2. The big picture
 
@@ -67,7 +67,7 @@ spec is in [archive/LANGUAGE.md](archive/LANGUAGE.md).
 | **Search renderer** | hidden Chromium window(s), K pages | renders candidate code offline (OfflineAudioContext), seeded, `ended`-cleanup disabled, pages recycled every ~100 renders; chunked overlap-add for long renders |
 | **Replicate search** | analysis worker + search renderer | patch IR, DSP initialisation, structure loop + CMA-ES, loss (in-page FFT), simplification, code emission |
 | **Perform** | analysis worker | drums: calibrated k-NN → grid DP → `s()`; melody: notes → grid DP → `note()`/`n().scale()`; instrument ranking via render + embed |
-| **Hint parser** | analysis worker (+ optional AI layer) | optional text hint → validated constraint JSON (LLM if configured; otherwise keyword table + CLAP text similarity); feeds routing, Replicate templates/ranges and preset filtering ([APPROACH.md §5](APPROACH.md)) |
+| **Hint parser** | local LLM process (llama.cpp-style, downloaded on first use) or the user's configured provider | optional text hint → grammar-constrained constraint JSON, grounded in Strudel's control registry and the loaded sound libraries, validated before use; plus a CLAP text–audio ranking term. Feeds routing, Replicate templates/ranges and preset filtering ([APPROACH.md §5](APPROACH.md)). No keyword tables |
 | **Calibration store** | local files | per-user drum examples, corrections, instrument choices (for k-NN and re-ranking) |
 | **AI layer** (`packages/ai`) | optional | provider-agnostic `ModelProvider`; manual copy-paste mode; edits code via validated ops |
 
