@@ -73,9 +73,11 @@ def some_segments(xw, sr=48000):
             _SOME = None; return None
     fd, path = tempfile.mkstemp(suffix='.wav'); os.close(fd)
     try:
-        _sf.write(path, np.asarray(xw, np.float32), sr)
+        pad = 0.3   # silence in front: a note starting right at the beginning was missed (owner's sing-back 022743)
+        _sf.write(path, np.concatenate([np.zeros(int(pad * sr)), np.asarray(xw)]).astype(np.float32), sr)
         _SOME.stdin.write(_json.dumps({'wav': path}) + '\n'); _SOME.stdin.flush()
-        return _json.loads(_SOME.stdout.readline()).get('notes')
+        notes = _json.loads(_SOME.stdout.readline()).get('notes')
+        return [[max(0.0, a - pad), b - pad, m] for a, b, m in notes if b - pad > 0] if notes is not None else None
     except Exception:
         return None
     finally:
@@ -131,11 +133,40 @@ def line_events(xw, sr, bpm, bars, offset, extra_onsets=None, segments=None):
     if segments and (vfrac > 0.35 or os.environ.get('SEG_ALWAYS') == '1'):
         # note boundaries from another transcriber (e.g. SOME, [[t0, t1, midi], ...] in s from the start of xw);
         # pitch from our own f0 track (median of the middle of each note), or the model's own pitch where unvoiced
+        segments = sorted([list(q) for q in segments], key=lambda q: q[0])
+        if os.environ.get('SEG_RESCUE', '1') == '1':
+            # the model sometimes reports a soft held note as silence (owner's sing-back 022743: the first 1.3 s note was
+            # missing): any stretch it leaves uncovered where we hear >= 0.15 s of loud pitched sound becomes a note
+            lt = np.interp(t, env_t, ldb) if len(ldb) else np.full(len(t), -99.0)
+            snd = voiced & (lt > -30)
+            cov = np.zeros(len(t), bool)
+            for a, b, _ in segments: cov |= (t >= a) & (t < b)
+            free = snd & ~cov; added = []; i = 0
+            while i < len(t):
+                if free[i]:
+                    j = i
+                    while j + 1 < len(t) and (free[j + 1] or (j + 2 < len(t) and free[j + 2])): j += 1
+                    if t[j] - t[i] >= 0.15: added.append([float(t[i]), float(t[j] + (t[1] - t[0])), float('nan')])
+                    i = j + 1
+                else: i += 1
+            segments = sorted(segments + added, key=lambda q: q[0])
+        if os.environ.get('SEG_SNAP', '0') == '1':   # off: HumTrans held-out step F 0.877 -> 0.849 (singers put the vowel on the beat)
+            # the model marks where the pitch settles, ~50 ms after the sound starts (owner's sing-backs: A's onsets
+            # +50 ms later than the loudness onsets, often rounding to the next 16th): move each start back to a
+            # loudness onset up to SEG_SNAP_MS earlier (or 30 ms later); legato changes without an onset stay put
+            lo_ = loud_onsets(ldb, lh / sr, rise=float(os.environ.get('SEG_SNAP_RISE', 6)), gap=0.05)
+            win = float(os.environ.get('SEG_SNAP_MS', 120)) / 1000
+            for k, q in enumerate(segments):
+                cand = [o for o in lo_ if q[0] - win <= o <= q[0] + 0.03 and (k == 0 or o > segments[k - 1][0] + 0.05)]
+                if cand:
+                    q[0] = min(cand, key=lambda o: abs(o - q[0]))
+                    if k and segments[k - 1][1] > q[0]: segments[k - 1][1] = q[0]
         for a, b, mm in segments:
             sel = (t >= a) & (t < b) & ~np.isnan(st)
             idx = np.where(sel)[0]
             if len(idx) >= 5: idx = idx[len(idx) // 5: len(idx) - len(idx) // 5]
-            midi = float(np.median(st[idx])) if len(idx) >= 2 and os.environ.get('SEG_PITCH', 'ours') == 'ours' else float(mm)
+            midi = float(np.median(st[idx])) if len(idx) >= 2 and (os.environ.get('SEG_PITCH', 'ours') == 'ours' or np.isnan(mm)) else float(mm)
+            if np.isnan(midi): continue
             if os.environ.get('SEG_PITCH', 'ours') == 'ours' and len(idx) >= 2 and abs(midi - mm) > 6:  # our octave vs theirs: keep ours only if close
                 midi = midi if os.environ.get('SEG_OCT', 'ours') == 'ours' else float(mm)
             events.append(dict(midi=midi, t0=a - offset, t1=b - offset, art='x'))
@@ -143,7 +174,22 @@ def line_events(xw, sr, bpm, bars, offset, extra_onsets=None, segments=None):
         if os.environ.get('SPELL', '1') == '1':
             spell(events)
         # a very short piece touching a neighbour on the same note is one note (consonant / onset split)
-        mn = float(os.environ.get('SEG_MIN', 0.1))
+        # a short piece (< SEG_SCOOP s) leading straight into a longer note within ~1.5 st, with no re-articulation, is
+        # the scoop into that note (owner's sing-backs: "47" for 1/16 sliding into a held 46)
+        sc_ = float(os.environ.get('SEG_SCOOP', 0.2))
+        if sc_ > 0 and len(events) > 1:
+            out = []
+            for k, e in enumerate(events):
+                nx = events[k + 1] if k + 1 < len(events) else None
+                if (nx is not None and e['t1'] - e['t0'] < sc_ and nx['t1'] - nx['t0'] > e['t1'] - e['t0'] and nx['t0'] - e['t1'] < 0.04
+                        and abs(e.get('midi_raw', e['midi']) - nx.get('midi_raw', nx['midi'])) <= 1.5):
+                    i0, ib, i1 = (min(len(ldb), max(0, int((q + offset) * sr / lh))) for q in (e['t0'], nx['t0'], nx['t1']))
+                    sa, sb, gp = ldb[i0:ib], ldb[ib:i1], ldb[max(i0, ib - 8):ib + 8]
+                    if len(sa) and len(sb) and len(gp) and min(sa.max(), sb.max()) - gp.min() < 6:
+                        nx['t0'] = e['t0']; continue
+                out.append(e)
+            events = out
+        mn = float(os.environ.get('SEG_MIN', 0.18))
         if mn > 0 and events:
             out = [events[0]]
             for e in events[1:]:
@@ -389,6 +435,10 @@ def grid_events(events, bpm, bars):
     q.sort(key=lambda e: e['s0'])
     for i in range(len(q) - 1):  # no overlaps
         q[i]['s1'] = min(q[i]['s1'], q[i + 1]['s0']) if q[i + 1]['s0'] > q[i]['s0'] else q[i]['s1']
+    gf = int(os.environ.get('GAP_FILL', 1))   # a 16th gap before the next note is the voice letting go early, not a rest
+    for i in range(len(q) - 1):                # (owner: "cut notes a bit too short, leaving an awkward gap")
+        if q[i].get('midi') is not None and 0 < q[i + 1]['s0'] - q[i]['s1'] <= gf:
+            q[i]['s1'] = q[i + 1]['s0']
     events = [e for e in q if e['s1'] > e['s0']]
     dedup = []
     for e in events:

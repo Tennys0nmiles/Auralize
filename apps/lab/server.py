@@ -39,11 +39,41 @@ def renderer():
     return RENDER
 
 
-def default_latency_ms():
+def profile_latency_ms():
     try:
         return int(json.load(open(PROFILE)).get('timing', {}).get('offset_ms') or 0)
     except Exception:
         return 0
+
+
+def timing_calibration(min_takes=3):
+    """Latency measured from the owner's sing-backs marked "sang it right": per take, the median offset of each
+    transcriber's note starts from the answer key, averaged over A and B (singers put the vowel on the beat: A's model
+    onsets sit on it, B's loudness onsets slightly before), then the median over takes, added to the latency that take
+    was recorded with. (2026-10-06: A +105 ms, B +55 ms late at 230 ms -> about 310 ms.)"""
+    if not os.path.exists(f'{LAB}/feedback.jsonl'): return None
+    fb = {}
+    for line in open(f'{LAB}/feedback.jsonl'):
+        try: r = json.loads(line); fb[r['id']] = r
+        except Exception: pass
+    est = []
+    for tid, r in fb.items():
+        if not (r.get('test') and r.get('verdict') == 'right' and r.get('mode') == 'melody'): continue
+        try: t = json.load(open(f'{LAB}/takes/{tid}.json'))
+        except Exception: continue
+        step = 60 / t['bpm'] / 4; T = sorted(e['s0'] for e in t['test']['target']); meds = []
+        for notes in (t.get('notes') or [], (t.get('alt') or {}).get('notes') or []):
+            offs = [n['t0'] - min(T, key=lambda q: abs(q * step - n['t0'])) * step for n in notes]
+            offs = [d for d in offs if abs(d) < 0.3]
+            if offs: meds.append(float(np.median(offs)))
+        if meds: est.append(t['opts'].get('latency_ms', 0) / 1000 + float(np.mean(meds)))
+    if len(est) < min_takes: return None
+    return dict(latency_ms=int(round(1000 * float(np.median(est)))), takes=len(est))
+
+
+def default_latency_ms():
+    c = timing_calibration()
+    return c['latency_ms'] if c else profile_latency_ms()
 
 
 def norm_write(path, y):
@@ -136,7 +166,9 @@ class H(BaseHTTPRequestHandler):
                     return self._send(200, open(f, 'rb').read(), 'audio/wav' if f.endswith('.wav') else 'application/json')
             return self._send(404, b'not found', 'text/plain')
         if p == '/api/config':
-            return self._send(200, dict(latency_ms=default_latency_ms(), profile=os.path.basename(os.path.dirname(PROFILE))))
+            c = timing_calibration()
+            return self._send(200, dict(latency_ms=c['latency_ms'] if c else profile_latency_ms(), latency_from=f"measured from your {c['takes']} sing-backs" if c else 'from your calibration profile',
+                                        profile=os.path.basename(os.path.dirname(PROFILE))))
         if p == '/api/history':
             fb = {}
             if os.path.exists(f'{LAB}/feedback.jsonl'):

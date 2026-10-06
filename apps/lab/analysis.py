@@ -70,6 +70,7 @@ def melody(x, bpm=None, bars=None, countin=True, latency=0.0, params=None):
     codes, pat, cps, cycles = melody_code(notes, grid, bpm, bars, dur)
     clean = lambda ns: [{k: (round(v, 3) if isinstance(v, float) else v) for k, v in e.items()} for e in ns]
     res = dict(kind='melody', notes=clean(notes), transcriber='SOME segments + Auralize pitch' if segs else 'Auralize onset-first',
+               some_raw=[[round(a - offset, 3), round(b - offset, 3), round(m, 2)] for a, b, m in segs] if segs else None,   # for debugging A
                tuning=round(tuning, 2), voiced=round(vf, 2), grid=grid, bpm=bpm, bars=bars, cps=cps, cycles=cycles,
                window_start=round(t0, 3), offset=offset, duration=round(dur, 3), codes=codes, pattern=pat)
     if segs:

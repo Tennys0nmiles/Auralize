@@ -101,7 +101,7 @@ const HELP = {
   replicate: 'Imitate a synth sound or a synth line. Auralize transcribes the notes (as in the Melody tab) and fits three different synth patches to how you voiced it (breath and background noise are ignored). Keys 1 / 2 / 3 play and pick an option, 0 = none fits, tags for what is off, Enter saves. Fitting takes ~20-60 s.',
   rhythm: 'Beatbox or clap a rhythm. You get the hits on a grid (kick / snare / hat), played on a plain drum kit. Click a hit to change its drum: corrections are remembered and used for your next takes.',
 };
-fetch('/api/config').then((r) => r.json()).then((c) => { $('#lat').value = c.latency_ms; });
+fetch('/api/config').then((r) => r.json()).then((c) => { $('#lat').value = c.latency_ms; $('#lat').title = c.latency_from || ''; });
 function setTab(t) {
   tab = t; document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
   $('#view-rec').hidden = t === 'history' || t === 'review'; $('#view-history').hidden = t !== 'history';
