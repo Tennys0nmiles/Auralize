@@ -1,5 +1,33 @@
 # Session handoff
 
+## Session 3, part 6 (2026-10-06): true portamento, the Studio, interface design — read this first
+- **Portamento** (owner: "we need true portamento as an option"), in `render-poc/src/porta.mjs`, bundled:
+  - `.portamento(glide, bars)`: touching notes become one voice per phrase, gliding exponentially in frequency;
+  - FM depth scales along, so the timbre stays constant; the first note keeps its pitch envelope;
+  - per-note `.glide("…")` (0 = re-attack);
+  - phrases cross bar lines and held notes inside fixed `bars`-cycle blocks, so a scheduler gets the same answer however it slices time (tested);
+  - the basic waves are re-registered with the stock synth code: renders of ordinary code are sample-identical (corr 1.000000 on saved fits).
+  - **Lab:** header off / where I slid / always (glide ms only for always). Melody synth and Replicate options get the
+    code; the contour-legato option and sampled instruments don't.
+- **Lab memory:** idle ~2.1 GB (SOME worker 1.1 GB), peaks 3.75 GB for a few seconds at the end of each Replicate.
+  `LAB_MEM` now defaults to 4G; 3.5G got the Lab OOM-killed on a second Replicate.
+- **Studio** (`apps/lab/studio.html`, `/studio`): the first working cut of the product interface
+  (`docs/INTERFACE.md`).
+  - **Recording:** Beat / Line layers recorded over the playing loop.
+  - **Sound picker:** Instruments' top 3; "fit my sound" runs Replicate on the same take and adds options 4–6.
+  - **Per-layer edits:** glide and octave via `/api/layer_edit`, which re-writes the code only.
+  - **Track:** sound swaps in place via `track_add` + `replace`; the loop is rendered in 2 passes, with pass 2 looped
+    seamlessly.
+  - **Tests:** end to end with a fake mic in Playwright on a scratch Lab.
+  - **Shares** track.json, takes and trash with the Lab.
+- **Replicate takes** now store `slide` per note, so glide can be switched after recording.
+- **Next:**
+  - the owner's Studio feedback and the INTERFACE §9 decisions;
+  - step-grid and piano-roll editors inside Studio rows;
+  - first-use flow;
+  - export to strudel.cc (translate `.portamento`) and MIDI;
+  - run fits without blocking the other renders.
+
 ## Session 3, part 5 (2026-10-06): review round 4 — read this first
 - **Fixed from the owner's notes:**
   - notes held across a bar line were cut at the bar line (`bar_clip`);

@@ -230,8 +230,38 @@ def layer_from_take(tid, which):
         else:
             key = which if which in ('piano', 'synth', 'piano_b') else 'piano'
             code = r['codes'][key]; name = f"Melody · {dict(piano='piano', synth='plain synth', piano_b='piano (B)')[key]}"
+    artic_ok = bool(re.search(r'\.s\("(sine|triangle|square|sawtooth)"\)', code)) and 'penv("<' not in code   # portamento: synth waves, not the contour option
     return dict(id=f'{tid}:{which or "default"}', take=tid, which=which, mode=mode, name=name, code=code,
-                bars=int(r.get('bars') or r.get('cycles') or 1), free=not r.get('grid', True), gain=1.0, mute=False, solo=False)
+                bars=int(r.get('bars') or r.get('cycles') or 1), free=not r.get('grid', True), gain=1.0, mute=False, solo=False,
+                kind='beat' if mode == 'rhythm' else 'line', artic_ok=artic_ok)
+
+
+# ---- Studio (apps/lab/studio.html, docs/INTERFACE.md): per-layer edits that only re-write the code, no re-analysis
+def set_octave(code, k):
+    """Shift a line by k octaves: one .add(note(12k)) right after its note pattern (replacing an earlier shift)."""
+    code = re.sub(r'\.add\(note\((-?(?:12|24|36))\)\)', '', code)
+    return re.sub(r'(note\("[^"]*"\))', lambda m: m.group(1) + f'.add(note({12 * k}))', code, count=1) if k else code
+
+
+def set_artic(code, notes, bars, mode, porta):
+    """Re-write a line's portamento (off / auto = where the voice slid / always) from the take's notes."""
+    code = re.sub(r'\.glide\("[^"]*"\)', '', code); code = re.sub(r'\.portamento\([^)]*\)', '', code)
+    if mode in ('auto', 'always') and porta > 0:
+        pg = A.R.glide_pattern(notes, bars, porta, mode)
+        code = re.sub(r'(note\("[^"]*"\))', lambda m: m.group(1) + pg, code, count=1)
+    return code
+
+
+def apply_layer_edits(l):
+    """The layer's code with its octave and articulation settings applied (both idempotent)."""
+    code = l['code']
+    if l.get('kind') == 'line':
+        code = set_octave(code, int(l.get('octave') or 0))
+        if l.get('artic_ok') and l.get('artic'):
+            r = json.load(open(f"{LAB}/takes/{l['take']}.json"))
+            code = set_artic(code, [n for n in r.get('notes', []) if n.get('midi') is not None and 's0' in n], int(r.get('bars') or 1),
+                             l['artic'], float(l.get('porta') or 0.08))
+    return code
 
 
 def track_code(t):
@@ -255,6 +285,8 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(self.path); p = u.path
         if p in ('/', '/index.html'):
             return self._send(200, open(f'{HERE}/index.html', 'rb').read(), 'text/html; charset=utf-8')
+        if p in ('/studio', '/studio.html'):   # the product-interface prototype (docs/INTERFACE.md)
+            return self._send(200, open(f'{HERE}/studio.html', 'rb').read(), 'text/html; charset=utf-8')
         if p.startswith('/files/'):
             parts = p[7:].split('/')
             if len(parts) == 2 and parts[0] in ('renders', 'takes', 'calib') and SAFE.match(parts[1]):
@@ -393,8 +425,39 @@ class H(BaseHTTPRequestHandler):
                 r = json.loads(body); assert SAFE.match(r['id'])
                 t = load_track(); l = layer_from_take(r['id'], r.get('which'))
                 if not t['layers']: t['bpm'] = json.load(open(f"{LAB}/takes/{r['id']}.json")).get('bpm') or t.get('bpm', 90)
-                t['layers'] = [x for x in t['layers'] if x['id'] != l['id']] + [l]; save_track(t)
-                return self._send(200, dict(t, code=track_code(t), added=l['name']))
+                old_ = next((x for x in t['layers'] if x['id'] == r.get('replace')), None)
+                if old_:   # Studio: swap a layer's sound in place, keeping its volume, mute/solo, octave and glide
+                    for k_ in ('gain', 'mute', 'solo', 'octave', 'artic', 'porta', 'label'):
+                        if k_ in old_: l[k_] = old_[k_]
+                    l['line_takes'] = list(dict.fromkeys((old_.get('line_takes') or [old_['take']]) + [l['take']]))
+                    l['base_code'] = l['code']; l['code'] = apply_layer_edits(l)
+                    t['layers'] = [l if x is old_ else x for x in t['layers'] if x['id'] != l['id'] or x is old_]
+                else:
+                    l['base_code'] = l['code']
+                    t['layers'] = [x for x in t['layers'] if x['id'] != l['id']] + [l]
+                save_track(t)
+                return self._send(200, dict(t, code=track_code(t), added=l['name'], layer=l['id']))
+            if u.path == '/api/layer_edit':   # Studio: octave / glide / label of one layer (re-writes its code only)
+                r = json.loads(body); t = load_track()
+                l = next((x for x in t['layers'] if x['id'] == r.get('id')), None)
+                if not l: return self._send(404, dict(error='no such layer'))
+                for k_ in ('octave', 'artic', 'porta', 'label'):
+                    if k_ in r: l[k_] = r[k_]
+                l.setdefault('base_code', l['code'])
+                l['code'] = apply_layer_edits(dict(l, code=l['base_code']))
+                save_track(t); return self._send(200, dict(t, code=track_code(t)))
+            if u.path == '/api/fit_sound':   # Studio: "fit my sound" = Replicate on a Line take's own recording (a new take)
+                r = json.loads(body); src = r['id']; assert SAFE.match(src)
+                sr_ = json.load(open(f'{LAB}/takes/{src}.json')); o_ = sr_.get('opts') or {}
+                tid = time.strftime('%Y%m%d-%H%M%S') + '-replicate'
+                import shutil; shutil.copy(f'{LAB}/takes/{src}.wav', f'{LAB}/takes/{tid}.wav')
+                params = dict(o_.get('params') or {}); params.update(r.get('params') or {})
+                opts = dict(bpm=o_.get('bpm'), bars=o_.get('bars'), countin=int(bool(o_.get('countin', True))), latency_ms=o_.get('latency_ms', default_latency_ms()),
+                            params=params, profile=1)
+                with LOCK:
+                    res = run(tid, 'replicate', opts)
+                res['fit_of'] = src; json.dump(res, open(f'{LAB}/takes/{tid}.json', 'w'), indent=1)
+                return self._send(200, res)
             if u.path == '/api/track':   # save edits from the Track tab (volumes, mute/solo, order, removals, tempo)
                 t = json.loads(body); t['layers'] = [l for l in t.get('layers', []) if isinstance(l, dict) and 'code' in l]
                 save_track(t); return self._send(200, dict(t, code=track_code(t)))
@@ -410,7 +473,7 @@ class H(BaseHTTPRequestHandler):
                     y = renderer().render([code], bpm / 240, 1.5, cycles=cyc * loops)[0]
                 if not len(y): return self._send(200, dict(error='render failed (see the code)', code=code))
                 fn = f"track-{time.strftime('%Y%m%d-%H%M%S')}.wav"; norm_write(f'{LAB}/renders/{fn}', y)
-                return self._send(200, dict(file=fn, code=code, seconds=round(len(y) / 48000, 2)))
+                return self._send(200, dict(file=fn, code=code, seconds=round(len(y) / 48000, 2), loop_cycles=cyc, loops=loops, bpm=bpm))
             if u.path == '/api/calib_record':  # the user's impression of a preset's three notes (instrument underneath)
                 allp = {pp['name']: pp for pp in I.presets()}; pr = allp[q['name']]
                 notes = I.calib_notes(pr['name'], pr['family'], voice_range())

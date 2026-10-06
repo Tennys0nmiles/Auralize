@@ -50,6 +50,16 @@ bash apps/lab/restart.sh            # (re)starts it; then open http://127.0.0.1:
   - This replaces the separate listening pages.
 - **History:** every take with its verdict. Click one to reopen it; 🗑 deletes a take and its feedback (kept in `trash/`, with Undo).
 
+## Studio (http://127.0.0.1:8770/studio): the product-interface prototype
+A first cut of the app itself (design: [docs/INTERFACE.md](../../docs/INTERFACE.md)):
+- **Recording:** one loop. Pick **Beat** or **Line**, press **R**, and record 1/2/4 bars over the playing loop (use headphones).
+- **Sound:** a Line starts on its 3 best-matching instruments (1–3). **F** "fit my sound" adds three synth patches made from
+  your recording (4–6).
+- **Per-layer controls:** glide (G), octave (−/=), volume, mute, solo, and Delete (Ctrl+Z undo). **X** throws away the take you
+  just recorded.
+- **Code and export:** the whole loop's Strudel code is live underneath, with Copy and a WAV download.
+- **Shared data:** it shares the Track, takes and trash with this Lab. Rating and correcting stay in the Lab.
+
 ## Keys
 - R record/stop · Esc cancel a recording / sing-back / teach (nothing saved) · X discard the take on screen (Undo offered) · T sing-back test · G target · O your take · P piano/kit · M mix (take + transcription) · B / V transcriber B piano / mix · S plain synth · Space replay · Esc stop
 - 1/2/3 verdict · 4/5/6 A-vs-B · tag keys as shown · N note · Enter save

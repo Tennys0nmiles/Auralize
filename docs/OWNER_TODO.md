@@ -3,7 +3,18 @@
 The Lab is at **http://127.0.0.1:8770**. If it's down, run `bash apps/lab/restart.sh`; it runs inside a memory cap. Refresh the page first.
 Everything you rate or record is saved automatically. You never need to copy anything out.
 
-## 1. Try the new things (~15 min)
+## 1. Try the new things (~20 min)
+- [ ] **The Studio: http://127.0.0.1:8770/studio** (new). It's a first working cut of the actual app (design in
+      `docs/INTERFACE.md`). With headphones:
+      1. Press **B**, then **R**, and beatbox 2 bars.
+      2. Press **L**, then **R**, and hum a bass line over the beat.
+      3. Try other sounds with **1/2/3**, and **−** to drop an octave.
+      4. Press **F** to fit your own sound (~30–60 s), then **G** for glide.
+
+      Then tell me:
+      - What feels wrong or slow?
+      - What do you reach for that isn't there?
+      - Should Instruments and Replicate merge into this one sound picker?
 - [ ] **Portamento** (header, set before recording). There are three modes:
       - **off**: as before.
       - **where I slid**: glides only into notes you slid into, at your speed.
@@ -22,9 +33,15 @@ Everything you rate or record is saved automatically. You never need to copy any
 - [ ] **More calibration:** Brass (2 of 8 done), Strings (3 of 7), Woodwind (3 of 16), Synth lead/pad.
 - [ ] **Melody sing-backs** at level 2–3 (press T). Press 1 only if you sang it right.
 - [ ] **Rhythm sing-backs** (Rhythm tab, T), about 5 at levels 1–2. Nothing has been recorded there yet.
-- [ ] **Correct melody notes** (see "Note editor" below, if built): fixing notes in the piano roll gives exact answer keys for your own lines.
+- [ ] **Correct melody notes** in the Lab's note editor (Melody / Instruments, tempo takes: click a note, arrows, Delete,
+      double-click to add; L to hear, Enter to save). Fixed notes become exact answer keys for your own lines.
 
-## 3. Decisions waiting on you (details in docs/DECISIONS.md)
+## 3. Decisions waiting on you (details in docs/DECISIONS.md and docs/INTERFACE.md §9)
+- **Interface (INTERFACE.md §9)**, each with my recommendation:
+  - merge Instruments + Replicate into one sound picker (yes);
+  - require headphones for overdub (yes);
+  - one loop before song sections (yes);
+  - ship `.portamento()` and translate it on export (yes).
 - **D15 text hints:** local models were weak and slow. Give an API key (and a provider) if you want to try an online model.
 - **D16 note segmenter:** SOME (transcriber A) has non-commercial weights; it's fine for the Lab, not for a product.
 - **D17:** make "teach your drum sounds" part of first use.

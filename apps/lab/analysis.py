@@ -256,7 +256,8 @@ def replicate(x, bpm=None, bars=None, countin=True, latency=0.0, profile=None, S
         out.append(dict(code=code, y=y, loss=round(f['loss'], 3), structure=r['search'].st.name, simplified=r['simplified'], articulation=art if artic else ''))
     out.sort(key=lambda o: (bool(o.get('articulation')), o['loss']))   # the articulated version stays option 3
     pat = RL.bar_pattern(events, bars, kind, (lambda e: note_name(e['midi'])) if kind == 'notes' else (lambda e: 'x'))
-    notes = [dict(midi=e.get('midi'), s0=e.get('s0'), s1=e.get('s1'), t0=round(e['t0'], 3), t1=round(e['t1'], 3)) for e in events]
+    notes = [dict(midi=e.get('midi'), s0=e.get('s0'), s1=e.get('s1'), t0=round(e['t0'], 3), t1=round(e['t1'], 3),
+                  **({'slide': round(float(e['slide']), 3)} if e.get('slide') else {})) for e in events]   # slides: Studio's glide switch
     return dict(kind='replicate', line_kind=kind, events=len(events), notes=notes, pattern=pat, bpm=bpm, bars=bars, grid=grid, tuning=round(tuning, 2),
                 draft_s=getattr(clock, 'draft_s', None), excerpt=ex, options=out), xl
 
