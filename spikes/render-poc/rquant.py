@@ -16,6 +16,11 @@ def quantise(t, step, sigma=None, offsets=np.arange(-0.08, 0.0801, 0.01), prior_
     t = np.asarray(t, float)
     if len(t) == 0:
         return []
+    # wide phase search (owner's free takes sat ~one 16th late even after the measured latency: regular 8ths on the
+    # odd 16ths): also try shifts up to RQ_WIDE steps, with a per-note penalty for shifting more than half a step
+    wide = float(os.environ.get('RQ_WIDE', 1.2)); pen = float(os.environ.get('RQ_OFFPEN', 0.5))
+    if wide > 0:
+        offsets = np.unique(np.concatenate([offsets, np.arange(-wide, wide + 1e-9, 0.1) * step]))
     best = (np.inf, None)
     for off in offsets:
         x = (t - off) / step
@@ -33,7 +38,7 @@ def quantise(t, step, sigma=None, offsets=np.arange(-0.08, 0.0801, 0.01), prior_
             tot[dp <= 0] = np.inf
             j = np.argmin(tot, axis=1)
             V.append(tot[np.arange(len(c)), j] + absc); B.append(j)
-        k = int(np.argmin(V[-1])); cost = V[-1][k]
+        k = int(np.argmin(V[-1])); cost = V[-1][k] + pen * len(x) * max(0.0, abs(off) / step - 0.5)
         if cost < best[0]:
             path = [cands[-1][k]]
             for n in range(len(x) - 1, 0, -1):

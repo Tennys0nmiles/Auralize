@@ -47,10 +47,11 @@ def melody_code(notes, grid, bpm, bars, dur, synth=True):
         if dur - t > 0.005: items.append(f'~@{round((dur - t) * 100)}')
         pat = ' '.join(items) if items else '~'
         head = f'setcps({cps:.4f})\n'
-    codes = {'piano': head + f'note("{pat}").s("gm_piano").n(1)'}
+    cl = R.bar_clip(notes, bars) if grid and notes and 's0' in notes[0] else ''   # notes held across a bar line keep ringing
+    codes = {'piano': head + f'note("{pat}"){cl}.s("gm_piano").n(1)'}
     sl = R.slide_controls(notes, bars) if grid and notes and 's0' in notes[0] else ''   # legato slides (a piano can't)
     tr = R.trill_controls(notes, bars) if grid and notes and 's0' in notes[0] else ''   # flutter ("krrr") as tremolo
-    if synth: codes['synth'] = head + f'note("{pat}").s("triangle"){sl}{tr}.attack(0.005).decay(0.1).sustain(0.8).release(0.05)'
+    if synth: codes['synth'] = head + f'note("{pat}"){cl}.s("triangle"){sl}{tr}.attack(0.005).decay(0.1).sustain(0.8).release(0.05)'
     return codes, pat, cps, cycles
 
 
@@ -239,9 +240,13 @@ def replicate(x, bpm=None, bars=None, countin=True, latency=0.0, profile=None, S
     S24.set_target(tid, resample_poly(RL.clean_breath(xl)[0] if kind == 'notes' else xl, 1, 2), opts)
     out = []
     art = RL.articulation_of(events)
+    contour = RL.voice_contour(xw, SR, bpm, bars, offset if grid else 0.0, tuning) if any(e.get('slide') for e in events) else None
     for ri, r in enumerate(res):
-        artic = bool(art) and ri == len(res) - 1   # option 3 = the legato slides / flutter version (owner 2026-10-06)
-        code = RL.line_code(r['search'].st, r['u'], events, bars, bpm, kind, tuning, artic=artic)
+        artic = bool(art) and ri == len(res) - 1   # option 3 = the legato / flutter version (owner 2026-10-06)
+        if artic and contour:   # legato = the voice's continuous pitch line, not notes with glides
+            code = RL.contour_code(r['search'].st, r['u'], contour, bars, bpm, events)
+        else:
+            code = RL.line_code(r['search'].st, r['u'], events, bars, bpm, kind, tuning, artic=artic)
         if kind == 'notes':  # keep any sustained noise bed >= 24 dB below the sound (no background static), then the
             code, *_ = RL.tame_noise(code, S24, bpm / 240, bars)   # most harmonic variant that still fits (pitch env / FM off)
             code, *_ = RL.harmonic_clean(code, S24, bpm / 240, bars, tid, events)

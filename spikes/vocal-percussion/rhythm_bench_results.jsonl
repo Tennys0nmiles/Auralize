@@ -19,3 +19,5 @@
 {"name": "rq20_RQ_SIGMA=0.05", "teach": 5, "jitter": 0.02, "params": "{}", "takes": 112, "hit_F": 0.958, "cls_acc": 0.842, "exact_F": 0.806, "bar_exact": 0.241, "est_per_ref": 0.973}
 {"name": "rq20_RQ_IOI=0.5", "teach": 5, "jitter": 0.02, "params": "{}", "takes": 112, "hit_F": 0.958, "cls_acc": 0.842, "exact_F": 0.806, "bar_exact": 0.241, "est_per_ref": 0.973}
 {"name": "rq20_RQ_PRIOR=2", "teach": 5, "jitter": 0.02, "params": "{}", "takes": 112, "hit_F": 0.958, "cls_acc": 0.842, "exact_F": 0.806, "bar_exact": 0.241, "est_per_ref": 0.973}
+{"name": "wide0", "teach": 5, "jitter": 0.035, "params": "{}", "takes": 112, "hit_F": 0.911, "cls_acc": 0.835, "exact_F": 0.76, "bar_exact": 0.174, "est_per_ref": 0.962}
+{"name": "wide1.2", "teach": 5, "jitter": 0.035, "params": "{}", "takes": 112, "hit_F": 0.911, "cls_acc": 0.835, "exact_F": 0.76, "bar_exact": 0.174, "est_per_ref": 0.962}

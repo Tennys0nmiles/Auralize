@@ -181,8 +181,10 @@ def line_events(xw, sr, bpm, bars, offset, extra_onsets=None, segments=None):
             out = []
             for k, e in enumerate(events):
                 nx = events[k + 1] if k + 1 < len(events) else None
+                dd = abs(e.get('midi_raw', e['midi']) - nx.get('midi_raw', nx['midi'])) if nx is not None else 99
+                # up to 1.5 st, or up to 4 st for a very short piece (< 0.15 s): owner's 0.13 s G2 scooping into A#2
                 if (nx is not None and e['t1'] - e['t0'] < sc_ and nx['t1'] - nx['t0'] > e['t1'] - e['t0'] and nx['t0'] - e['t1'] < 0.04
-                        and abs(e.get('midi_raw', e['midi']) - nx.get('midi_raw', nx['midi'])) <= 1.5):
+                        and (dd <= 1.5 or (dd <= float(os.environ.get('SEG_SCOOP_ST', 4)) and e['t1'] - e['t0'] < 0.15))):
                     i0, ib, i1 = (min(len(ldb), max(0, int((q + offset) * sr / lh))) for q in (e['t0'], nx['t0'], nx['t1']))
                     sa, sb, gp = ldb[i0:ib], ldb[ib:i1], ldb[max(i0, ib - 8):ib + 8]
                     if len(sa) and len(sb) and len(gp) and min(sa.max(), sb.max()) - gp.min() < 6:
@@ -522,10 +524,104 @@ def bar_pattern(events, bars, kind, token):
     return out[0] if bars == 1 else '<' + ' '.join(out) + '>'
 
 
+def voice_contour(xw, sr, bpm, bars, offset, tune=0.0, tol=0.25):
+    """The voice's continuous pitch line for the legato option (owner 2026-10-06: "the legato option needs to be
+    fundamentally different ... a continuous slide"). Pitch (semitones, tuning removed, not rounded) and loudness on a
+    1/32-note grid, simplified per voiced phrase into straight pitch segments (Douglas-Peucker, tol semitones).
+    Returns [dict(s0, s1, p0, p1, gain)] in 1/32 steps from bar 1."""
+    from scipy.signal import resample_poly as rp, medfilt
+    f0, v = pyin_adaptive(rp(xw, 1, 3))
+    t = np.arange(len(f0)) * 256 / 16000 - offset
+    st = 12 * np.log2(np.where(v, f0, np.nan) / 440) + 69 - tune
+    st = T.octave_fix(st)
+    ok = ~np.isnan(st)
+    if ok.sum() > 5: st[ok] = medfilt(st[ok], 5)
+    fl, lh = int(0.02 * sr), int(0.005 * sr)
+    e = np.array([np.mean(xw[i:i + fl] ** 2) for i in range(0, max(1, len(xw) - fl), lh)]) + 1e-12
+    ldb = 10 * np.log10(e / e.max()); et = np.arange(len(ldb)) * lh / sr + fl / (2 * sr) - offset
+    slot = 60 / bpm / 8; n = bars * 32
+    P = np.full(n + 1, np.nan); G = np.full(n + 1, -99.0)
+    for k in range(n + 1):
+        sel = (t >= k * slot - slot / 2) & (t < k * slot + slot / 2) & ~np.isnan(st)
+        lsel = (et >= k * slot - slot / 2) & (et < k * slot + slot / 2)
+        if lsel.any(): G[k] = float(np.max(ldb[lsel]))
+        if sel.sum() >= 1 and G[k] > -30: P[k] = float(np.median(st[sel]))
+    def dp(idx):   # Douglas-Peucker on (slot, pitch) points of one voiced run
+        if len(idx) <= 2: return [idx[0], idx[-1]]
+        a, b = idx[0], idx[-1]; pa, pb = P[a], P[b]
+        line = pa + (pb - pa) * (np.array(idx) - a) / max(1, b - a)
+        d = np.abs(P[idx] - line); j = int(np.argmax(d))
+        if d[j] <= tol: return [a, b]
+        left = dp(idx[:j + 1]); right = dp(idx[j:])
+        return left[:-1] + right
+    out, k = [], 0
+    while k <= n:
+        if np.isnan(P[k]): k += 1; continue
+        j = k
+        while j + 1 <= n and not np.isnan(P[j + 1]): j += 1
+        if j > k:
+            pts = dp(list(range(k, j + 1)))
+            for a, b in zip(pts[:-1], pts[1:]):
+                g = float(np.clip(10 ** (np.max(G[a:b + 1]) / 20), 0.05, 1.0))
+                out.append(dict(s0=a, s1=b, p0=round(float(P[a]), 2), p1=round(float(P[b]), 2), gain=round(g, 2)))
+        k = j + 1
+    return [q for q in out if q['s1'] <= n and q['s1'] > q['s0']]
+
+
+def bar_pattern32(segs, bars, token):
+    """Like bar_pattern on a 32-slot bar (1/32 notes)."""
+    out = []
+    for b in range(bars):
+        evs = [e for e in segs if b * 32 <= e['s0'] < (b + 1) * 32]; items, pos = [], b * 32
+        for e in evs:
+            if e['s0'] > pos: items.append(f'~@{e["s0"] - pos}' if e['s0'] - pos > 1 else '~')
+            s1 = min(e['s1'], (b + 1) * 32); tok = token(e)
+            items.append(f'{tok}@{s1 - e["s0"]}' if s1 - e['s0'] > 1 else tok); pos = s1
+        if (b + 1) * 32 > pos: items.append(f'~@{(b + 1) * 32 - pos}' if (b + 1) * 32 - pos > 1 else '~')
+        out.append('[' + ' '.join(items) + ']')
+    return out[0] if bars == 1 else '<' + ' '.join(out) + '>'
+
+
+def contour_code(st, u, segs, bars, bpm, events=None):
+    """The legato option: the patch's timbre playing the voice's pitch line. Each straight segment of the contour is one
+    event gliding from its start to its end pitch (penv over the whole event) with the voice's loudness as gain, and
+    short crossfades between events, so the pitch moves continuously instead of note by note."""
+    slot = 60 / bpm / 8
+    base = st.code(u, 60.0)
+    tone = next((l for l in base.split('\n') if re.search(r'note\(', l)), base).strip().rstrip(',')
+    tone = re.sub(r'\.(penv|panchor|psustain|pattack|pdecay|attack|decay|sustain|release)\([^)]*\)', '', tone)
+    tone = re.sub(r'note\((?:"[^"]*"|[0-9.]+)\)', '', tone)
+    note = bar_pattern32(segs, bars, lambda e: f"{e['p1']:.2f}")
+    penv = bar_pattern32(segs, bars, lambda e: f"{e['p0'] - e['p1']:.2f}")
+    pdec = bar_pattern32(segs, bars, lambda e: f"{(e['s1'] - e['s0']) * slot:.3f}")
+    gain = bar_pattern32(segs, bars, lambda e: f"{e['gain']:.2f}")
+    # 20 ms crossfades, each event held 10 ms into the next (join level within ~1-2 dB on the owner's take)
+    clip = bar_pattern32(segs, bars, lambda e: f"{((e['s1'] - e['s0']) * slot + 0.01) / ((e['s1'] - e['s0']) * slot):.4f}")
+    code = (f'note("{note}").penv("{penv}").panchor(0).psustain(0).pattack(0.001).pdecay("{pdec}")' + tone +
+            f'.gain("{gain}").attack(0.02).decay(0.05).sustain(1).release(0.02).clip("{clip}")')
+    if events and any(e.get('trill') for e in events) and 's0' in events[0]:   # flutter on the contour segments inside trilled notes
+        tr = [e for e in events if e.get('trill')]; rate = float(np.median([e['trill'] for e in tr]))
+        inside = lambda q: any(e['s0'] * 2 <= (q['s0'] + q['s1']) / 2 < e['s1'] * 2 for e in tr)
+        code += f'.tremolo({rate:.3g}).tremolodepth("{bar_pattern32(segs, bars, lambda q: "1" if inside(q) else "0")}").tremoloshape("square")'
+    return f'setcps({bpm}/60/4)\n' + code
+
+
+def bar_clip(events, bars, kind='notes'):
+    """Notes held across a bar line: with one bar per cycle a note can't continue into the next bar (it was cut at the
+    bar line; owner: "abruptly cut off even though it shows the note is sustained"). The note's first-bar part gets
+    .clip(full length / part in its bar); Strudel multiplies the note's duration by clip. '' if nothing crosses."""
+    ev = sorted([e for e in events if 's0' in e], key=lambda e: e['s0'])
+    if not any(e['s1'] > (e['s0'] // 16 + 1) * 16 for e in ev): return ''
+    def f(e):
+        inbar = min(e['s1'], (e['s0'] // 16 + 1) * 16) - e['s0']
+        return f'{(e["s1"] - e["s0"]) / max(1, inbar):.4g}'
+    return f'.clip("{bar_pattern(ev, bars, kind, f)}")'
+
+
 def articulation_of(events):
     """What the articulated option adds for this line ('' if nothing was detected)."""
     out = []
-    if any(e.get('slide') for e in events): out.append('legato slides')
+    if any(e.get('slide') for e in events): out.append('legato: follows your pitch line')
     if any(e.get('trill') for e in events): out.append('flutter')
     return ' + '.join(out)
 
@@ -545,7 +641,7 @@ def line_code(st, u, events, bars, bpm, kind, tuning, artic=False):
                          for l in code.split('\n'))
     if kind == 'notes':
         pat = bar_pattern(events, bars, kind, lambda e: note_name(e['midi']))
-        base = re.sub(r'note\((?:"[^"]*"|[0-9.]+)\)', f'note("{pat}")' + (f'.add(note({det:.2f}))' if abs(det) >= 0.05 else ''), base, count=1)
+        base = re.sub(r'note\((?:"[^"]*"|[0-9.]+)\)', f'note("{pat}")' + (f'.add(note({det:.2f}))' if abs(det) >= 0.05 else '') + bar_clip(events, bars), base, count=1)
         sl = slide_controls(events, bars) if artic and events and 's0' in events[0] else ''
         if sl:
             lines = base.split('\n')
@@ -852,9 +948,13 @@ def main():
         S.set_target(name, xl24, opts)
         cps = bpm / 240; outs = []
         art = articulation_of(events)
+        contour = voice_contour(xw, 48000, bpm, bars, offset, tuning) if any(e.get('slide') for e in events) else None
         for ri, r in enumerate(res):
-            artic = bool(art) and ri == len(res) - 1   # option 3 = the legato slides / flutter version (owner 2026-10-06)
-            code = line_code(r['search'].st, r['u'], events, bars, bpm, kind, tuning, artic=artic)
+            artic = bool(art) and ri == len(res) - 1   # option 3 = the legato / flutter version (owner 2026-10-06)
+            if artic and contour:   # legato = the voice's continuous pitch line, not notes with glides
+                code = contour_code(r['search'].st, r['u'], contour, bars, bpm, events)
+            else:
+                code = line_code(r['search'].st, r['u'], events, bars, bpm, kind, tuning, artic=artic)
             bed = (None, None)
             harm_ = (None, None, '')
             if kind == 'notes' and not (hint and hint.get('noisiness') in ('some', 'noisy')):

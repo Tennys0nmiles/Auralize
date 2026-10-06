@@ -93,6 +93,20 @@ def load_calibrations(lab):
     return out
 
 
+def mfcc_feats(seg, sr=48000):
+    """Timbre of one imitated note: MFCC 1-19 mean and std over its loud frames (38 numbers). Voice-to-voice this is
+    what tells instruments apart (owner's 49 calibrations, leave one note out: instrument top-1 0.375 vs 0.09 with the
+    8 sound-unit features alone; with both 0.382, top-3 0.646; category top-1 0.597, top-3 0.868)."""
+    import librosa
+    from scipy.signal import resample_poly
+    s22 = resample_poly(np.asarray(seg, float), 22050, sr)
+    if len(s22) < 2048: s22 = np.pad(s22, (0, 2048 - len(s22)))
+    mf = librosa.feature.mfcc(y=s22, sr=22050, n_mfcc=20, n_fft=1024, hop_length=256)
+    rms = librosa.feature.rms(y=s22, frame_length=1024, hop_length=256)[0]; act = rms > rms.max() * 0.1
+    n = min(mf.shape[1], len(act)); mfa = mf[:, :n][:, act[:n]] if act[:n].sum() > 3 else mf
+    return [round(float(v), 4) for v in np.concatenate([mfa[1:].mean(1), mfa[1:].std(1)])]
+
+
 def imitation_units(x48, notes, lead_s, S, sr=48000):
     """Cut the user's recording into the three imitated notes (times known from the playback) and describe each."""
     from scipy.signal import resample_poly
@@ -105,25 +119,45 @@ def imitation_units(x48, notes, lead_s, S, sr=48000):
             out.append(None); continue
         u = U.unit_features(S.features(resample_poly(seg, 1, 2)), dur=NOTE_S)
         u['target_midi'] = m
+        u['mfcc'] = mfcc_feats(x48[max(0, int((lead_s + a) * sr)):max(0, int((lead_s + b + 0.1) * sr))], sr)
         out.append({k: (float(v) if isinstance(v, (np.floating, float, int)) and v is not None else v) for k, v in u.items()})
     return out
 
 
-def rank_calibrated(vu, calibs, candidates):
-    """Voice-to-voice: distance from a take's unit to this user's imitation units of each calibrated candidate (the
-    imitated note nearest in pitch counts most). Returns [(distance, preset)] best first."""
+def take_note_units(xw, notes, S, sr=48000):
+    """The take's transcribed notes (t0/t1 in s from the start of xw), each described like a calibration note."""
+    from scipy.signal import resample_poly
+    import units as U
+    out = []
+    for n in notes:
+        a, b = max(0.0, n['t0']), n['t1']
+        if b - a < 0.15: continue
+        seg = xw[int(a * sr):int((b + 0.05) * sr)]
+        u = U.unit_features(S.features(resample_poly(seg, 1, 2)), dur=b - a)
+        u['mfcc'] = mfcc_feats(xw[int(a * sr):int((b + 0.1) * sr)], sr)
+        out.append(u)
+    return out
+
+
+def _feat(u):
+    """MFCC (38) + the 8 sound-unit features (x3 weight), for voice-to-voice comparison."""
     import match as M
-    def vec(u): return np.array([M._vec(u)[f] / M.SPREAD[f] for f in M.FEATS])
-    v = vec(vu); m0 = vu.get('f0_midi'); out = []
-    for name in candidates:
-        c = calibs.get(name)
-        if not c: continue
-        ds = []
-        for u in c.get('units') or []:
-            if not u: continue
-            d = float(np.abs(vec(u) - v).sum())
-            if m0 is not None and u.get('f0_midi') is not None:
-                d += 0.15 * min(abs(u['f0_midi'] - m0), 24) / 12      # pitch distance: a small tie-breaker
-            ds.append(d)
-        if ds: out.append((min(ds), name))
-    return sorted(out)
+    if not u or not u.get('mfcc'): return None
+    return np.concatenate([np.array(u['mfcc'], float), 3 * np.array([M._vec(u)[f] / M.SPREAD[f] for f in M.FEATS])])
+
+
+def rank_calibrated(take_units, calibs, candidates):
+    """Voice-to-voice: each note of the take vs every imitated note of this user's calibrations (features standardised
+    over all calibration notes); a candidate's distance = mean over the take's notes of its nearest imitated note.
+    take_units: [unit dict with 'mfcc'] for the take's notes. Returns [(distance, preset)] best first."""
+    ref = [(name, _feat(u)) for name, c in calibs.items() for u in (c.get('units') or []) if _feat(u) is not None]
+    q = [f for f in (_feat(u) for u in take_units) if f is not None]
+    if not ref or not q: return []
+    R_ = np.array([f for _, f in ref]); mu, sd = R_.mean(0), R_.std(0) + 1e-9
+    Rz = (R_ - mu) / sd; names = [n for n, _ in ref]; out = {}
+    for f in q:
+        d = np.abs(Rz - (f - mu) / sd).sum(1)
+        for n in set(names) & set(candidates):
+            dn = min(d[i] for i, nm in enumerate(names) if nm == n)
+            out.setdefault(n, []).append(dn)
+    return sorted((float(np.mean(v)), n) for n, v in out.items())

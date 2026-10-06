@@ -173,7 +173,7 @@ def run_instrument(tid, x, bpm, bars, countin, lat, params, opts, t0):
     prof = json.load(open(PROFILE)) if os.path.exists(PROFILE) else None
     ru = [(sc, name) for sc, name, *_ in M.rank_unit(vu, prof, melodic=False) if name in cands]
     calibs = I.load_calibrations(LAB)
-    rc = I.rank_calibrated(vu, calibs, cands)
+    rc = I.rank_calibrated(I.take_note_units(xw, res['notes'], scorer()), calibs, cands) if any(n in calibs for n in cands) else []
     if rc:   # voice-to-voice for calibrated candidates; uncalibrated ones keep their sound-unit rank (rank fusion)
         fused = M.fuse(rc, ru) if len(rc) < len(cands) else [(d, n) for d, n in rc]
     else:
@@ -184,7 +184,7 @@ def run_instrument(tid, x, bpm, bars, countin, lat, params, opts, t0):
     S = renderer(); files = {'orig': f'{tid}_orig.wav'}; norm_write(f'{LAB}/renders/{tid}_orig.wav', xw)
     head = res['codes']['piano'].split('\n')[0]; pat = res['pattern']; options = []
     for i, name in enumerate(top):
-        code = f'{head}\nnote("{pat}").s("{name}").n({allp[name]["n"]})'
+        code = f'{head}\nnote("{pat}"){A.R.bar_clip(res["notes"], res["bars"]) if res.get("grid") else ""}.s("{name}").n({allp[name]["n"]})'
         y = S.render([code], res['cps'], 1.0, cycles=res['cycles'])[0]
         if len(y):
             norm_write(f'{LAB}/renders/{tid}_opt{i + 1}.wav', y); files[f'opt{i + 1}'] = f'{tid}_opt{i + 1}.wav'
