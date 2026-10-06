@@ -33,6 +33,7 @@ import { SuperdoughAudioController } from 'superdough/superdoughoutput.mjs';
 import { getNoiseBuffer } from 'superdough/noise.mjs';
 import { installSeededRandom } from './seed.mjs';
 import { registerSoundfonts, setSoundfontUrl } from '@strudel/soundfonts';
+import { registerPortamento } from './porta.mjs';   // Auralize: true portamento (.portamento(), porta_* synths)
 import { setTarget, scoreSamples, targetLength, hasTarget, stftMag, decimate2, featuresOf } from './score.mjs';
 export { setTarget, scoreSamples, targetLength, hasTarget, stftMag };
 const nativeRandom = Math.random;
@@ -135,6 +136,7 @@ export async function init({ sampleRate = 48000, seed = 1, log = false } = {}) {
     });
     await evalScope(core, mini, tonal, webaudio, { samples });
     registerSynthSounds();
+    registerPortamento();
     registerZZFXSounds();
     // General MIDI soundfonts (gm_*), served locally (vendored FluidR3/GeneralUserGS files under ./soundfonts)
     registerSoundfonts();

@@ -33,6 +33,8 @@ tr.click{cursor:pointer} button.trash{padding:2px 8px;font-size:13px} tr.click:h
     <label><input type="checkbox" id="clicktake" checked> click during take</label>
     <label>Latency <input type="number" id="lat" value="0" min="0" max="600"> ms</label>
     <label title="Replicate: use your voice calibration profile"><input type="checkbox" id="useprof" checked> profile</label>
+    <label title="True portamento: notes that touch glide into each other on one voice (no re-attack). Applies to Replicate and the Melody tab's plain synth (not to piano/instrument samples)."><input type="checkbox" id="porta"> portamento</label>
+    <label title="glide time">glide <input type="number" id="glide" value="80" min="10" max="500" step="10"> ms</label>
     <span id="mic" class="mut">mic off</span><div id="meter"><div></div></div>
   </div>
 </header>
@@ -454,7 +456,12 @@ function buildFeedback() {
   for (const [k, d, help] of PARAMS[tab] || []) { const cur = result && result.opts && result.opts.params && result.opts.params[k] != null ? result.opts.params[k] : d;
     const l = document.createElement('label'); l.title = help; l.innerHTML = `${k} <input data-p="${k}" value="${cur}" style="width:5em">`; p.appendChild(l); }
 }
-function paramValues() { const o = {}; document.querySelectorAll('#params input').forEach((i) => { const v = i.value.trim(); o[i.dataset.p] = isNaN(+v) ? v : +v; }); return o; }
+function paramValues() { const o = {}; document.querySelectorAll('#params input').forEach((i) => { const v = i.value.trim(); o[i.dataset.p] = isNaN(+v) ? v : +v; });
+  if ($('#porta').checked) o.porta = (+$('#glide').value || 80) / 1000;   // true portamento, chosen before recording
+  return o; }
+// remember the portamento switch per browser (a convenience; takes store what was used)
+try { const pv = JSON.parse(localStorage.getItem('auralize-porta') || 'null'); if (pv) { $('#porta').checked = pv.on; $('#glide').value = pv.ms; } } catch (e) {}
+for (const id of ['#porta', '#glide']) $(id).addEventListener('change', () => { try { localStorage.setItem('auralize-porta', JSON.stringify({ on: $('#porta').checked, ms: +$('#glide').value })); } catch (e) {} });
 function toggleTag(label) { tags.has(label) ? tags.delete(label) : tags.add(label); buildFeedback(); saved = false; }
 document.querySelectorAll('.verdict button').forEach((b) => b.onclick = () => { verdict = b.dataset.v; saved = false; buildFeedback(); });
 async function save() {

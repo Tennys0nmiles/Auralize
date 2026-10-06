@@ -626,7 +626,7 @@ def articulation_of(events):
     return ' + '.join(out)
 
 
-def line_code(st, u, events, bars, bpm, kind, tuning, artic=False):
+def line_code(st, u, events, bars, bpm, kind, tuning, artic=False, porta=0.0):
     """Whole-line Strudel: the option's patch with the line's notes/hits as bar patterns.
     artic: also play the detected legato slides (pitch glides) and flutter (tremolo). Owner 2026-10-06: by default the
     notes stay discrete; the slides/flutter version is offered as one of the options."""
@@ -651,6 +651,9 @@ def line_code(st, u, events, bars, bpm, kind, tuning, artic=False):
                     lines[li] = re.sub(r'(note\("[^"]*"\)(?:\.add\(note\([^)]*\)\))?)', lambda m: m.group(1) + sl, l, count=1)
             base = '\n'.join(lines)
         base = add_trills(base)
+        if porta and porta > 0:   # true portamento (src/porta.mjs): touching notes glide on one voice, no re-attack
+            base = '\n'.join((re.sub(r'(note\("[^"]*"\))', lambda m: m.group(1) + f'.portamento({porta:.3g})', l, count=1)
+                               if re.search(r'note\(', l) else l) for l in base.split('\n'))
         # a voice is monophonic: each note's release ends as the next note starts (tails only ring into rests)
         if os.environ.get('MONO', '1') == '1' and events and 's0' in events[0]:
             step = 60 / bpm / 4; rel = v.get('rel', 0.05); ev = sorted(events, key=lambda e: e['s0']); rmap = {}
