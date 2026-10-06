@@ -548,11 +548,37 @@ class H(BaseHTTPRequestHandler):
                 with open(f'{LAB}/feedback.jsonl', 'a') as fh:
                     fh.write(json.dumps(r) + '\n')
                 return self._send(200, {'ok': True})
+            if u.path == '/api/edit_hits':   # the beat editor: added / removed / moved / re-classed hits -> answer key + kit
+                r = json.loads(body); tid = r['id']; assert SAFE.match(tid)
+                res = json.load(open(f'{LAB}/takes/{tid}.json'))
+                if not res.get('grid'): return self._send(400, dict(error='the beat editor needs a take recorded with a tempo'))
+                bpm, bars = float(res['bpm']), int(res['bars']); step = 60 / bpm / 4; N = bars * 16
+                res.setdefault('hits_auto', [{k: v for k, v in h.items() if k != 'f'} for h in res['hits']])   # what the detector found
+                seen, hits = set(), []
+                for h in sorted(r['hits'], key=lambda h: (int(h['step']), str(h['cls']))):
+                    s_, c_ = int(h['step']), h['cls']
+                    if not (0 <= s_ < N) or c_ not in A.CLASSES or (s_, c_) in seen: continue
+                    seen.add((s_, c_)); h2 = dict(h, step=s_, cls=c_); h2.setdefault('t', round(s_ * step, 3)); h2.setdefault('vel', 0.9)
+                    if h2.get('f') and h2.get('cls_orig') and (c_ != h2['cls_orig'] or h2.get('learned')) and h2.get('learned') != c_:
+                        A.set_example(h2['f'], c_, src=tid); h2['learned'] = c_   # a re-classed detected hit teaches the classifier
+                    hits.append(h2)
+                res['hits'] = hits; res['corrected_hits'] = [dict(step=h['step'], cls=h['cls']) for h in hits]
+                res['codes']['kit'] = A.kit_code(hits, res['bpm'], bars)
+                with LOCK:
+                    y = renderer().render([res['codes']['kit']], bpm / 240, 1.0, cycles=bars)[0]
+                if len(y):
+                    norm_write(f'{LAB}/renders/{tid}_kit.wav', y); res.setdefault('files', {})['kit'] = f'{tid}_kit.wav'
+                    if os.path.exists(f'{LAB}/renders/{tid}_orig.wav'):
+                        xo, _ = sf.read(f'{LAB}/renders/{tid}_orig.wav'); n_ = min(len(xo), len(y))
+                        mix = 0.5 * xo[:n_] / (np.max(np.abs(xo[:n_])) + 1e-9) + 0.5 * y[:n_] / (np.max(np.abs(y[:n_])) + 1e-9)
+                        norm_write(f'{LAB}/renders/{tid}_kit_mix.wav', mix); res['files']['kit_mix'] = f'{tid}_kit_mix.wav'
+                json.dump(res, open(f'{LAB}/takes/{tid}.json', 'w'), indent=1, default=float)
+                return self._send(200, res)
             if u.path == '/api/correct_hit':
                 r = json.loads(body); tid = r['id']; assert SAFE.match(tid)
                 res = json.load(open(f'{LAB}/takes/{tid}.json'))
                 h = res['hits'][int(r['index'])]; h['cls'] = r['cls']; h['how'] = 'user'
-                A.add_example(h['f'], r['cls'], src=tid)
+                A.set_example(h['f'], r['cls'], src=tid)   # re-clicking the same hit re-labels its example
                 res['opts'].setdefault('params', {}).setdefault('overrides', []).append([h['t'], r['cls']])
                 with LOCK:  # re-render the kit with the corrected classes (re-classifies other hits with what was learned)
                     return self._send(200, run(tid, 'rhythm', res['opts']))

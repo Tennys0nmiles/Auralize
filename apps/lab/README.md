@@ -16,7 +16,14 @@ bash apps/lab/restart.sh            # (re)starts it; then open http://127.0.0.1:
 - **Rhythm:** beatbox → kick/snare/hat hits on the grid, played on a plain kit.
   - **Teach your sounds first:** press *Teach kick*, make the sound ~5 times, then press it again. Do the same for snare and hat.
   - In tests on 50+ people's own sounds, drum accuracy went from ~60% untaught to ~84% with 5 examples each.
-  - Click a hit to correct its drum. Corrections are learned too.
+  - Click a hit to correct its drum. Corrections are learned too (re-clicking the same hit re-labels it, so there are no stray examples).
+  - **Beat editor** (tempo takes):
+    - right-click a hit removes it;
+    - double-click an empty spot on a row adds a hit;
+    - Shift+click selects a hit: ←/→ moves it a 16th, ↑/↓ changes its drum, Delete removes it.
+
+    The corrected beat is re-rendered (P / M) and saved as the take's answer key (`corrected_hits`; the detector's
+    original is kept as `hits_auto`).
   - *Start over* forgets the taught sounds (a backup file is kept).
 - **Replicate:** imitate a synth sound or line → the line is transcribed and three different synth patches are fitted. ~20–60 s.
   - 1/2/3 plays and picks an option, 0 = none fits.

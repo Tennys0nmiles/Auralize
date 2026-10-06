@@ -33,6 +33,13 @@ Everything you rate or record is saved automatically. You never need to copy any
 - [ ] **More calibration:** Brass (2 of 8 done), Strings (3 of 7), Woodwind (3 of 16), Synth lead/pad.
 - [ ] **Melody sing-backs** at level 2–3 (press T). Press 1 only if you sang it right.
 - [ ] **Rhythm sing-backs** (Rhythm tab, T), about 5 at levels 1–2. Nothing has been recorded there yet.
+- [ ] **Fix your sloppy beat takes** with the new beat editor (Rhythm tab; History → open a rhythm take):
+      - right-click removes a hit;
+      - double-click an empty spot adds one;
+      - Shift+click then ←/→ moves a hit.
+
+      The fixed beat becomes that take's answer key, so the rhythm transcriber can be measured on your own beatboxing.
+      Clicks that change a drum still teach the classifier, and re-clicking no longer leaves stray examples.
 - [ ] **Correct melody notes** in the Lab's note editor (Melody / Instruments, tempo takes: click a note, arrows, Delete,
       double-click to add; L to hear, Enter to save). Fixed notes become exact answer keys for your own lines.
 

@@ -21,6 +21,12 @@
   - **Tests:** end to end with a fake mic in Playwright on a scratch Lab.
   - **Shares** track.json, takes and trash with the Lab.
 - **Replicate takes** now store `slide` per note, so glide can be switched after recording.
+- **Beat editor** (Lab Rhythm tab, tempo takes):
+  - right-click removes a hit, double-click adds one, Shift+click + arrows moves it or changes its drum;
+  - `/api/edit_hits` stores `corrected_hits` (the answer key) and `hits_auto` (the detector's original), and re-renders kit + mix;
+  - `A.kit_code()` builds the kit from hits;
+  - `A.set_example()` re-labels a hit's taught example instead of appending one per click (correct_hit uses it too).
+  - **Next:** a rhythm bench on the owner's corrected takes (`corrected_hits` vs a fresh analysis).
 - **Next:**
   - the owner's Studio feedback and the INTERFACE §9 decisions;
   - step-grid and piano-roll editors inside Studio rows;

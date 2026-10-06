@@ -144,20 +144,7 @@ def rhythm(x, bpm=None, bars=None, countin=True, latency=0.0, params=None):
         for h, s_ in zip(hits, pos):
             h['step'] = s_
         hits = [h for h in hits if 0 <= h['step'] < n]
-        lines = []
-        for c in CLASSES:
-            steps = {h['step']: h for h in hits if h['cls'] == c}
-            if not steps: continue
-            bars_txt = []
-            for b in range(bars):
-                toks = [SOUND[c] if (b * 16 + i) in steps else '~' for i in range(16)]
-                bars_txt.append('[' + ' '.join(toks) + ']')
-            pat = bars_txt[0] if bars == 1 else '<' + ' '.join(bars_txt) + '>'
-            vel = []
-            for b in range(bars):
-                vel.append('[' + ' '.join(str(steps[b * 16 + i]['vel']) if (b * 16 + i) in steps else '0' for i in range(16)) + ']')
-            vpat = vel[0] if bars == 1 else '<' + ' '.join(vel) + '>'
-            lines.append(f's("{pat}").gain("{vpat}")')
+        lines = kit_lines(hits, bars)
         cps = bpm / 240.0; cycles = bars; head = f'setcps({bpm}/60/4)\n'
     else:
         cps = 1.0 / max(0.2, dur); cycles = 1; head = f'setcps({cps:.4f})\n'
@@ -175,6 +162,49 @@ def rhythm(x, bpm=None, bars=None, countin=True, latency=0.0, params=None):
     codes = {'kit': head + body}
     return dict(kind='rhythm', hits=hits, grid=grid, bpm=bpm, bars=bars, cps=cps, cycles=cycles, window_start=round(t0, 3), offset=offset,
                 duration=round(dur, 3), codes=codes, n_examples=len(y)), xw[int(offset * SR):]
+
+
+def kit_lines(hits, bars):
+    """One s("...").gain("...") line per drum from grid hits (step = 16th index), one bar per cycle."""
+    lines = []
+    for c in CLASSES:
+        steps = {h['step']: h for h in hits if h['cls'] == c}
+        if not steps: continue
+        bars_txt = []
+        for b in range(bars):
+            toks = [SOUND[c] if (b * 16 + i) in steps else '~' for i in range(16)]
+            bars_txt.append('[' + ' '.join(toks) + ']')
+        pat = bars_txt[0] if bars == 1 else '<' + ' '.join(bars_txt) + '>'
+        vel = []
+        for b in range(bars):
+            vel.append('[' + ' '.join(str(steps[b * 16 + i].get('vel', 0.9)) if (b * 16 + i) in steps else '0' for i in range(16)) + ']')
+        vpat = vel[0] if bars == 1 else '<' + ' '.join(vel) + '>'
+        lines.append(f's("{pat}").gain("{vpat}")')
+    return lines
+
+
+def kit_code(hits, bpm, bars):
+    """The whole kit code for grid hits (the beat editor re-writes a take's kit with this)."""
+    lines = kit_lines(hits, bars)
+    body = lines[0] if len(lines) == 1 else ('stack(\n  ' + ',\n  '.join(lines) + '\n)' if lines else 's("~")')
+    return f'setcps({bpm}/60/4)\n' + body
+
+
+def set_example(f, cls, src=None):
+    """Like add_example, but a sound already taught from the same take (same features) is re-labelled instead of added
+    again, so clicking a hit through kick -> snare -> hat leaves one example labelled hat, not three."""
+    if os.path.exists(CAL):
+        lines = open(CAL).read().splitlines(); hit = False
+        for i, l in enumerate(lines):
+            try:
+                r = json.loads(l)
+                if r.get('src') == src and r.get('f') == f:
+                    r['cls'] = cls; lines[i] = json.dumps(r); hit = True
+            except Exception:
+                pass
+        if hit:
+            open(CAL, 'w').write(''.join(l + '\n' for l in lines)); return
+    add_example(f, cls, src)
 
 
 def add_example(f, cls, src=None):
