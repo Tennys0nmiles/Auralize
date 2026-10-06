@@ -1,6 +1,19 @@
 # Session handoff
 
-## Session 3, part 4 (2026-10-06): sing-back results, timing calibration, Instruments tab — read this first
+## Session 3, part 5 (2026-10-06): review round 4 — read this first
+- **Fixed from the owner's notes:**
+  - notes held across a bar line were cut at the bar line (`bar_clip`);
+  - free takes ran one 16th late, so the grid snap now searches whole-take shifts up to 1.2 steps (`RQ_WIDE`);
+  - a very short scoop from up to 4 st below a note now merges into it;
+  - the legato option now follows the sung pitch line continuously (`voice_contour` + `contour_code`), not notes with glides.
+- **Known ambiguity:** two notes sung 0.5 st apart, right on the rounding boundary (take 041228's F3/E3), both get the
+  same note. Only the legato option reproduces the difference.
+- **Instrument matcher:** the owner calibrated 49 presets (pitch within 0.14 st, 144/147 notes usable). Voice-to-voice
+  with MFCC + unit features, leave one note out: instrument top-1 0.38, top-3 0.63; category top-1 0.60, top-3 0.85
+  (8 unit features alone: 0.09 / 0.20). Optimistic, since the references come from the same session.
+  - **Next:** measure on real Match takes, i.e. the owner's picks (`ranking` and `how` are saved per take).
+
+## Session 3, part 4 (2026-10-06): sing-back results, timing calibration, Instruments tab
 - **Owner's sing-backs** (feedback.jsonl, `test` field):
   - the easy level is mostly perfect;
   - timing was the main error: onsets were late (B +55 ms, A +105 ms at 230 ms latency).
