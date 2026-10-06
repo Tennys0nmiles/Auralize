@@ -67,6 +67,7 @@ def segments(xw, sr=48000, path=None):
     y = np.concatenate([np.zeros(int(pad * sr)), np.asarray(xw, float)])
     y16 = resample_poly(y, SR, sr) if sr != SR else y
     p = probs(y16, path)
-    segs = decode(p[:, 0], p[:, 1], thr_on=float(os.environ.get('NOTESEG_ON', 0.5)), thr_act=float(os.environ.get('NOTESEG_ACT', 0.5)))
+    # thresholds tuned on the HumTrans tuning set (spikes/noteseg/sweep.py): onset 0.4, activity 0.5
+    segs = decode(p[:, 0], p[:, 1], thr_on=float(os.environ.get('NOTESEG_ON', 0.4)), thr_act=float(os.environ.get('NOTESEG_ACT', 0.5)))
     fr = HOP / SR
     return [[max(0.0, a * fr - pad), b * fr - pad, float('nan')] for a, b in segs if b * fr - pad > 0.02]

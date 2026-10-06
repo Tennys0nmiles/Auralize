@@ -314,6 +314,10 @@ from our own f0 track (as with SOME).
    still makes one (soft entries); a note ends where activity drops or the next note starts.
 6. **In the Lab:** transcriber B (`LAB_B=nn`, the default when the model file exists); `SEG_MODEL=nn` makes it the
    default everywhere instead of SOME.
+7. **Result** (v1, `spikes/noteseg/RESULTS.md`): better than SOME on every test, e.g. HumTrans held-out right note on
+   the right 16th 0.740 vs 0.726, Molina notes with pitch 0.780 vs 0.718 (with note ends 0.601 vs 0.364), the
+   owner's sing-backs 0.982 vs 0.903. It runs in the Lab's own process (about 0.25 GB at peak, ~1 s for an 8 s take)
+   instead of SOME's separate 1.1 GB worker.
 
 **5.5 Pitch, tuning and key** (`spell`):
 1. **Note pitch:** the median pitch over the middle of the note, ignoring the edges where scoops and fall-offs live.
