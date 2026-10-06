@@ -47,10 +47,10 @@ def onset_peak(y):   # how sharp the note starts are: top onset strength over th
     return float(np.percentile(env, 97) / (np.median(env) + 1e-6))
 
 
-def duty(y):   # share of the loop where the sound is within 20 dB of its peak
+def held(y):   # how much of its peak level the sound keeps on average (dB): longer, fuller notes -> higher
     import librosa
     r = librosa.feature.rms(y=y.astype(np.float32), frame_length=2048, hop_length=480)[0]
-    return float((r > r.max() * 0.1).mean())
+    return float(20 * np.log10((r.mean() + 1e-9) / (r.max() + 1e-9)))
 
 
 def crest(y):   # spectral peakiness (a resonant filter makes a peak)
@@ -75,6 +75,11 @@ def gap_energy(y):   # energy between notes and after them (reverb, echo): 20th 
     return float(20 * np.log10((np.percentile(r, 20) + 1e-6) / (np.percentile(r, 90) + 1e-6)))
 
 
+def tail(y):   # the 0.3 s rendered after the loop's last cycle, relative to the loop (reverb and echo ring on)
+    n = int(0.3 * SR); a, b = y[:-n], y[-n:]
+    return float(10 * np.log10((np.mean(b ** 2) + 1e-12) / (np.mean(a ** 2) + 1e-12)))
+
+
 def _f0(y):
     import replicate_lines as RL
     f0, v = RL.pyin_adaptive(resample_poly(y, 1, 3).astype(np.float32), hop=160)
@@ -95,10 +100,10 @@ def pitch_motion(y):   # how much the pitch moves between frames inside voiced r
     return float(d.mean() * 100) if len(d) else 0.0
 
 
-MEASURE = dict(bright=centroid, warm=warmth, punch=onset_peak, sustain=duty, squelch=crest, grit=lambda y: flatness(y),
-               buzz=rolloff, wobble=vibrato, space=gap_energy, echo=gap_energy, swoop=pitch_motion, air=lambda y: flatness(y, 3000, 11000),
+MEASURE = dict(bright=centroid, warm=warmth, punch=onset_peak, sustain=held, squelch=crest, grit=lambda y: flatness(y),
+               buzz=rolloff, wobble=vibrato, space=tail, echo=tail, swoop=pitch_motion, air=lambda y: flatness(y, 3000, 11000),
                glide=pitch_motion)
-UNIT = dict(bright='Hz', warm='dB', punch='x', sustain='', squelch='x', grit='', buzz='Hz', wobble='c', space='dB', echo='dB',
+UNIT = dict(bright='Hz', warm='dB', punch='x', sustain='dB', squelch='x', grit='', buzz='Hz', wobble='c', space='dB', echo='dB',
             swoop='c', air='', glide='c')
 
 
@@ -149,6 +154,18 @@ def run(out, takes, words):
         S24.close(); S48.close()
 
 
+def remeasure(path):
+    """Recompute every measure from the saved renders (after changing a measure)."""
+    res = json.load(open(path)); base = {}
+    for r in res:
+        if r['take'] not in base: base[r['take']] = np.load(f"{path}.audio/{r['take']}_base.npy").astype(np.float32)
+        f = f"{path}.audio/{r['take']}_{r['word']}_{'more' if r['dir'] > 0 else 'less'}.npy"
+        if not os.path.exists(f): continue
+        y = np.load(f).astype(np.float32)
+        r['base_m'] = round(MEASURE[r['word']](base[r['take']]), 4); r['m'] = round(MEASURE[r['word']](y), 4) if len(y) else float('nan')
+    json.dump(res, open(path, 'w'), indent=1)
+
+
 def report(path):
     import adjust as ADJ
     res = json.load(open(path)); lab = {w[0]: (w[2], w[3]) for w in ADJ.WORDS}
@@ -169,9 +186,12 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser(); sp = ap.add_subparsers(dest='cmd', required=True)
     r_ = sp.add_parser('run'); r_.add_argument('out'); r_.add_argument('--takes', default=','.join(TAKES)); r_.add_argument('--words', default='')
     p_ = sp.add_parser('report'); p_.add_argument('out')
+    m_ = sp.add_parser('remeasure'); m_.add_argument('out')
     a = ap.parse_args()
     if a.cmd == 'run':
         import adjust as ADJ
         run(a.out, a.takes.split(','), a.words.split(',') if a.words else ADJ.WORD_KEYS)
+    elif a.cmd == 'remeasure':
+        remeasure(a.out); report(a.out)
     else:
         report(a.out)

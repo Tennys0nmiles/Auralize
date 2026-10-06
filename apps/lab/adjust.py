@@ -225,13 +225,19 @@ REFIT_POST = {'swoop', 'glide'}
 FX_RANGE = dict(dist=(0, 2), crush=(2, 16), room=(0, 0.9), delay=(0, 0.7), dtime=(0.03, 0.5), dfb=(0, 0.8))   # synthtpl.FX   # not fit parameters in line mode: applied as a code edit after the refit
 
 
+# natural ranges of the parameters a word may push past the fit's own caps (synthtpl: nz 0..1, vibmod, FX)
+NATURAL = dict(FX_RANGE, nz=(0, 0.3), vibmod=(0, 2), fm=(0, 10), lpq=(0, 15))
+
 def refit_limits(st, v, words):
     """Returns (structure changes, parameter ranges, simplification toggles to protect, words left for a code edit)."""
     kw, R, protect = {}, {}, []
     def rng(name, lo, hi):
-        """Limit a parameter to [lo, hi] inside its own range; a request beyond the range end pins it to that end."""
+        """Limit a parameter to [lo, hi] inside its own range; a request beyond the range end pins it to that end.
+        The fit's own caps (the anti-static noise cap, a clean option's distortion cap, the wet option's reverb floor,
+        the voice's vibrato depth) don't bound an explicit request: the parameter's natural range does."""
         if name not in st.index and not (st.fx or kw.get('fx')): return
         lo0, hi0 = (st.ranges.get(name) or next(((p.lo, p.hi) for p in st.params if p.name == name), FX_RANGE.get(name, (lo, hi))))
+        if name in NATURAL: lo0, hi0 = min(lo0, NATURAL[name][0]), max(hi0, NATURAL[name][1])
         lo, hi = min(max(lo0, lo), hi0), max(min(hi0, hi), lo0)
         if lo > hi: hi = lo   # a "more" request above its own cap: the lower bound wins
         span = 0.03 * (hi0 - lo0)
