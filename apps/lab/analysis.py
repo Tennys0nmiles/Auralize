@@ -64,7 +64,7 @@ def melody(x, bpm=None, bars=None, countin=True, latency=0.0, params=None):
     grid = bool(bpm and bars)
     # A: SOME note boundaries + our pitch + spelling (R.line_events default when SOME is installed)
     # B: our own onset-first segmentation (the previous default), shown next to A so the owner can compare them on their own voice
-    segs = R.some_segments(xw, SR) if os.environ.get('LAB_SOME', '1') == '1' else None
+    segs = R.note_segments(xw, SR) if os.environ.get('LAB_SOME', '1') == '1' else None
     kind, events, vf = R.line_events(xw, SR, bpm if grid else None, bars if grid else None, offset, segments=segs if segs else False)
     notes = [e for e in events if e.get('midi') is not None]
     tuning = float(notes[0].get('tune', 0.0)) if notes else 0.0   # line_events spells the notes (tuning + key, R.spell)
@@ -75,12 +75,14 @@ def melody(x, bpm=None, bars=None, countin=True, latency=0.0, params=None):
                some_raw=[[round(a - offset, 3), round(b - offset, 3), round(m, 2)] for a, b, m in segs] if segs else None,   # for debugging A
                tuning=round(tuning, 2), voiced=round(vf, 2), grid=grid, bpm=bpm, bars=bars, cps=cps, cycles=cycles,
                window_start=round(t0, 3), offset=offset, duration=round(dur, 3), codes=codes, pattern=pat)
-    if segs:
-        _, evb, _ = R.line_events(xw, SR, bpm if grid else None, bars if grid else None, offset, segments=False)
+    if segs:   # B: Auralize's own note model (D16) when it is installed (LAB_B=nn, the default), else onset-first
+        import noteseg as NS
+        nb = NS.segments(xw, SR) if os.environ.get('LAB_B', 'nn') == 'nn' and os.environ.get('SEG_MODEL', 'some') != 'nn' else None
+        _, evb, _ = R.line_events(xw, SR, bpm if grid else None, bars if grid else None, offset, segments=nb if nb else False)
         evb = [e for e in evb if e.get('midi') is not None]
         cb, patb, _, _ = melody_code(evb, grid, bpm, bars, dur, synth=False)
         res['codes']['piano_b'] = cb['piano']
-        res['alt'] = dict(name='onset-first (old)', notes=clean(evb), pattern=patb)
+        res['alt'] = dict(name='Auralize note model (D16)' if nb else 'onset-first (old)', notes=clean(evb), pattern=patb)
     return res, xw[int(offset * SR):]
 
 

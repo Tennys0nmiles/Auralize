@@ -75,6 +75,11 @@ TODO = [
     dict(id='t-data-beats', who='you', text='Data: fix your sloppy beat takes with the beat editor (Rhythm tab: right-click removes, double-click adds, Shift+click + arrows moves).'),
     dict(id='t-data-singback', who='you', text='Data: melody sing-backs at level 2–3 and ~5 rhythm sing-backs at level 1–2 (T).'),
     dict(id='t-decide', who='you', text='Decide the ideas on this tab (approve / reject / later; add a note if you like).'),
+    dict(id='t-studio-guest', who='you', text='Studio: pick 👤 guest (top left) and go through the Setup (about 2 minutes: headphones, "ta" on clicks, low/high hum, ooh/eee/mmm/hhh, kick/snare/hat). Then let someone else make a loop as a guest. Does the setup feel quick enough? Did their takes come out right?'),
+    dict(id='t-studio-nohp', who='you', text='Studio without headphones: say "No" in Setup (or untick 🎧). The loop stays silent while you record; is the on-screen metronome enough to keep time?'),
+    dict(id='t-studio-fav', who='you', text='Studio: star (☆) a sound you like and name it; then pick "★ Favorites" as the sound and record a line. Also: ★ sounds are at the end of every line\'s sound list.'),
+    dict(id='t-studio-songs', who='you', text='Studio: the 🎵 song menu (top left): make a second song, switch back and forth. And: start a new loop (N) with count-in on: the count-in now plays the end of the previous loop.'),
+    dict(id='t-progress', who='you', text='Lab: look at the new Progress tab. Which charts would actually help you? What\'s missing?'),
     dict(id='t-me-read', who='me', text='Next session: read your decisions and notes here and build the approved ideas.'),
     dict(id='t-me-refit-eval', who='me', text='Measure refits on more takes (do the words move the sound as intended while staying close to the voice?).'),
 ]

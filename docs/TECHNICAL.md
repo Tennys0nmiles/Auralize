@@ -388,6 +388,16 @@ The terms are weighted and summed. Masks come from the target only, so the resid
   2. Take the median per take, averaged over the two transcribers.
   3. Take the median over takes.
 
+**First-use setup** (Studio, for a new profile such as a guest):
+1. **Timing:** 4 count-in clicks, then the user says "ta" on 8 clicks. Each "ta" is found with the drum onset
+   detector; the device delay is the median offset from its click. Fewer than 5 "ta"s, or a spread over 60 ms, is
+   rejected ("try again").
+2. **Range:** the median pitch (pYIN) of a held low hum and a held high hum.
+3. **Voice colour:** "ooh" and "eee" set the brightness scale (spectral slope); "mmm" and "hhh" set the noisiness
+   scale (log flatness). These are the same references the owner's calibration profile has, so Replicate and the
+   matcher use them unchanged.
+4. **Drum sounds:** kick, snare and hat, about 5 each, stored as that profile's own drum examples.
+
 **Sing-back targets:**
 - **Melody:** generated from rhythm templates per level (easy = quarters/halves, steps within five scale notes) in
   the user's range.
@@ -468,6 +478,13 @@ Voice-to-acoustic-instrument matching is weak, so these are secondary to calibra
 4. **Rendering:** each option plays the transcribed line.
 5. **Studio auto-octave:** the shift that puts the most notes inside the instrument's playing range, then the smallest
    shift.
+6. **Learning from picks:** each instrument take keeps its per-note descriptions (the same MFCC + unit features as a
+   calibration note).
+   1. Choosing an instrument for a Studio line marks the layer as picked.
+   2. When the choice settles (the next recording, a loop or song switch), the take's notes are appended to that
+      instrument's calibration for this profile. Auditioning sounds with 1–9 therefore doesn't teach every option.
+   3. The Lab's "best option" verdict on an Instrument take is learned at once.
+   4. A calibration redo keeps the examples learned from picks.
 
 ---
 
@@ -577,6 +594,27 @@ latency and the quantiser's phase search.
   each section starts its loop at bar 1.
 - **Playback:** the whole song is rendered once and played, with the current section highlighted.
 
+**Profiles** (`?p=` on every Studio call; the Lab is always the owner):
+- **"me"** is the owner's Lab data. **"guest"** lives in `lab/profiles/guest/` and is wiped when a new guest starts.
+- **Per profile:** voice references and timing (`voice.json`), drum examples, instrument calibrations, favorites,
+  songs, and the Studio settings (headphones, set-up done). Takes are shared files tagged with their profile; the
+  Lab's History hides guests' takes.
+- **Per request:** a thread-local profile id, and the drum-example file the classifier reads.
+
+**No headphones:** the loop and the in-take click stay silent while recording, so the mic hears only the voice. An
+on-screen metronome (four dots, count-in grey, bar number) keeps time. A new loop's count-in plays the last bar of
+the previous loop instead of nothing (with headphones).
+
+**Favorites** (`favorites.json`): a starred sound is stored as what it is:
+- a fitted patch (structure + values, rebuilt with `line_code` for any notes, plus its glide/swoop words);
+- an instrument preset and sample number;
+- or the layer's code (re-noted with `renote`).
+Any word adjustments are kept and re-applied. A favorite can play any line, and "★ Favorites" as the sound category
+plays a new line on each of them.
+
+**Songs (projects):** the active song's `track.json` and `song.json` sit in the profile folder; switching moves them
+to `projects/<id>/` and the other song's files back.
+
 **Export:**
 - Copy the code.
 - WAV of the loop.
@@ -599,7 +637,10 @@ latency and the quantiser's phase search.
 | Voice calibration profile | `profile.json` | brightness/noise scales, range, register prior, default latency |
 | "Sang it right" sing-backs | `feedback.jsonl` | latency auto-calibration, transcriber benchmarks |
 | Corrected notes and hits | the take (`corrected_notes`, `corrected_hits`) | exact answer keys for evaluation |
-| Ratings, tags, notes, picks | `feedback.jsonl` | choosing defaults; review queues |
+| Ratings, tags, notes, picks | `feedback.jsonl` | choosing defaults; review queues; the Progress tab |
+| Instrument picks (Studio, Lab) | the take's note descriptions → `calib/*.json` | voice-to-voice matching, per profile |
+| First-use setup | `profiles/<id>/voice.json`, the profile's drum examples | a guest's timing, voice references and drums |
+| Favorites | `favorites.json` (per profile) | reusable sounds on any line |
 
 ---
 

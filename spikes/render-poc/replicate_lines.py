@@ -84,6 +84,14 @@ def some_segments(xw, sr=48000):
         os.unlink(path)
 
 
+def note_segments(xw, sr=48000):
+    """The default note boundaries for pitched lines: SOME, or Auralize's own model with SEG_MODEL=nn (D16, noteseg.py)."""
+    if os.environ.get('SEG_MODEL', 'some') == 'nn':
+        import noteseg
+        return noteseg.segments(xw, sr)
+    return some_segments(xw, sr)
+
+
 _PYIN_MEMO = {}
 
 
@@ -143,7 +151,7 @@ def line_events(xw, sr, bpm, bars, offset, extra_onsets=None, segments=None):
     vfrac = float(np.mean(voiced[(ldb[np.minimum(len(ldb) - 1, (t * sr / lh).astype(int))] > -30)])) if len(voiced) else 0
     events = []
     if segments is None and vfrac > 0.35:  # default: SOME's note boundaries when available (segments=False forces onset-first)
-        segments = some_segments(xw, sr)
+        segments = note_segments(xw, sr)
     if segments and (vfrac > 0.35 or os.environ.get('SEG_ALWAYS') == '1'):
         # note boundaries from another transcriber (e.g. SOME, [[t0, t1, midi], ...] in s from the start of xw);
         # pitch from our own f0 track (median of the middle of each note), or the model's own pitch where unvoiced
@@ -782,8 +790,9 @@ def tame_noise(code, S, cps, cycles, max_db=None, tail=0.3):
     return new, before, share(new, wo)
 
 
-def fit_excerpt(S, S48, xw, events, kind, bpm, profile, nopt, clock, hint=None):
-    """Pick an excerpt (<= 2.5 s) around the most typical note/hit; fit with the excerpt's own notes."""
+def prepare_excerpt(S, xw, events, kind, bpm, profile, hint=None):
+    """The excerpt a patch is fitted on (around the most typical note/hit, with the excerpt's own notes), its analysis,
+    the candidate structures and the scorer target. Shared by fit_excerpt and refit_excerpt."""
     sr = 48000; step = 60 / bpm / 4 if bpm else None
     durs = [((e['s1'] - e['s0']) * step if step else e['t1'] - e['t0']) for e in events] or [len(xw) / sr]
     med = float(np.median(durs)) if events else len(xw) / sr
@@ -855,6 +864,15 @@ def fit_excerpt(S, S48, xw, events, kind, bpm, profile, nopt, clock, hint=None):
         opts['profile'] = profile_for(S, x24, profile)
     tid = f'ex{time.time_ns()}'
     S.set_target(tid, x24, opts)
+    return dict(pl=pl, structs=structs, hint_fx=hint_fx, x24=x24, cps=cps, tail=tail, opts=opts, tid=tid, t_start=t_start,
+                dur=dur, ex_ev=ex_ev, breath_frac=breath_frac)
+
+
+def fit_excerpt(S, S48, xw, events, kind, bpm, profile, nopt, clock, hint=None):
+    """Pick an excerpt (<= 1.5 s) around the most typical note/hit; fit with the excerpt's own notes."""
+    E = prepare_excerpt(S, xw, events, kind, bpm, profile, hint)
+    pl, structs, hint_fx, x24, cps, tail, opts, tid = E['pl'], E['structs'], E['hint_fx'], E['x24'], E['cps'], E['tail'], E['opts'], E['tid']
+    t_start, dur, ex_ev, breath_frac = E['t_start'], E['dur'], E['ex_ev'], E['breath_frac']
     midi = pl['midi']
     searches = [B.Search(S, tid, st, st.encode(pl['vals']), midi, cps, tail, 0.2, i + 1000 * r, clock)
                 for i, st in enumerate(structs) for r in range(B.RESTARTS)]
@@ -893,6 +911,44 @@ def fit_excerpt(S, S48, xw, events, kind, bpm, profile, nopt, clock, hint=None):
     th.join()
     if err: raise err[0]
     return res, pl, dict(t_start=t_start, dur=dur, n_events=len(ex_ev), breath_silenced=round(breath_frac, 3))
+
+
+def struct_spec(st):
+    """A Structure as plain data (saved with each option so it can be refitted later)."""
+    return dict(wave=st.wave, noise=st.noise, click=st.click, fx=st.fx, seg2=st.seg2, noise_type=st.noise_type, tone=st.tone,
+                ranges={k: [float(a), float(b)] for k, (a, b) in st.ranges.items()}, line=st.line,
+                notes=[[float(x) for x in n] for n in st.notes] if st.notes else None)
+
+
+def struct_from(spec):
+    d = dict(spec); d['ranges'] = {k: tuple(v) for k, v in (d.get('ranges') or {}).items()}
+    d['notes'] = [tuple(n) for n in d['notes']] if d.get('notes') else None
+    return T.Structure(**d)
+
+
+FX_NEUTRAL = dict(dist=0.0, crush=16.0, room=0.0, delay=0.0, dtime=0.2, dfb=0.3)
+
+
+def refit_excerpt(S, S48, xw, events, kind, bpm, profile, clock, patch, limits, protect=(), budget=None):
+    """Refit a saved patch (struct spec + values) on the same excerpt, inside new parameter limits (adjust.refit_limits):
+    the requested aspects move the way the words say, everything else re-fits to the voice. Two short CMA-ES searches
+    from the saved patch (narrow and wide), the better one polished (LM) and simplified with the asked-for parts
+    protected. Returns (result dict like fit_excerpt's, the excerpt info)."""
+    E = prepare_excerpt(S, xw, events, kind, bpm, profile)
+    kw, R = limits
+    st0 = struct_from(patch['struct'])
+    st = st0.variant(**kw, ranges=dict(st0.ranges, **R))
+    vals = dict(FX_NEUTRAL, **patch['vals'])
+    u0 = np.clip(st.encode(vals), 0, 1)
+    midi = E['pl']['midi']
+    searches = [B.Search(S, E['tid'], st, u0, midi, E['cps'], E['tail'], sig, 1200 + i, clock) for i, sig in enumerate((0.08, 0.18))]
+    B.cma_lockstep(searches, budget or max(160, B.R2 // 2))
+    best = min(searches, key=lambda x: x.best[0])
+    best.lm(max(60, B.R3 // 2))
+    pl = E['pl']
+    base_protect = (['no pitch env'] if pl['bend'] >= 0.7 else []) + (['no vibrato'] if pl['vib_depth'] > 0 else [])
+    f_s, u_s, applied = B.simplify(best, protect=list(base_protect) + list(protect))
+    return dict(search=best, u=u_s, loss_excerpt=f_s, simplified=applied), E
 
 
 def diverse_options(S, tid, pool, pl, midi, cps, tail, clock, n=3, min_d=0.8):
