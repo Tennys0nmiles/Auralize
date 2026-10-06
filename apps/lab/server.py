@@ -548,6 +548,47 @@ def save_ideas(d):
     json.dump(d, open(f'{LAB}/ideas.json', 'w'), indent=1)
 
 
+# ---- Progress tab (Lab): is it getting better? Everything from the owner's own takes, ratings and answer keys
+def progress():
+    fb = {}
+    if os.path.exists(f'{LAB}/feedback.jsonl'):
+        for line in open(f'{LAB}/feedback.jsonl'):
+            try: r = json.loads(line); fb[r['id']] = r
+            except Exception: pass
+    def when(tid, r=None):
+        if r and r.get('saved_at'): return r['saved_at'][:16]
+        m = re.match(r'(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})', tid)
+        return f'{m[1]}-{m[2]}-{m[3]} {m[4]}:{m[5]}' if m else ''
+    takes, singback, days = {}, [], {}
+    for f in sorted(os.listdir(f'{LAB}/takes')):
+        if not f.endswith('.json'): continue
+        try: t = json.load(open(f'{LAB}/takes/{f}'))
+        except Exception: continue
+        if t.get('profile', 'me') != 'me': continue
+        tid = t.get('id') or f[:-5]; mode = t.get('mode') or '?'; takes[mode] = takes.get(mode, 0) + 1
+        r = fb.get(tid); w = when(tid, r); day = w[:10]
+        if t.get('test'):   # a sing-back: the transcription scored against the answer key
+            key = 'stepP_F' if mode == 'melody' else 'exact_F'; T = t['test']
+            lv = re.search(r'L(\d)', str((t.get('opts') or {}).get('target') or ''))
+            singback.append(dict(t=w, id=tid, mode=mode, level=int(lv[1]) if lv else None, A=(T.get('A') or {}).get(key),
+                                 B=(T.get('B') or {}).get(key) if T.get('B') else None, verdict=(r or {}).get('verdict'), closer=(r or {}).get('closer')))
+        if not r or not day: continue
+        d = days.setdefault(day, dict(day=day, ratings=0, melody={}, rhythm={}, replicate={}, instrument={}, tags={}))
+        d['ratings'] += 1; v = str(r.get('verdict') or '')
+        if mode in ('melody', 'rhythm') and v: d[mode][v] = d[mode].get(v, 0) + 1
+        if mode in ('replicate', 'instrument') and v:
+            k = 'none' if v == 'none' else ('first' if v == 'opt1' else 'other') if v.startswith('opt') else None
+            if k: d[mode][k] = d[mode].get(k, 0) + 1
+        for tg in r.get('tags') or []: d['tags'][tg] = d['tags'].get(tg, 0) + 1
+    X, yl = A.load_examples(); tags = {}
+    for d in days.values():
+        for k, n in d['tags'].items(): tags[k] = tags.get(k, 0) + n
+    return dict(summary=dict(takes=takes, ratings=len(fb), answer_keys=len(singback), drum_examples={c: yl.count(c) for c in A.CLASSES},
+                             calibrated=len(I.load_calibrations(LAB)), favorites=len(load_favs())),
+                singback=sorted(singback, key=lambda x: x['t']), days=[days[k] for k in sorted(days)],
+                tags=sorted(tags.items(), key=lambda kv: -kv[1]))
+
+
 def clean_words(w):
     return {k: (1 if int(v) > 0 else -1) for k, v in (w or {}).items() if k in ADJ.WORD_KEYS and int(v) != 0}
 
@@ -748,6 +789,8 @@ class H(BaseHTTPRequestHandler):
             self.send_header('Content-Disposition', f"attachment; filename=auralize-{scope}-{time.strftime('%Y%m%d-%H%M')}.mid"); self.end_headers(); self.wfile.write(data); return
         if p == '/api/ideas':
             d = load_ideas(); save_ideas(d); return self._send(200, d)
+        if p == '/api/progress':
+            return self._send(200, progress())
         if p == '/api/favorites':
             return self._send(200, dict(favorites=load_favs()))
         if p == '/api/projects':
