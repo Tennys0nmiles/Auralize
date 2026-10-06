@@ -1,0 +1,80 @@
+"""Ideas / recommendations for the owner to approve or reject, and the shared to-do list (Lab "Ideas" tab).
+
+Seeded into /mnt/data/Auralize/lab/ideas.json: new items here are merged in by id, and the owner's decisions, notes
+and ticks are never overwritten. Add ideas by appending with a new id.
+"""
+
+IDEAS = [
+    # ---- product / interface decisions (docs/INTERFACE.md §9)
+    dict(id='merge-sound-picker', area='interface', title='One sound picker for Instruments and Replicate',
+         body='The Studio already works this way: a Line layer offers matched instruments first (1–3), and "fit my sound" adds three synth patches made from your own recording (4–6). The Lab keeps them as separate tabs for testing.',
+         rec='Approve. It\'s the simplest model: one question ("what plays this line?") instead of two modes.'),
+    dict(id='overdub-headphones', area='interface', title='Recording over the loop needs headphones',
+         body='Without headphones the mic hears the loop and the analysis picks it up. Echo cancellation would damage the analysis, so the alternative is to mute the loop while recording when there are no headphones (click only).',
+         rec='Approve: ask once ("Using headphones?"), and mute the loop while recording if not.'),
+    dict(id='portamento-extension', area='engine', title='Keep .portamento() as an Auralize engine extension',
+         body='strudel.cc doesn\'t have it, so "Open in strudel.cc" removes it with a comment. Alternatives: export glides as many small pitch events, or propose it upstream to Strudel.',
+         rec='Approve keeping it; consider proposing it upstream later (a short PR with the tests).'),
+    dict(id='song-form', area='interface', title='Song = loops in order with repeats (built today)',
+         body='The Studio now has loops (A, B, C… with names) and a song strip (Verse ×2 → Chorus ×4 …). Each section starts its loop at bar 1. Duplicate a loop to make a variation (e.g. the chorus = verse + one more layer).',
+         rec='Approve as the base. Next steps could be fills and transitions (see "Fills at section changes").'),
+    # ---- open decisions from docs/DECISIONS.md
+    dict(id='d15-text-hints', area='decision', title='D15: online model for text hints ("warm pad", "crunchy bass")',
+         body='Local models were weak and slow at turning words into synth limits. An online model needs an API key and a provider from you. Note: the new "needs more / less" words cover much of this without any model.',
+         rec='Reject or postpone: the adjective table does the job deterministically; revisit if you want free-text prompts.'),
+    dict(id='d16-segmenter', area='decision', title='D16: replace SOME (non-commercial weights) before any release',
+         body='Transcriber A uses SOME, whose weights are research-only. A product needs a licence-clean note segmenter: train a small one on public data plus your corrected answer keys (note editor, beat editor).',
+         rec='Approve planning it; training would need Runpod (I\'d announce GPU, time and cost first, likely under $20).'),
+    dict(id='d17-teach-first', area='decision', title='D17: teach your drum sounds at first use',
+         body='Untaught drum accuracy is ~60%; with 5 examples of each sound it\'s ~84%. First use would ask for kick, snare and hat, 5 each (about a minute).',
+         rec='Approve.'),
+    # ---- today's changes worth a look
+    dict(id='fit-determinism', area='fitting', title='Fits are now deterministic (small change to the LM polish)',
+         body='Identical runs used to give different fits (one take varied 2.63–2.95 in loss) because of float noise in the browser\'s audio mixer turning into random jumps in the final polish. The polish now ignores noise-only directions. Average fit quality is unchanged on the benchmark; runs now repeat exactly.',
+         rec='Approve (already in). Listen to a couple of new Replicate takes to confirm nothing sounds worse.'),
+    dict(id='adjective-words', area='fitting', title='The "needs more / needs less" words',
+         body='13 words: brightness, warmth, punch, sustain, squelch, grit, buzz, wobble, space, echo, swoop, air, glide. Each moves fixed synth settings in a fixed direction. "Refit" re-fits your sound to the recording inside those limits; otherwise the words edit the code. Possible additions: fat/thick (unison/detune), hollow (square-ish), metallic (inharmonic FM), lo-fi (crush + filter), bounce (shorter decay + accent).',
+         rec='Approve the 13; tell me which extra words you\'d reach for.'),
+    # ---- feature ideas
+    dict(id='fills', area='song', title='Fills at section changes',
+         body='The last bar before a new section could get a variation automatically: a drum fill (more hats, a snare roll), a reverse swell, or a filter sweep. Strudel can do this with a per-section "last bar" override.',
+         rec='Worth trying after you\'ve used the song strip a bit.'),
+    dict(id='new-loop-countin', area='song', title='Hear the previous loop when recording the first layer of a new loop',
+         body='A new loop is empty, so you record against the click only. The count-in could play the end of the previous loop instead, so the new part follows on naturally.',
+         rec='Approve; small change.'),
+    dict(id='studio-editors', area='studio', title='Edit notes and beats inside the Studio',
+         body='The Lab has a note editor and a beat editor; the Studio doesn\'t yet. A row would open a small piano roll (lines) or step grid (drums); the edited layer keeps its sound.',
+         rec='Approve: the most-needed missing Studio feature.'),
+    dict(id='midi-export', area='export', title='MIDI export of a loop or the song',
+         body='Every layer has exact notes or hits, so a .mid file (one track per layer) is straightforward. Useful for a DAW.',
+         rec='Approve if you use a DAW; otherwise later.'),
+    dict(id='projects', area='studio', title='Projects: several songs, saved separately',
+         body='Right now there is one song (all loops). Projects would let you start a new song without losing the current one, and reopen old ones.',
+         rec='Approve when you start making a second song.'),
+    dict(id='calib-from-picks', area='learning', title='Learn instrument matching from your picks',
+         body='Every time you pick an instrument for a Line (or keep one in the Studio), that take could become a calibration example for the instrument, so matching improves without the Calibrate tab.',
+         rec='Approve; it uses data you already produce.'),
+    dict(id='better-fits-time', area='fitting', title='Spend the time saved on better fits',
+         body='Fitting is ~36% faster with identical results. The earlier finding was that extra restarts help more than a longer search. One option: use part of the saved time for one more restart of the best two structures (fits would change, ideally for the better). Needs your ears.',
+         rec='Try it on a branch of settings and compare in the Review tab before switching.'),
+    dict(id='progress-tab', area='lab', title='Progress tab: are things improving?',
+         body='Charts from your own data: sing-back accuracy over time (A vs B), drum accuracy on beat answer keys, instrument pick rates, "too noisy" tags per week.',
+         rec='Approve once there is a bit more data (~50 more ratings).'),
+    dict(id='sound-gallery', area='studio', title='Save sounds you like',
+         body='Keep a fitted "my sound" patch as a named preset (e.g. "squelchy bass") and use it on other layers.',
+         rec='Approve; pairs well with Adjust.'),
+]
+
+TODO = [
+    dict(id='t-studio-loops', who='you', text='Studio: try loops and the song. A = beat, N = new loop B = beat + bass line (D duplicates A to start from it), then the song strip: A ×2 → B ×4, P to play.'),
+    dict(id='t-adjust', who='you', text='Try Adjust: in the Lab press J on a Replicate result (or the Adjust button on a Studio layer), tick a few "needs more / less", Refit. Do the words do what you expect? Is the refit still close to your sound?'),
+    dict(id='t-portamento', who='you', text='Portamento: record a Replicate line with connected notes in each mode (off / where I slid / always); tag glides that are too slow / fast or in the wrong place.'),
+    dict(id='t-fits-sound', who='you', text='Listen to 2–3 new Replicate takes: fits are now deterministic and faster; flag anything that sounds worse than before.'),
+    dict(id='t-data-match', who='you', text='Data: Instrument Match takes in categories you calibrated (Keys, Mallets, Bass, Guitar): pick 1/2/3 or 0.'),
+    dict(id='t-data-calib', who='you', text='Data: more calibration: Brass, Strings, Woodwind, Synth lead/pad.'),
+    dict(id='t-data-beats', who='you', text='Data: fix your sloppy beat takes with the beat editor (Rhythm tab: right-click removes, double-click adds, Shift+click + arrows moves).'),
+    dict(id='t-data-singback', who='you', text='Data: melody sing-backs at level 2–3 and ~5 rhythm sing-backs at level 1–2 (T).'),
+    dict(id='t-decide', who='you', text='Decide the ideas on this tab (approve / reject / later; add a note if you like).'),
+    dict(id='t-me-read', who='me', text='Next session: read your decisions and notes here and build the approved ideas.'),
+    dict(id='t-me-refit-eval', who='me', text='Measure refits on more takes (do the words move the sound as intended while staying close to the voice?).'),
+]

@@ -286,6 +286,24 @@ def apply_layer_edits(l):
     return code
 
 
+# ---- Ideas tab: recommendations to approve / reject and a shared to-do list (ideas.json; seeded from ideas_seed.py)
+def load_ideas():
+    import ideas_seed as SEED, importlib; importlib.reload(SEED)
+    try: d = json.load(open(f'{LAB}/ideas.json'))
+    except Exception: d = dict(ideas=[], todo=[])
+    have = {x['id'] for x in d['ideas']}; now = time.strftime('%Y-%m-%d %H:%M')
+    for x in SEED.IDEAS:   # new seed items join; the owner's decisions and notes are kept
+        if x['id'] not in have: d['ideas'].append(dict(x, status='pending', note='', added=now))
+    have = {x['id'] for x in d['todo']}
+    for x in SEED.TODO:
+        if x['id'] not in have: d['todo'].append(dict(x, done=False, added=now))
+    return d
+
+
+def save_ideas(d):
+    json.dump(d, open(f'{LAB}/ideas.json', 'w'), indent=1)
+
+
 def clean_words(w):
     return {k: (1 if int(v) > 0 else -1) for k, v in (w or {}).items() if k in ADJ.WORD_KEYS and int(v) != 0}
 
@@ -451,6 +469,8 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, t)
         if p == '/api/track':
             t = load_track(); return self._send(200, dict(t, code=track_code(t)))
+        if p == '/api/ideas':
+            d = load_ideas(); save_ideas(d); return self._send(200, d)
         if p == '/api/song':   # Studio: every loop (name, length, layer count) and the arrangement, with the song's code
             g = load_song(); code, cyc, tl = song_code(g)
             return self._send(200, dict(current=g['current'], order=g['order'], song=g['song'], bpm=g['bpm'], code=code, cycles=cyc, timeline=tl,
@@ -530,6 +550,24 @@ class H(BaseHTTPRequestHandler):
                 res.setdefault('files', {}).update(files); res.setdefault('codes', {})['corrected piano'] = codes['piano']
                 json.dump(res, open(f'{LAB}/takes/{tid}.json', 'w'), indent=1, default=float)
                 return self._send(200, dict(files=files, code=codes['piano']))
+            if u.path == '/api/ideas':   # decide an idea, add one, or edit the to-do list
+                r = json.loads(body); d = load_ideas(); a = r.get('action'); now = time.strftime('%Y-%m-%d %H:%M')
+                if a == 'decide':
+                    for x in d['ideas']:
+                        if x['id'] == r.get('id'):
+                            if 'status' in r and r['status'] in ('pending', 'approved', 'rejected', 'later'): x['status'] = r['status']; x['decided'] = now
+                            if 'note' in r: x['note'] = str(r['note'])[:2000]
+                elif a == 'idea_add' and str(r.get('title', '')).strip():
+                    d['ideas'].append(dict(id=f'own-{time.time_ns()}', area='yours', title=str(r['title'])[:200], body=str(r.get('body', ''))[:2000],
+                                           rec='', status='approved', note='', added=now, own=True))
+                elif a == 'todo_add' and str(r.get('text', '')).strip():
+                    d['todo'].append(dict(id=f'todo-{time.time_ns()}', who=r.get('who') if r.get('who') in ('you', 'me') else 'you', text=str(r['text'])[:500], done=False, added=now))
+                elif a == 'todo_toggle':
+                    for x in d['todo']:
+                        if x['id'] == r.get('id'): x['done'] = not x.get('done'); x['done_at'] = now if x['done'] else None
+                elif a == 'todo_del':
+                    d['todo'] = [x for x in d['todo'] if x['id'] != r.get('id')]
+                save_ideas(d); return self._send(200, d)
             if u.path == '/api/loop':   # Studio loops: switch / new / duplicate / rename / delete; arrangement edits
                 r = json.loads(body); g = load_song(); act = r.get('action'); cur = g['current']
                 def switch(to):

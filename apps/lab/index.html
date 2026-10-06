@@ -21,11 +21,11 @@ canvas{width:100%;height:280px;display:block;border-radius:8px;background:var(--
 .verdict2 button{font:inherit;padding:6px 14px;border-radius:9px;border:2px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer} .verdict2 button.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 15%,var(--card))}
 .chip{font:inherit;font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer} .chip.on{background:var(--fg);color:var(--bg)}
 #note{font:inherit;padding:6px 8px;width:min(520px,100%)} .saved{color:var(--ok);font-weight:600} table{border-collapse:collapse;width:100%} td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;font-size:13px}
-tr.click{cursor:pointer} .adjt td{padding:3px 8px} .adjt label{cursor:pointer;white-space:nowrap} .adjt td.h{color:var(--mut);font-size:12.5px;text-align:center} .adjt tr:hover td{background:var(--bg)} button.trash{padding:2px 8px;font-size:13px} tr.click:hover{background:var(--bg)} details summary{cursor:pointer;color:var(--mut)} .help{font-size:12.5px;color:var(--mut)}
+tr.click{cursor:pointer} .idea{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:8px 0} .idea.approved{border-color:var(--ok)} .idea.rejected{opacity:.6} .idea.later{border-style:dashed} .idea .area{font-size:11px;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:0 7px;margin-right:6px} .idea .rec{font-size:13px;margin-top:4px} .idea .st{font-size:12px;font-weight:600} .todo{display:flex;gap:8px;align-items:flex-start;padding:4px 0;border-bottom:1px solid var(--line)} .todo.done span{text-decoration:line-through;color:var(--mut)} .todo .who{font-size:11px;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:0 6px;white-space:nowrap} .adjt td{padding:3px 8px} .adjt label{cursor:pointer;white-space:nowrap} .adjt td.h{color:var(--mut);font-size:12.5px;text-align:center} .adjt tr:hover td{background:var(--bg)} button.trash{padding:2px 8px;font-size:13px} tr.click:hover{background:var(--bg)} details summary{cursor:pointer;color:var(--mut)} .help{font-size:12.5px;color:var(--mut)}
 </style></head><body>
 <header>
   <h1>Auralize Lab</h1>
-  <div class="tabs"><button data-tab="melody" class="on">Melody</button><button data-tab="rhythm">Rhythm</button><button data-tab="replicate">Replicate</button><button data-tab="instrument">Instruments</button><button data-tab="track">Track</button><button data-tab="review">Review</button><button data-tab="history">History</button></div>
+  <div class="tabs"><button data-tab="melody" class="on">Melody</button><button data-tab="rhythm">Rhythm</button><button data-tab="replicate">Replicate</button><button data-tab="instrument">Instruments</button><button data-tab="track">Track</button><button data-tab="review">Review</button><button data-tab="history">History</button><button data-tab="ideas">Ideas</button></div>
   <div class="set">
     <label>BPM <input type="number" id="bpm" value="90" min="40" max="220"></label>
     <label>Bars <input type="number" id="bars" value="2" min="0" max="8" title="0 = free timing (no grid, press R to stop)"></label>
@@ -114,6 +114,18 @@ tr.click{cursor:pointer} .adjt td{padding:3px 8px} .adjt label{cursor:pointer;wh
   <div class="card"><div class="row" style="justify-content:space-between"><strong>Strudel code for the whole track</strong><span><a class="b" id="tstrudel" target="_blank" rel="noopener" title="opens strudel.cc with this code (glides are left out there)">Open in strudel.cc</a> <button class="b" id="tcopy">Copy</button></span></div>
     <pre id="tcode"></pre><p class="help">Runs on Auralize's engine. <code>.portamento()</code> is an Auralize addition; GM instrument names need Strudel's soundfonts.</p></div>
 </section>
+<div id="view-ideas" hidden>
+  <div class="card"><div class="row" style="justify-content:space-between"><strong>Ideas and recommendations</strong>
+    <span class="row"><label class="mut"><input type="checkbox" id="ideaspending" checked> only undecided</label></span></div>
+    <p class="help">Things I'd like your yes / no on, each with my recommendation. Your answers and notes are saved here and read at the start of the next session.</p>
+    <div id="ideaslist"></div>
+    <details style="margin-top:8px"><summary>Add your own idea</summary><div class="row" style="margin-top:6px"><input id="ideatitle" placeholder="title" style="flex:1;min-width:200px;font:inherit;padding:5px">
+      <input id="ideabody" placeholder="details (optional)" style="flex:2;min-width:240px;font:inherit;padding:5px"><button class="b" id="ideaadd">Add</button></div></details></div>
+  <div class="card"><strong>To-do</strong> <span class="help">yours and mine; tick when done</span>
+    <div id="todolist" style="margin-top:6px"></div>
+    <div class="row" style="margin-top:8px"><input id="todotext" placeholder="add a to-do…" style="flex:1;min-width:240px;font:inherit;padding:5px">
+      <select id="todowho"><option value="you">for you</option><option value="me">for Claude</option></select><button class="b" id="todoadd">Add</button></div></div>
+</div>
 <section id="view-history" hidden>
   <div class="card"><div class="row" id="undobar" hidden style="margin-bottom:8px"><span id="undomsg" class="mut"></span><button class="b" id="undobtn">Undo</button></div>
     <table><thead><tr><th>Take</th><th>Mode</th><th>Notes/hits</th><th>BPM/bars</th><th>Verdict</th><th>Tags</th><th>Note</th><th></th></tr></thead><tbody id="hist"></tbody></table></div>
@@ -141,7 +153,9 @@ const HELP = {
 fetch('/api/config').then((r) => r.json()).then((c) => { $('#lat').value = c.latency_ms; $('#lat').title = c.latency_from || ''; });
 function setTab(t) {
   tab = t; document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
-  $('#view-rec').hidden = t === 'history' || t === 'review' || t === 'track'; $('#view-history').hidden = t !== 'history'; $('#view-track').hidden = t !== 'track';
+  $('#view-rec').hidden = t === 'history' || t === 'review' || t === 'track' || t === 'ideas'; $('#view-history').hidden = t !== 'history'; $('#view-track').hidden = t !== 'track';
+  $('#view-ideas').hidden = t !== 'ideas';
+  if (t === 'ideas') { stopAudio(); return loadIdeas(); }
   if (t === 'track') { stopAudio(); return loadTrack(); }   // a take still playing would turn Space into "stop" 
   if (t === 'history') return loadHistory();
   if (t === 'review') return startReview();
@@ -417,6 +431,38 @@ async function runAdjust() {
   buildAdjust(true); $('#adjopt').value = r.added; play('opt' + r.added);
   $('#adjmsg').textContent = `added option ${r.added}: ${(r.options[r.added - 1].label || '').split(' · ').slice(1).join(' · ')} (playing it now)`;
 }
+// ------------------------------------------------------------------ ideas: approve / reject recommendations, shared to-do list
+let ideas = null;
+const esc = (x) => String(x || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+async function loadIdeas() { ideas = await fetch('/api/ideas').then((r) => r.json()); renderIdeas(); }
+async function ideasPost(b) { ideas = await fetch('/api/ideas', { method: 'POST', body: JSON.stringify(b) }).then((r) => r.json()); renderIdeas(); }
+function renderIdeas() {
+  const only = $('#ideaspending').checked, L = $('#ideaslist'); L.innerHTML = '';
+  const shown = ideas.ideas.filter((x) => !only || x.status === 'pending');
+  if (!shown.length) L.innerHTML = `<p class="help">${only ? 'Nothing undecided. Untick "only undecided" to see everything.' : 'No ideas yet.'}</p>`;
+  for (const x of shown) {
+    const d = document.createElement('div'); d.className = 'idea ' + x.status;
+    d.innerHTML = `<div class="row" style="justify-content:space-between"><span><span class="area">${esc(x.area)}</span><strong>${esc(x.title)}</strong></span>
+        <span class="st">${{ pending: '', approved: '✓ approved', rejected: '✕ rejected', later: '⏸ later' }[x.status]}</span></div>
+      <div style="margin-top:4px">${esc(x.body)}</div>${x.rec ? `<div class="rec"><em>My recommendation:</em> ${esc(x.rec)}</div>` : ''}
+      <div class="row" style="margin-top:6px"><button class="b" data-s="approved">✓ Approve</button><button class="b" data-s="rejected">✕ Reject</button><button class="b" data-s="later">⏸ Later</button>
+        <input class="inote" placeholder="note (optional)" value="${esc(x.note).replace(/"/g, '&quot;')}" style="flex:1;min-width:200px;font:inherit;padding:4px"></div>`;
+    d.querySelectorAll('button[data-s]').forEach((b) => b.onclick = () => ideasPost({ action: 'decide', id: x.id, status: b.dataset.s === x.status ? 'pending' : b.dataset.s, note: d.querySelector('.inote').value }));
+    d.querySelector('.inote').onchange = (e) => ideasPost({ action: 'decide', id: x.id, note: e.target.value });
+    L.appendChild(d);
+  }
+  const T = $('#todolist'); T.innerHTML = '';
+  for (const x of [...ideas.todo.filter((t) => !t.done), ...ideas.todo.filter((t) => t.done)]) {
+    const d = document.createElement('div'); d.className = 'todo' + (x.done ? ' done' : '');
+    d.innerHTML = `<input type="checkbox" ${x.done ? 'checked' : ''}><span style="flex:1">${esc(x.text)}</span><span class="who">${x.who === 'me' ? 'Claude' : 'you'}</span><button class="b trash" title="remove">✕</button>`;
+    d.querySelector('input').onchange = () => ideasPost({ action: 'todo_toggle', id: x.id });
+    d.querySelector('button').onclick = () => ideasPost({ action: 'todo_del', id: x.id });
+    T.appendChild(d);
+  }
+}
+$('#ideaspending').onchange = () => renderIdeas();
+$('#ideaadd').onclick = () => { if ($('#ideatitle').value.trim()) ideasPost({ action: 'idea_add', title: $('#ideatitle').value, body: $('#ideabody').value }); $('#ideatitle').value = ''; $('#ideabody').value = ''; };
+$('#todoadd').onclick = () => { if ($('#todotext').value.trim()) ideasPost({ action: 'todo_add', text: $('#todotext').value, who: $('#todowho').value }); $('#todotext').value = ''; };
 function play(f) { stopAudio(); if (!result || !result.files[f]) return; audio = new Audio('/files/renders/' + result.files[f]); audio.play().catch(() => {}); lastPlay = f;
   document.querySelectorAll('#playrow button').forEach((b) => b.classList.toggle('on', b.dataset.f === f)); audio.onended = () => document.querySelectorAll('#playrow button').forEach((b) => b.classList.remove('on')); }
 // ------------------------------------------------------------------ track
@@ -689,6 +735,7 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') e.target.blur(); return; }  // number fields keep digits; letters still work as shortcuts
   const k = e.key.toLowerCase();
   if (k === 'escape' && busy) { e.preventDefault(); return cancelTake(); }
+  if (tab === 'ideas') return;
   if (tab === 'track') { if (k === ' ') { e.preventDefault(); return audio ? stopAudio() : playTrack(); } if (k === 'escape') return stopAudio(); return; }
   if (tab === 'instrument' && imode === 'calibrate') {
     if (k === 'p') { e.preventDefault(); return calPlay(); } if (k === 'r') { e.preventDefault(); return calRecord(); }
