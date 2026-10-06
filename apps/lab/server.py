@@ -524,6 +524,27 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, t)
         if p == '/api/track':
             t = load_track(); return self._send(200, dict(t, code=track_code(t)))
+        if p == '/api/export_midi':   # Studio: the loop or the whole song as a .mid file (one track per layer)
+            import midi_export as MX
+            scope = parse_qs(u.query).get('scope', ['loop'])[0]; g = load_song()
+            gm = json.load(open('/mnt/data/Auralize/soundfonts/gm_clean.json'))
+            if scope == 'song':
+                secs, at = [], 0
+                for sec in g.get('song', []):
+                    lp = g['loops'].get(sec.get('loop'))
+                    if not lp: continue
+                    steps = loop_bars(lp['layers']) * 16; times = int(sec.get('times', 1))
+                    secs.append((at, steps, times, lp['layers'], f"{sec['loop']} {lp.get('name') or ''}".strip())); at += steps * times
+            else:
+                t = load_track(); lp = g['loops'][g['current']]
+                secs = [(0, loop_bars(t['layers']) * 16, 1, t['layers'], f"{g['current']} {lp.get('name') or ''}".strip())]
+            takes = {}
+            for _, _, _, layers, _ in secs:
+                for l in layers:
+                    if l['take'] not in takes: takes[l['take']] = json.load(open(f"{LAB}/takes/{l['take']}.json"))
+            data = MX.build(secs, float(g.get('bpm') or 90), takes, gm)
+            self.send_response(200); self.send_header('Content-Type', 'audio/midi'); self.send_header('Content-Length', str(len(data)))
+            self.send_header('Content-Disposition', f"attachment; filename=auralize-{scope}-{time.strftime('%Y%m%d-%H%M')}.mid"); self.end_headers(); self.wfile.write(data); return
         if p == '/api/ideas':
             d = load_ideas(); save_ideas(d); return self._send(200, d)
         if p == '/api/song':   # Studio: every loop (name, length, layer count) and the arrangement, with the song's code

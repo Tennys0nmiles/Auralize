@@ -80,6 +80,7 @@ A first cut of the app itself (design: [docs/INTERFACE.md](../../docs/INTERFACE.
   are kept on the layer (also across sound swaps); the take and its answer keys are untouched.
 - **Adjust** (J, or a layer's Adjust button): "needs less / needs more" words. "My sound" layers are refitted to your
   recording (a new option in the sound list); instrument and drum layers get the words as code edits (Reset removes them).
+- **MIDI:** the code panel's MIDI button exports "this loop" or "whole song" as a .mid file (one track per layer).
 - **Code and export:** the whole loop's Strudel code is live underneath, with Copy, **Open in strudel.cc** (glides are left out
   there; the Lab's Track tab has the same button) and a WAV download.
 - **Shared data:** it shares the Track, takes and trash with this Lab. Rating and correcting stay in the Lab.
