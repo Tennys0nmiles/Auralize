@@ -103,7 +103,16 @@ def run(tid, mode, opts):
                 mix = 0.5 * xw[:n] / (np.max(np.abs(xw[:n])) + 1e-9) + 0.5 * yr[:n] / (np.max(np.abs(yr[:n])) + 1e-9)
                 norm_write(f'{LAB}/renders/{tid}_{name}_mix.wav', mix); files[f'{name}_mix'] = f'{tid}_{name}_mix.wav'
     res['render_s'] = round(time.time() - t1, 2)
-    res.update(id=tid, mode=mode, opts=dict(bpm=bpm, bars=bars, countin=countin, latency_ms=round(lat * 1000), params=params), files=files)
+    res.update(id=tid, mode=mode, opts=dict(bpm=bpm, bars=bars, countin=countin, latency_ms=round(lat * 1000), params=params, target=opts.get('target')), files=files)
+    tg = opts.get('target')
+    if tg and SAFE.match(tg) and os.path.exists(f'{LAB}/targets/{tg}.json'):  # sing-back test: score against the answer key
+        t = json.load(open(f'{LAB}/targets/{tg}.json'))
+        if mode == 'melody':
+            res['test'] = dict(target=t['target'], A=A.score_melody(res['notes'], t['target']),
+                               B=A.score_melody(res['alt']['notes'], t['target']) if res.get('alt') else None)
+        else:
+            res['test'] = dict(target=t['target'], A=A.score_rhythm(res['hits'], t['target']))
+        files['target'] = t['file']
     json.dump(res, open(f'{LAB}/takes/{tid}.json', 'w'), indent=1)
     return res
 
@@ -154,6 +163,27 @@ class H(BaseHTTPRequestHandler):
                     except Exception: pass
             items = [dict(it, done=it['id'] in done) for it in q if os.path.exists(f'{LAB}/takes/{it["id"]}.json')]
             return self._send(200, dict(items=items))
+        if p == '/api/target':  # a sing-back target (melody or beat) with its plain rendering
+            q = {k: v[0] for k, v in parse_qs(u.query).items()}
+            kind = q.get('mode', 'melody'); level = int(q.get('level', 1)); bpm = float(q.get('bpm', 90)); bars = 2
+            seed = int(q.get('seed') or time.time_ns() % 1000000)
+            if kind == 'melody':
+                lo, hi = 48, 62
+                try:
+                    pr = json.load(open(PROFILE)); c = pr.get('comfort_midi'); rg = pr.get('range_midi')
+                    if c: lo, hi = max(rg[0] if rg else 36, c - 5), min(rg[1] if rg else 84, c + 10)
+                except Exception: pass
+                tgt = A.melody_target(seed, level, lo, hi)
+            else:
+                tgt = A.rhythm_target(seed, level, bars)
+            tid = f'target-{kind}-L{level}-{seed}-{int(bpm)}'
+            code = A.target_code(kind, tgt, bpm, bars)
+            with LOCK:
+                y = renderer().render([code], bpm / 240, 0.6, cycles=bars)[0]
+            norm_write(f'{LAB}/renders/{tid}.wav', y)
+            t = dict(id=tid, mode=kind, level=level, seed=seed, bpm=bpm, bars=bars, target=tgt, code=code, file=f'{tid}.wav')
+            os.makedirs(f'{LAB}/targets', exist_ok=True); json.dump(t, open(f'{LAB}/targets/{tid}.json', 'w'), indent=1)
+            return self._send(200, t)
         if p == '/api/examples':
             X, yl = A.load_examples()
             return self._send(200, dict(counts={c: yl.count(c) for c in A.CLASSES}))
@@ -176,7 +206,7 @@ class H(BaseHTTPRequestHandler):
                 y, sr = sf.read(io.BytesIO(body), always_2d=True)
                 sf.write(f'{LAB}/takes/{tid}.wav', y.mean(1).astype(np.float32), sr)
                 opts = dict(bpm=q.get('bpm'), bars=q.get('bars'), countin=q.get('countin', '1'), latency_ms=q.get('latency_ms', default_latency_ms()),
-                            params=json.loads(q.get('params', '{}')), profile=q.get('profile', '1'))
+                            params=json.loads(q.get('params', '{}')), profile=q.get('profile', '1'), target=q.get('target'))
                 with LOCK:
                     return self._send(200, run(tid, mode, opts))
             if u.path == '/api/reanalyze':

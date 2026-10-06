@@ -21,13 +21,18 @@ bash apps/lab/restart.sh            # (re)starts it; then open http://127.0.0.1:
 - **Replicate:** imitate a synth sound or line → the line is transcribed and three different synth patches are fitted. ~20–60 s.
   - 1/2/3 plays and picks an option, 0 = none fits.
   - The *profile* box uses your voice calibration.
+- **Sing-back test** (Melody and Rhythm tabs, key **T**): recordings with an answer key.
+  - The Lab plays a 1-bar count-in and a 2-bar target (a melody in your range, or a kick/snare/hat beat).
+  - Then you copy it over the click; by default the target plays quietly in your headphones as a guide.
+  - The result shows the target as dashed boxes plus a score for each transcriber. "Did you sing it right?" (1/2/3) marks takes where you slipped, so they don't count against the transcriber.
+  - Levels 1–3 control difficulty; G plays the target again.
 - **Review:** a queue of items prepared for you (e.g. your earlier takes re-run with new code).
   - Same keys as above. Enter saves and opens the next item; `]` skips.
   - This replaces the separate listening pages.
-- **History:** every take with its verdict. Click one to reopen it.
+- **History:** every take with its verdict. Click one to reopen it; 🗑 deletes a take and its feedback (kept in `trash/`, with Undo).
 
 ## Keys
-- R record/stop · O your take · P piano/kit · M mix (take + transcription) · B / V transcriber B piano / mix · S plain synth · Space replay · Esc stop
+- R record/stop · T sing-back test · G target · O your take · P piano/kit · M mix (take + transcription) · B / V transcriber B piano / mix · S plain synth · Space replay · Esc stop
 - 1/2/3 verdict · 4/5/6 A-vs-B · tag keys as shown · N note · Enter save
 
 ## Admin

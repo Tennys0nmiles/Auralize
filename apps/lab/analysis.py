@@ -213,3 +213,102 @@ def replicate(x, bpm=None, bars=None, countin=True, latency=0.0, profile=None, S
     notes = [dict(midi=e.get('midi'), s0=e.get('s0'), s1=e.get('s1'), t0=round(e['t0'], 3), t1=round(e['t1'], 3)) for e in events]
     return dict(kind='replicate', line_kind=kind, events=len(events), notes=notes, pattern=pat, bpm=bpm, bars=bars, grid=grid, tuning=round(tuning, 2),
                 draft_s=getattr(clock, 'draft_s', None), excerpt=ex, options=out), xl
+
+
+# ------------------------------------------------------------------------------------------- sing-back tests
+# Guided recordings with an answer key (owner, 2026-10-05: "my recordings were sloppy"): the Lab plays a short target
+# melody or beat, the user sings/beatboxes it back over the click, and both transcribers are scored against the target.
+MEL_RHYTHMS = {  # 2-bar rhythm templates in 16th steps: (start, length); levels 1-3
+    1: [[(0, 4), (4, 4), (8, 4), (12, 4), (16, 4), (20, 4), (24, 8)],
+        [(0, 4), (4, 2), (6, 2), (8, 4), (12, 4), (16, 8), (24, 8)],
+        [(0, 8), (8, 4), (12, 4), (16, 4), (20, 4), (24, 8)],
+        [(0, 2), (2, 2), (4, 4), (8, 2), (10, 2), (12, 4), (16, 4), (20, 4), (24, 8)]],
+    2: [[(0, 6), (6, 2), (8, 4), (12, 4), (16, 2), (18, 2), (20, 4), (24, 8)],
+        [(0, 4), (4, 4), (8, 8), (20, 2), (22, 2), (24, 8)],
+        [(0, 2), (2, 2), (4, 2), (6, 2), (8, 8), (16, 4), (20, 2), (22, 2), (24, 4), (28, 4)],
+        [(2, 2), (4, 4), (8, 2), (10, 6), (16, 4), (20, 4), (24, 6), (30, 2)]],
+    3: [[(0, 3), (3, 3), (6, 2), (8, 2), (10, 2), (12, 4), (16, 1), (17, 1), (18, 2), (20, 4), (24, 8)],
+        [(0, 2), (3, 1), (4, 2), (6, 2), (8, 4), (12, 2), (14, 2), (16, 6), (22, 2), (24, 3), (27, 5)],
+        [(1, 2), (3, 3), (6, 2), (8, 4), (12, 1), (13, 1), (14, 2), (16, 4), (20, 2), (22, 2), (24, 8)]],
+}
+MAJOR_STEPS = [0, 2, 4, 5, 7, 9, 11]
+MINOR_STEPS = [0, 2, 3, 5, 7, 8, 10]
+
+
+def melody_target(seed, level, lo, hi):
+    """A singable 2-bar melody in [lo, hi] (MIDI): mostly steps, some leaps (up to an octave at level 3), repeated
+    notes, a held last note. Returns [{s0, s1, midi}]."""
+    rng = np.random.default_rng(seed)
+    rhythm = MEL_RHYTHMS[level][rng.integers(len(MEL_RHYTHMS[level]))]
+    scale = MAJOR_STEPS if rng.random() < 0.6 else MINOR_STEPS
+    tonic = int(rng.integers(int(lo), int(lo) + 5))
+    pitches = sorted({tonic + 12 * o + st for o in range(-1, 3) for st in scale if lo <= tonic + 12 * o + st <= hi})
+    i = int(np.argmin([abs(p - tonic - (4 if level > 1 else 2)) for p in pitches]))
+    out = []
+    for k, (s0, ln) in enumerate(rhythm):
+        if k:
+            r = rng.random()
+            if r < 0.15 + 0.05 * (3 - level): mv = 0                                   # repeated note
+            elif r < 0.75: mv = int(rng.choice([-2, -1, 1, 2]))                        # step
+            else: mv = int(rng.choice([-4, -3, 3, 4] + ([-7, 7] if level == 3 else [])))  # leap
+            i = int(np.clip(i + mv, 0, len(pitches) - 1))
+        out.append(dict(s0=s0, s1=s0 + ln, midi=int(pitches[i])))
+    return out
+
+
+BEATS = {  # 16-step bars: K kick, S snare, H hat, . rest (one sound at a time: a voice can't do two)
+    1: ['K.H.S.H.K.H.S.H.', 'K...S...K...S...', 'K.H.S.H.K.K.S.H.', 'K..HS.H.K..HS.H.'],
+    2: ['K.H.S.HKK.H.S.H.', 'K..KS.H.K.H.S..H', 'K.HHS.H.K.HHS.HH', 'K..H..S.K.K...S.'],
+    3: ['K.HKS.HHK.HKS.HS', 'KH.HS.HKH.KHS.H.', 'K.H.SHH.KHK.S.HH', 'K..KS..H.KK.S.HK'],
+}
+
+
+def rhythm_target(seed, level, bars=2):
+    rng = np.random.default_rng(seed)
+    pats = [BEATS[level][rng.integers(len(BEATS[level]))] for _ in range(bars)]
+    m = {'K': 'kick', 'S': 'snare', 'H': 'hat'}
+    return [dict(step=b * 16 + i, cls=m[c]) for b, p in enumerate(pats) for i, c in enumerate(p) if c in m]
+
+
+def target_code(kind, tgt, bpm, bars):
+    head = f'setcps({bpm}/60/4)\n'
+    if kind == 'melody':
+        pat = R.bar_pattern([dict(e) for e in tgt], bars, 'notes', lambda e: note_name(e['midi']))
+        return head + f'note("{pat}").s("gm_piano").n(1)'
+    lines = []
+    for c in CLASSES:
+        steps = {h['step'] for h in tgt if h['cls'] == c}
+        if not steps: continue
+        bt = ['[' + ' '.join(SOUND[c] if b * 16 + i in steps else '~' for i in range(16)) + ']' for b in range(bars)]
+        lines.append(f's("{bt[0] if bars == 1 else "<" + " ".join(bt) + ">"}")')
+    return head + ('stack(\n  ' + ',\n  '.join(lines) + '\n)' if len(lines) > 1 else lines[0])
+
+
+def score_melody(notes, tgt):
+    """Against the target: right 16th step, right step + pitch (octave-invariant: the singer may pick another octave),
+    note-sequence accuracy. Returns a dict, or None if there are no notes."""
+    if not notes: return dict(step_F=0.0, stepP_F=0.0, seq=0.0, n=0, n_target=len(tgt), octave=0)
+    T = {e['s0']: e['midi'] for e in tgt}
+    best = None
+    for o in (-24, -12, 0, 12, 24):
+        on = sum(1 for e in notes if e.get('s0') in T)
+        ex = sum(1 for e in notes if T.get(e.get('s0')) == e['midi'] + o)
+        a, b = [e['midi'] for e in tgt], [e['midi'] + o for e in notes]
+        d = np.zeros((len(a) + 1, len(b) + 1), int); d[:, 0] = range(len(a) + 1); d[0, :] = range(len(b) + 1)
+        for i in range(1, len(a) + 1):
+            for j in range(1, len(b) + 1):
+                d[i, j] = min(d[i - 1, j] + 1, d[i, j - 1] + 1, d[i - 1, j - 1] + (a[i - 1] != b[j - 1]))
+        r = dict(step_F=round(2 * on / (len(tgt) + len(notes)), 3), stepP_F=round(2 * ex / (len(tgt) + len(notes)), 3),
+                 seq=round(1 - d[-1, -1] / max(1, len(a)), 3), n=len(notes), n_target=len(tgt), octave=-o)
+        if best is None or r['stepP_F'] > best['stepP_F']: best = r
+    return best
+
+
+def score_rhythm(hits, tgt):
+    T = {h['step']: h['cls'] for h in tgt}
+    est = {}
+    for h in hits:
+        if 'step' in h: est.setdefault(h['step'], h['cls'])
+    on = sum(1 for s in est if s in T); ex = sum(1 for s, c in est.items() if T.get(s) == c)
+    f = lambda m: round(2 * m / max(1, len(T) + len(est)), 3)
+    return dict(hit_F=f(on), exact_F=f(ex), drum_acc=round(ex / max(1, on), 3), n=len(est), n_target=len(T))

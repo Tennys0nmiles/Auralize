@@ -47,6 +47,10 @@ tr.click{cursor:pointer} button.trash{padding:2px 8px;font-size:13px} tr.click:h
       <span id="status" class="mut">Enable the mic with the first recording. Bars = 0 means free timing.</span>
     </div>
     <p class="help" id="modehelp"></p>
+    <div class="row" id="testrow"><button class="b" id="testbtn">🎯 Sing-back test <kbd>T</kbd></button>
+      <label class="mut">level <select id="level"><option value="1">1 easy</option><option value="2" selected>2 medium</option><option value="3">3 hard</option></select></label>
+      <label class="mut"><input type="checkbox" id="guide" checked> target quietly in your headphones during the take</label>
+      <span class="help">Listen once, then copy it over the click (2 bars). You get an exact score instead of judging by ear.</span></div>
     <div id="teach" hidden>
       <p class="help" style="margin:6px 0">Teach it your own sounds first: press a button, make that sound 5 times with short pauses, press the button again.
         In tests on 50+ people's own beatbox sounds, drum accuracy went from ~60% untaught to ~84% with 5 of each.</p>
@@ -81,10 +85,10 @@ tr.click{cursor:pointer} button.trash{padding:2px 8px;font-size:13px} tr.click:h
 </main>
 <script>
 const $ = (s) => document.querySelector(s);
-let tab = 'melody', ctx, node, stream, chunks = [], capturing = null, recording = false, result = null, verdict = null, closer = null, tags = new Set(), audio = null, lastPlay = null, saved = false;
+let target = null, tab = 'melody', ctx, node, stream, chunks = [], capturing = null, recording = false, result = null, verdict = null, closer = null, tags = new Set(), audio = null, lastPlay = null, saved = false;
 const TAGS = {
-  melody: [['q', 'missed notes'], ['w', 'extra notes'], ['e', 'wrong pitches'], ['y', 'octave off'], ['u', 'notes split/merged'], ['t', 'rhythm/timing off']],
-  rhythm: [['q', 'missed hits'], ['w', 'extra hits'], ['e', 'wrong drum'], ['t', 'timing/grid off']],
+  melody: [['q', 'missed notes'], ['w', 'extra notes'], ['e', 'wrong pitches'], ['y', 'octave off'], ['u', 'notes split/merged'], ['f', 'rhythm/timing off']],
+  rhythm: [['q', 'missed hits'], ['w', 'extra hits'], ['e', 'wrong drum'], ['f', 'timing/grid off']],
   replicate: [['q', 'too noisy / static'], ['w', 'wrong sound character'], ['e', 'notes/rhythm wrong'], ['t', 'too harsh'], ['y', 'too dull'], ['u', 'attack wrong'], ['i', 'options too similar']],
 };
 const PARAMS = {
@@ -102,7 +106,7 @@ function setTab(t) {
   $('#view-rec').hidden = t === 'history' || t === 'review'; $('#view-history').hidden = t !== 'history';
   if (t === 'history') return loadHistory();
   if (t === 'review') return startReview();
-  $('#modehelp').textContent = HELP[t]; $('#teach').hidden = t !== 'rhythm';
+  $('#modehelp').textContent = HELP[t]; $('#teach').hidden = t !== 'rhythm'; $('#testrow').hidden = !(t === 'melody' || t === 'rhythm');
   if (t === 'rhythm') fetch('/api/examples').then((r) => r.json()).then((r) => showCounts(r.counts));
   if (!result || result.mode !== t) { $('#result').hidden = true; $('#fb').hidden = true; }
   buildFeedback();
@@ -150,8 +154,9 @@ function wav16(x, sr) { const b = new ArrayBuffer(44 + x.length * 2), v = new Da
   w(0, 'RIFF'); v.setUint32(4, 36 + x.length * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
   v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, x.length * 2, true);
   for (let i = 0; i < x.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x[i])) * 32767, true); return b; }
-async function record() {
+async function record(test) {
   if (recording) { if (capturing && capturing.t1 == null) capturing.t1 = ctx.currentTime; return; }
+  if (!test) target = null;
   if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur();  // keys go to shortcuts again
   await initMic(); stopAudio(); recording = true; chunks = [];
   const bpm = +$('#bpm').value || 90, bars = +$('#bars').value || 0, ci = $('#countin').checked, beat = 60 / bpm, start = ctx.currentTime + 0.4;
@@ -160,6 +165,8 @@ async function record() {
   if (bars > 0) {
     const n = (ci ? 4 : 0) + 4 * bars;
     for (let k = 0; k < n; k++) if (k < 4 && ci || $('#clicktake').checked) click(start + k * beat, k % 4 === 0);
+    if (test && test.buf && $('#guide').checked) { const src = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = 0.3;
+      src.buffer = test.buf; src.connect(g).connect(ctx.destination); src.start(start + (ci ? 4 : 0) * beat); }
     t1 = start + n * beat + 0.6; $('#status').textContent = ci ? 'count-in…' : 'go!';
     if (ci) setTimeout(() => ($('#status').textContent = `go! (${bars} bar${bars > 1 ? 's' : ''})`), 400 + 4 * beat * 1000);
   } else { click(start - 0.2, true); $('#status').textContent = 'recording… press R to stop'; }
@@ -171,11 +178,30 @@ async function record() {
   capturing = null; recording = false; $('#recbtn').classList.remove('rec');
   $('#status').textContent = tab === 'replicate' ? 'fitting three synth options… (~20-60 s)' : 'analysing…';
   const q = new URLSearchParams({ mode: tab, bpm: bars ? bpm : 0, bars, countin: ci ? 1 : 0, latency_ms: +$('#lat').value || 0, params: JSON.stringify(paramValues()), profile: $('#useprof').checked ? 1 : 0 });
+  if (test) q.set('target', test.id);
   const r = await fetch('/api/analyze?' + q, { method: 'POST', body: wav16(x, sr) }).then((r) => r.json());
   if (r.error) { $('#status').textContent = 'error: ' + r.error; return; }
   show(r);
 }
-$('#recbtn').onclick = record;
+$('#recbtn').onclick = () => record();
+// sing-back test: fetch a target, play count-in + target once, then record over the click (target quietly as a guide)
+async function singBack() {
+  if (recording || !(tab === 'melody' || tab === 'rhythm')) return;
+  if (document.activeElement && document.activeElement.tagName !== 'BODY') document.activeElement.blur();
+  await initMic(); stopAudio();
+  const bpm = +$('#bpm').value || 90; $('#bars').value = 2; $('#countin').checked = true;
+  $('#status').textContent = 'preparing a target…';
+  const t = await fetch(`/api/target?mode=${tab}&level=${$('#level').value}&bpm=${bpm}`).then((r) => r.json());
+  const buf = await ctx.decodeAudioData(await (await fetch('/files/renders/' + t.file)).arrayBuffer());
+  target = t; const beat = 60 / bpm, t0 = ctx.currentTime + 0.3;
+  for (let k = 0; k < 4; k++) click(t0 + k * beat, k === 0);
+  const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); src.start(t0 + 4 * beat);
+  $('#status').textContent = 'listen…';
+  await new Promise((res) => setTimeout(res, (0.3 + 4 * beat + 8 * beat + 0.2) * 1000));
+  $('#status').textContent = 'your turn: count-in, then copy it';
+  record({ id: t.id, buf });
+}
+$('#testbtn').onclick = singBack;
 function showCounts(c) { const low = ['kick', 'snare', 'hat'].filter((k) => (c[k] || 0) < 3);
   $('#teachmsg').textContent = `taught so far: kick ${c.kick}, snare ${c.snare}, hat ${c.hat}` + (low.length ? ` · teach ${low.join(', ')} (needs ≥ 2 each to switch to your sounds; 5 is better)` : ' · using your sounds'); }
 $('#clearex').onclick = async () => { if (!confirm('Forget all taught and corrected drum sounds?')) return;
@@ -203,11 +229,13 @@ function show(r) {
   if (r.mode !== tab) setTab(r.mode);
   const n = r.mode === 'melody' ? r.notes.length : r.mode === 'rhythm' ? r.hits.length : r.options.length;
   $('#rtitle').textContent = r.mode === 'replicate' ? `${r.events} ${r.line_kind} · 3 synth options` + (r.opts && r.opts.profile ? ' · with your profile' : '') : r.mode === 'melody' ? `A: ${n} notes` + (r.alt ? ` · B (${r.alt.name}): ${r.alt.notes.length} notes` : (r.transcriber ? ` (${r.transcriber})` : '')) + (r.tuning ? ` · your tuning ${r.tuning > 0 ? '+' : ''}${Math.round(r.tuning * 100)} cents` : '') : `${n} hits` + (r.n_examples ? ` · learned from ${r.n_examples} of your corrections` : '');
+  if (r.test) { const sc = (x) => x ? (r.mode === 'melody' ? `${Math.round(x.stepP_F * 100)}% notes right (rhythm ${Math.round(x.step_F * 100)}%)` : `${Math.round(x.exact_F * 100)}% hits right (timing ${Math.round(x.hit_F * 100)}%, drum ${Math.round(x.drum_acc * 100)}%)`) : '—';
+    $('#rtitle').textContent = `Sing-back test · A: ${sc(r.test.A)}` + (r.test.B ? ` · B: ${sc(r.test.B)}` : ''); }
   $('#rmeta').textContent = `${r.grid ? `${r.bpm} BPM · ${r.bars} bar${r.bars > 1 ? 's' : ''}` : 'free timing'} · analysis ${r.analysis_s}s · render ${r.render_s}s · ${r.id}`;
   $('#code').textContent = Object.entries(r.codes).map(([k, v]) => `// ${k}\n${v}`).join('\n\n');
   const pr = $('#playrow'); pr.innerHTML = '';
-  const btns = r.mode === 'melody' ? [['orig', 'Your take', 'o'], ['piano', 'A piano', 'p'], ['piano_mix', 'A + take', 'm'], ['piano_b', 'B piano', 'b'], ['piano_b_mix', 'B + take', 'v'], ['synth', 'A plain synth', 's']]
-    : r.mode === 'rhythm' ? [['orig', 'Your take', 'o'], ['kit', 'Drum kit', 'p'], ['kit_mix', 'Mix (take + kit)', 'm']]
+  const btns = r.mode === 'melody' ? [['target', 'Target', 'g'], ['orig', 'Your take', 'o'], ['piano', 'A piano', 'p'], ['piano_mix', 'A + take', 'm'], ['piano_b', 'B piano', 'b'], ['piano_b_mix', 'B + take', 'v'], ['synth', 'A plain synth', 's']]
+    : r.mode === 'rhythm' ? [['target', 'Target', 'g'], ['orig', 'Your take', 'o'], ['kit', 'Drum kit', 'p'], ['kit_mix', 'Mix (take + kit)', 'm']]
     : [['orig', 'Your take', 'o'], ['opt1', 'Option 1', '1'], ['opt2', 'Option 2', '2'], ['opt3', 'Option 3', '3']];
   for (const [f, label, k] of btns) if (r.files[f]) { const b = document.createElement('button'); b.className = 'b'; b.dataset.f = f; b.innerHTML = `▶ ${label} <kbd>${k.toUpperCase()}</kbd>`; b.onclick = () => play(f); pr.appendChild(b); }
   const st = document.createElement('span'); st.className = 'mut'; st.innerHTML = '<kbd>Esc</kbd> stop · <kbd>Space</kbd> replay'; pr.appendChild(st);
@@ -231,7 +259,7 @@ function draw() {
   if (r.grid) for (let b = 0; b <= r.bars * 16; b++) { const t = b * 60 / r.bpm / 4; g.strokeStyle = css('--line'); g.lineWidth = b % 16 === 0 ? 2 : b % 4 === 0 ? 1 : 0.4; g.beginPath(); g.moveTo(X(t), 0); g.lineTo(X(t), H); g.stroke(); }
   if (r.mode === 'melody' || (r.mode === 'replicate' && r.line_kind === 'notes')) {
     const f0 = r.f0 || [];
-    const ms = r.notes.map((n) => n.midi).concat(f0.map((p) => p[1])).concat(r.alt ? r.alt.notes.map((n) => n.midi) : []);
+    const ms = r.notes.map((n) => n.midi).concat(f0.map((p) => p[1])).concat(r.alt ? r.alt.notes.map((n) => n.midi) : []).concat(r.test ? r.test.target.map((n) => n.midi - (r.test.A ? r.test.A.octave : 0)) : []);
     let lo = Math.floor(Math.min(...ms, 60)) - 2, hi = Math.ceil(Math.max(...ms, 60)) + 2; if (hi - lo < 12) { lo -= 3; hi += 3; }
     const Y = (m) => H - 8 - ((m - lo) / (hi - lo)) * (H - 16);
     for (let m = lo; m <= hi; m++) { if (NAMES[((m % 12) + 12) % 12].length === 1) { g.fillStyle = css('--mut'); if (m % 12 === 0 || hi - lo < 24) g.fillText(NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1), 4, Y(m) + 4); }
@@ -240,6 +268,9 @@ function draw() {
     for (const n of r.notes) { const a = step ? n.s0 * step : n.t0, b = step ? n.s1 * step : n.t1; g.fillStyle = css('--note'); g.globalAlpha = 0.75;
       g.fillRect(X(a), Y(n.midi) - rowH / 2, Math.max(3, X(b) - X(a) - 2), rowH); g.globalAlpha = 1; g.fillStyle = css('--fg');
       g.fillText(NAMES[((n.midi % 12) + 12) % 12] + (Math.floor(n.midi / 12) - 1), X(a) + 2, Y(n.midi) - rowH / 2 - 3); }
+    if (r.test && step) { g.setLineDash([5 * devicePixelRatio, 4 * devicePixelRatio]); g.strokeStyle = css('--mut'); g.lineWidth = 1.5 * devicePixelRatio;
+      for (const n of r.test.target) { const m = n.midi - (r.test.A ? r.test.A.octave : 0); g.strokeRect(X(n.s0 * step) - 2, Y(m) - rowH / 2 - 3, X(n.s1 * step) - X(n.s0 * step), rowH + 6); }
+      g.setLineDash([]); }
     if (r.alt) for (const n of r.alt.notes) { const a = step ? n.s0 * step : n.t0, b = step ? n.s1 * step : n.t1; g.strokeStyle = css('--acc2'); g.lineWidth = 2 * devicePixelRatio;
       g.strokeRect(X(a) + 1, Y(n.midi) - rowH / 2 + 1, Math.max(3, X(b) - X(a) - 4), rowH - 2); }
     // the voice's pitch line, shifted by the tuning offset, starting at the grid origin
@@ -254,6 +285,9 @@ function draw() {
     const lanes = ['hat', 'snare', 'kick'], Lh = (H - 16) / 3; hitBoxes = [];
     lanes.forEach((c, i) => { g.fillStyle = css('--mut'); g.fillText(c, 4, 8 + Lh * i + Lh / 2 + 4); g.strokeStyle = css('--line'); g.lineWidth = 0.5; g.beginPath(); g.moveTo(pad, 8 + Lh * (i + 1)); g.lineTo(W, 8 + Lh * (i + 1)); g.stroke(); });
     const step = r.grid ? 60 / r.bpm / 4 : null;
+    if (r.test && step) { g.setLineDash([4 * devicePixelRatio, 3 * devicePixelRatio]); g.strokeStyle = css('--mut'); g.lineWidth = 1.5 * devicePixelRatio;
+      for (const h of r.test.target) { const i = lanes.indexOf(h.cls); g.strokeRect(X(h.step * step) - 2, 8 + Lh * i + Lh * 0.08, Math.max(8, X(step) - X(0)), Lh * 0.84); }
+      g.setLineDash([]); }
     r.hits.forEach((h, idx) => { const t = step ? h.step * step : h.t, i = lanes.indexOf(h.cls), x = X(t), y = 8 + Lh * i + Lh * 0.15, w = Math.max(8 * devicePixelRatio, step ? X(step) - X(0) - 3 : 10 * devicePixelRatio);
       g.fillStyle = h.how === 'user' ? css('--acc') : css('--note'); g.globalAlpha = 0.35 + 0.65 * (h.vel ?? 1); g.fillRect(x, y, w, Lh * 0.7); g.globalAlpha = 1;
       hitBoxes.push({ x, y, w, h: Lh * 0.7, idx }); });
@@ -277,6 +311,7 @@ function buildFeedback() {
     c.onclick = () => toggleTag(label); t.appendChild(c); }
   const vr = document.querySelector('.verdict');
   if (tab === 'replicate') { vr.innerHTML = '<strong>Best option:</strong>' + ['opt1', 'opt2', 'opt3', 'none'].map((v, i) => `<button data-v="${v}" class="${v === 'none' ? 'wrong' : 'right'}">${v === 'none' ? 'None fits <kbd>0</kbd>' : `Option ${i + 1} <kbd>${i + 1}</kbd>`}</button>`).join(''); }
+  else if (result && result.test) vr.innerHTML = '<strong>Did <em>you</em> sing/beatbox the target right?</strong><button data-v="right" class="right">Yes <kbd>1</kbd></button><button data-v="mostly" class="mostly">Mostly <kbd>2</kbd></button><button data-v="wrong" class="wrong">I messed up <kbd>3</kbd></button>';
   else vr.innerHTML = '<strong>Transcription is…</strong><button data-v="right" class="right">Right <kbd>1</kbd></button><button data-v="mostly" class="mostly">Mostly <kbd>2</kbd></button><button data-v="wrong" class="wrong">Wrong <kbd>3</kbd></button>';
   document.querySelectorAll('.verdict button').forEach((b) => { b.classList.toggle('on', b.dataset.v === verdict); b.onclick = () => { verdict = b.dataset.v; saved = false; if (verdict.startsWith('opt')) play(verdict); buildFeedback(); }; });
   $('#closerrow').hidden = !(result && result.mode === 'melody' && result.alt) || tab !== 'melody';
@@ -290,7 +325,7 @@ function toggleTag(label) { tags.has(label) ? tags.delete(label) : tags.add(labe
 document.querySelectorAll('.verdict button').forEach((b) => b.onclick = () => { verdict = b.dataset.v; saved = false; buildFeedback(); });
 async function save() {
   if (!result) return; if (!verdict) { $('#savedmsg').textContent = result.mode === 'replicate' ? 'play/pick 1 / 2 / 3 or 0 first' : 'pick 1 / 2 / 3 first'; return; }
-  const body = { id: result.id, mode: result.mode, verdict, closer, tags: [...tags], note: $('#note').value, opts: result.opts, pattern_b: result.alt ? result.alt.pattern : null,
+  const body = { id: result.id, mode: result.mode, verdict, closer, test: result.test ? { A: result.test.A, B: result.test.B || null, target: result.opts.target } : null, tags: [...tags], note: $('#note').value, opts: result.opts, pattern_b: result.alt ? result.alt.pattern : null,
     n: result.mode === 'melody' ? result.notes.length : result.mode === 'rhythm' ? result.hits.length : result.options.length, pattern: result.pattern || null,
     picked: result.mode === 'replicate' && verdict && verdict.startsWith('opt') ? result.options[+verdict.slice(3) - 1] : null };
   await fetch('/api/feedback', { method: 'POST', body: JSON.stringify(body) }); saved = true;
@@ -324,11 +359,13 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') e.target.blur(); return; }  // number fields keep digits; letters still work as shortcuts
   const k = e.key.toLowerCase();
   if (k === 'r' && !review) { e.preventDefault(); record(); return; }
+  if (k === 't' && !review && !recording && (tab === 'melody' || tab === 'rhythm')) { e.preventDefault(); singBack(); return; }
   if (k === ']' && review) { e.preventDefault(); return nextReview(true); }
   if (!result) return;
   if (k === 'escape') return stopAudio();
   if (k === ' ') { e.preventDefault(); return audio ? stopAudio() : play(lastPlay || 'orig'); }
   if (k === 'o') return play('orig');
+  if (k === 'g') return play('target');
   if (k === 'p') return play(result.mode === 'melody' ? 'piano' : 'kit');
   if (k === 's' && result.mode === 'melody') return play('synth');
   if (k === 'm') return play(result.mode === 'melody' ? 'piano_mix' : 'kit_mix');
