@@ -401,7 +401,8 @@ def save_favs(f):
 
 def fav_from_layer(l, name):
     r = json.load(open(f"{LAB}/takes/{l['take']}.json")); which = (l.get('which') or '')
-    fav = dict(id=f'fav{time.time_ns()}', name=str(name)[:60], created=time.strftime('%Y-%m-%d %H:%M'), adjust=l.get('adjust') or [])
+    fav = dict(id=f'fav{time.time_ns()}', name=str(name)[:60], created=time.strftime('%Y-%m-%d %H:%M'), adjust=l.get('adjust') or [],
+               code=l.get('base_code') or l['code'])   # the sound exactly as starred (after the fit's clean-up passes)
     if which.startswith('fav:'):
         old = next((f for f in load_favs() if f['id'] == which[4:]), None)
         if old: return dict(old, id=fav['id'], name=fav['name'], created=fav['created'], adjust=fav['adjust'] or old.get('adjust', []))
@@ -418,7 +419,7 @@ def fav_from_layer(l, name):
 def fav_code(fav, notes, bars, bpm):
     """A favorite sound playing notes [{s0, s1, midi}] (a line on the 16th grid)."""
     ns = sorted(notes, key=lambda n: n['s0'])
-    if fav['kind'] == 'patch':
+    if fav['kind'] == 'patch' and not fav.get('code'):   # (no starred code saved): rebuilt from the patch
         st = A.R.struct_from(fav['patch']['struct']); code = A.R.line_code(st, st.encode(fav['patch']['vals']), [dict(n, t0=0, t1=0) for n in ns], bars, bpm, 'notes', 0.0)
         code, _ = ADJ.quick(code, fav.get('post') or {})
     elif fav['kind'] == 'preset':
