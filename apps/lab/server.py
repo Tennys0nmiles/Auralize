@@ -198,6 +198,44 @@ def run_instrument(tid, x, bpm, bars, countin, lat, params, opts, t0):
     return res
 
 
+# ------------------------------------------------------------------ track: layers from any result, played together
+def load_track():
+    try: return json.load(open(f'{LAB}/track.json'))
+    except Exception: return dict(bpm=90, layers=[])
+
+
+def save_track(t):
+    json.dump(t, open(f'{LAB}/track.json', 'w'), indent=1)
+
+
+def layer_from_take(tid, which):
+    """The Strudel code of one playable result of a take: melody piano/synth/piano_b, rhythm kit, replicate or
+    instrument option N."""
+    r = json.load(open(f'{LAB}/takes/{tid}.json')); mode = r['mode']; which = (which or '').replace('_mix', '')
+    if mode in ('replicate', 'instrument'):
+        k = int(which[3:]) - 1 if which.startswith('opt') else 0
+        o = r['options'][k]; code = o['code']; label = o.get('label') or o.get('structure') or f'option {k + 1}'
+        name = f"{'Instrument' if mode == 'instrument' else 'Replicate'} · {label}"
+    elif mode == 'rhythm':
+        code = r['codes']['kit']; name = 'Drums · kit'
+    else:
+        key = which if which in ('piano', 'synth', 'piano_b') else 'piano'
+        code = r['codes'][key]; name = f"Melody · {dict(piano='piano', synth='plain synth', piano_b='piano (B)')[key]}"
+    return dict(id=f'{tid}:{which or "default"}', take=tid, which=which, mode=mode, name=name, code=code,
+                bars=int(r.get('bars') or r.get('cycles') or 1), free=not r.get('grid', True), gain=1.0, mute=False, solo=False)
+
+
+def track_code(t):
+    """One Strudel program: the track's tempo, then every audible layer's pattern stacked, each with its own volume."""
+    lay = [l for l in t['layers'] if not l.get('mute')]
+    if any(l.get('solo') for l in lay): lay = [l for l in lay if l.get('solo')]
+    body = []
+    for l in lay:
+        expr = '\n'.join(x for x in l['code'].split('\n') if not x.strip().startswith('setcps(')).strip()
+        body.append(f"  // {l['name']}\n  ({expr}).postgain({float(l.get('gain', 1)):.2f})")
+    return f"setcps({t.get('bpm', 90)}/60/4)\n" + ('stack(\n' + ',\n'.join(body) + '\n)' if body else 'silence')
+
+
 class H(BaseHTTPRequestHandler):
     def _send(self, code, body=b'', ctype='application/json'):
         if isinstance(body, (dict, list)): body = json.dumps(body).encode()
@@ -267,6 +305,8 @@ class H(BaseHTTPRequestHandler):
             t = dict(id=tid, mode=kind, level=level, levels='v2', seed=seed, bpm=bpm, bars=bars, target=tgt, code=code, file=f'{tid}.wav')   # v2: level 1 = easy, old 1-3 -> 2-4
             os.makedirs(f'{LAB}/targets', exist_ok=True); json.dump(t, open(f'{LAB}/targets/{tid}.json', 'w'), indent=1)
             return self._send(200, t)
+        if p == '/api/track':
+            t = load_track(); return self._send(200, dict(t, code=track_code(t)))
         if p == '/api/instruments':
             calibs = I.load_calibrations(LAB)
             ps = [dict(p, calibrated=p['name'] in calibs) for p in I.presets()]
@@ -316,6 +356,28 @@ class H(BaseHTTPRequestHandler):
                 assert SAFE.match(tid)
                 with LOCK:
                     return self._send(200, run(tid, r.get('mode', 'melody'), r))
+            if u.path == '/api/track_add':
+                r = json.loads(body); assert SAFE.match(r['id'])
+                t = load_track(); l = layer_from_take(r['id'], r.get('which'))
+                if not t['layers']: t['bpm'] = json.load(open(f"{LAB}/takes/{r['id']}.json")).get('bpm') or t.get('bpm', 90)
+                t['layers'] = [x for x in t['layers'] if x['id'] != l['id']] + [l]; save_track(t)
+                return self._send(200, dict(t, code=track_code(t), added=l['name']))
+            if u.path == '/api/track':   # save edits from the Track tab (volumes, mute/solo, order, removals, tempo)
+                t = json.loads(body); t['layers'] = [l for l in t.get('layers', []) if isinstance(l, dict) and 'code' in l]
+                save_track(t); return self._send(200, dict(t, code=track_code(t)))
+            if u.path == '/api/track_render':
+                t = load_track(); loops = max(1, min(8, int(q.get('loops', 2))))
+                lay = [l for l in t['layers'] if not l.get('mute')]
+                if not lay: return self._send(200, dict(error='no audible layers'))
+                import math
+                cyc = 1
+                for l in lay: cyc = cyc * int(l.get('bars') or 1) // math.gcd(cyc, int(l.get('bars') or 1))
+                code = track_code(t); bpm = float(t.get('bpm', 90))
+                with LOCK:
+                    y = renderer().render([code], bpm / 240, 1.5, cycles=cyc * loops)[0]
+                if not len(y): return self._send(200, dict(error='render failed (see the code)', code=code))
+                fn = f"track-{time.strftime('%Y%m%d-%H%M%S')}.wav"; norm_write(f'{LAB}/renders/{fn}', y)
+                return self._send(200, dict(file=fn, code=code, seconds=round(len(y) / 48000, 2)))
             if u.path == '/api/calib_record':  # the user's impression of a preset's three notes (instrument underneath)
                 allp = {pp['name']: pp for pp in I.presets()}; pr = allp[q['name']]
                 notes = I.calib_notes(pr['name'], pr['family'], voice_range())
