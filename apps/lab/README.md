@@ -75,6 +75,9 @@ A first cut of the app itself (design: [docs/INTERFACE.md](../../docs/INTERFACE.
 - **Loops and song:** N new loop (the current one is kept), D duplicate (to vary it), [ / ] switch, double-click a loop
   to rename it. The **Song** strip plays the loops in order with repeats (− / +, ◂ ▸, ✕, "+ add a loop"); P plays the
   whole song; the code panel shows "this loop" or "whole song".
+- **Edit** (E, or a layer's Edit button): a piano roll for lines (click a note, arrows, Shift+arrows, Delete, double-click
+  adds) or a step grid for drums (click toggles). Space hears it, Enter keeps it, Reset goes back to the recording. Edits
+  are kept on the layer (also across sound swaps); the take and its answer keys are untouched.
 - **Adjust** (J, or a layer's Adjust button): "needs less / needs more" words. "My sound" layers are refitted to your
   recording (a new option in the sound list); instrument and drum layers get the words as code edits (Reset removes them).
 - **Code and export:** the whole loop's Strudel code is live underneath, with Copy, **Open in strudel.cc** (glides are left out

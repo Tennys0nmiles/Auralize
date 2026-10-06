@@ -272,6 +272,59 @@ def auto_octave(l):
     return min(range(-3, 4), key=lambda k: (sum(1 for m in ms if not lo <= m + 12 * k <= hi), abs(k)))
 
 
+def renote(code, notes, bars, bpm):
+    """Rewrite a line's code for edited notes, keeping its sound: the note pattern, notes held over bar lines
+    (.clip), and the one-voice releases (each note's release ends where the next note starts). Per-note glides are
+    dropped (the layer's glide setting is re-applied from the edited notes)."""
+    R = A.R; ns = sorted(notes, key=lambda n: n['s0'])
+    pat = R.bar_pattern(ns, bars, 'notes', lambda e: A.note_name(e['midi']))
+    code = re.sub(r'\.glide\("[^"]*"\)', '', code); code = re.sub(r'\.portamento\([^)]*\)', '', code)
+    code = re.sub(r'\.clip\("[^"]*"\)', '', code)
+    code = re.sub(r'note\("[^"]*"\)', lambda m: f'note("{pat}")' + R.bar_clip(ns, bars), code, count=1)
+    m = re.search(r'\.release\("([^"]*)"\)', code)
+    if m:   # a per-note release pattern: rebuild it for the new notes from the fitted release (its largest value)
+        rel = max([float(x) for x in ADJ.NUM.findall(m.group(1))] or [0.05]); step = 60 / bpm / 4; rmap = {}
+        for i, e in enumerate(ns):
+            gap = (ns[i + 1]['s0'] - e['s1']) * step if i + 1 < len(ns) else 9.0
+            rmap[id(e)] = min(rel, max(0.02, gap + 0.02))
+        code = code.replace(m.group(0), f'.release("{R.bar_pattern(ns, bars, "notes", lambda e: f"{rmap[id(e)]:.3g}")}")')
+    return code
+
+
+def edited_line_code(l, notes):
+    """Base code for a line layer with edited notes: a fitted sound with a saved patch is regenerated with
+    line_code (the parts the fit's clean-up removed stay removed); anything else is rewritten in place (renote)."""
+    r = json.load(open(f"{LAB}/takes/{l['take']}.json")); bars = int(l.get('bars') or r.get('bars') or 1); bpm = float(r.get('bpm') or 90)
+    k = int((l.get('which') or 'opt1')[3:] or 1) if (l.get('which') or '').startswith('opt') else 0
+    o = (r.get('options') or [None] * max(1, k))[k - 1] if k and r.get('options') else None
+    orig = l.get('base_code') or l['code']
+    if o and o.get('patch') and not o.get('articulation') and r.get('mode') == 'replicate':
+        st = A.R.struct_from(o['patch']['struct']); u = st.encode(o['patch']['vals'])
+        code = A.R.line_code(st, u, [dict(n, t0=0, t1=0) for n in notes], bars, bpm, 'notes', 0.0, artic=False)
+        if '.penv(' not in orig: code = re.sub(r'\.(penv|panchor|psustain|pattack|pdecay)\([^)]*\)', '', code)
+        if '.fm(' not in orig: code = re.sub(r'\.(fm|fmh|fmdecay|fmsustain|fmattack)\([^)]*\)', '', code)
+        for w_ in [o.get('words')] if o.get('how') == 'refit' and o.get('words') else []:
+            code, _ = ADJ.quick(code, {kk: vv for kk, vv in w_.items() if kk in ADJ.REFIT_POST})
+        return code
+    if o and o.get('articulation') and r.get('mode') == 'replicate':
+        raise ValueError('this sound follows your voice\'s pitch line; pick another sound to edit its notes')
+    return renote(orig, notes, bars, bpm)
+
+
+def carry_edits(old, new):
+    """A layer that changes sound keeps the notes / hits the user edited in the Studio."""
+    e = old.get('edited')
+    if not e: return
+    try:
+        if e.get('hits') and new.get('mode') == 'rhythm':
+            tk = json.load(open(f"{LAB}/takes/{new['take']}.json"))
+            new['base_code'] = A.kit_code(e['hits'], tk.get('bpm') or 90, int(new.get('bars') or 1)); new['edited'] = e
+        elif e.get('notes') and new.get('kind') == 'line':
+            new['base_code'] = edited_line_code(new, e['notes']); new['edited'] = e
+    except ValueError:
+        pass   # e.g. the follow-my-voice sound has no editable notes: the new sound plays the recording's notes
+
+
 def apply_layer_edits(l):
     """The layer's code with its octave and articulation settings applied (both idempotent)."""
     code = l['code']
@@ -281,8 +334,8 @@ def apply_layer_edits(l):
         code = set_octave(code, int(l.get('octave') or 0))
         if l.get('artic_ok') and l.get('artic'):
             r = json.load(open(f"{LAB}/takes/{l['take']}.json"))
-            code = set_artic(code, [n for n in r.get('notes', []) if n.get('midi') is not None and 's0' in n], int(r.get('bars') or 1),
-                             l['artic'], float(l.get('porta') or 0.08))
+            ns = (l.get('edited') or {}).get('notes') or [n for n in r.get('notes', []) if n.get('midi') is not None and 's0' in n]
+            code = set_artic(code, ns, int(r.get('bars') or 1), l['artic'], float(l.get('porta') or 0.08))
     return code
 
 
@@ -291,9 +344,11 @@ def load_ideas():
     import ideas_seed as SEED, importlib; importlib.reload(SEED)
     try: d = json.load(open(f'{LAB}/ideas.json'))
     except Exception: d = dict(ideas=[], todo=[])
-    have = {x['id'] for x in d['ideas']}; now = time.strftime('%Y-%m-%d %H:%M')
+    have = {x['id']: x for x in d['ideas']}; now = time.strftime('%Y-%m-%d %H:%M')
     for x in SEED.IDEAS:   # new seed items join; the owner's decisions and notes are kept
         if x['id'] not in have: d['ideas'].append(dict(x, status='pending', note='', added=now))
+        elif have[x['id']].get('status') == 'pending' and not have[x['id']].get('note'):   # undecided: the text may be updated
+            have[x['id']].update(title=x['title'], body=x['body'], rec=x['rec'], area=x['area'])
     have = {x['id'] for x in d['todo']}
     for x in SEED.TODO:
         if x['id'] not in have: d['todo'].append(dict(x, done=False, added=now))
@@ -603,6 +658,27 @@ class H(BaseHTTPRequestHandler):
                 with LOCK:
                     res, n = adjust_take(tid, int(r.get('opt', 1)), r.get('words') or {}, bool(r.get('refit', True)))
                 return self._send(200, dict(res, added=n))
+            if u.path == '/api/layer_notes':   # Studio editors: a layer's own notes / hits (creative edits; the take is untouched)
+                r = json.loads(body); t = load_track()
+                l = next((x for x in t['layers'] if x['id'] == r.get('id')), None)
+                if not l: return self._send(404, dict(error='no such layer'))
+                tk = json.load(open(f"{LAB}/takes/{l['take']}.json")); bars = int(l.get('bars') or tk.get('bars') or 1)
+                if r.get('reset'):
+                    l.pop('edited', None); fresh = layer_from_take(l['take'], l.get('which'))
+                    l['base_code'] = fresh['code']
+                elif 'hits' in r:
+                    hs = [dict(step=int(h['step']), cls=h['cls'], vel=float(h.get('vel', 0.9))) for h in r['hits'] if h.get('cls') in A.CLASSES and 0 <= int(h['step']) < bars * 16]
+                    l['edited'] = dict(hits=hs); l['base_code'] = A.kit_code(hs, tk.get('bpm') or 90, bars)
+                elif 'notes' in r:
+                    ns = [dict(s0=int(n['s0']), s1=int(n['s1']), midi=int(n['midi'])) for n in r['notes'] if int(n['s1']) > int(n['s0']) >= 0]
+                    ns.sort(key=lambda n: n['s0'])
+                    for a_, b_ in zip(ns, ns[1:]):   # one voice: a note ends where the next one starts
+                        if a_['s1'] > b_['s0']: a_['s1'] = b_['s0']
+                    ns = [n for n in ns if n['s1'] > n['s0'] and n['s0'] < bars * 16]
+                    if not ns: return self._send(400, dict(error='a line needs at least one note'))
+                    l['base_code'] = edited_line_code(l, ns); l['edited'] = dict(notes=ns)
+                l['code'] = apply_layer_edits(dict(l, code=l['base_code']))
+                save_track(t); return self._send(200, dict(t, code=track_code(t)))
             if u.path == '/api/layer_adjust':   # Studio: words on one layer (my-sound layers refit; others: code edits kept on the layer)
                 r = json.loads(body); t = load_track()
                 l = next((x for x in t['layers'] if x['id'] == r.get('id')), None)
@@ -616,7 +692,7 @@ class H(BaseHTTPRequestHandler):
                     new = layer_from_take(l['take'], f'opt{n}')
                     for k_ in ('gain', 'mute', 'solo', 'octave', 'artic', 'porta', 'label', 'octave_manual', 'line_takes'):
                         if k_ in l: new[k_] = l[k_]
-                    new['base_code'] = new['code']; new['code'] = apply_layer_edits(new)
+                    new['base_code'] = new['code']; carry_edits(l, new); new['code'] = apply_layer_edits(dict(new, code=new['base_code']))
                     t['layers'] = [new if x is l else x for x in t['layers']]
                 elif words:
                     l['adjust'] = (l.get('adjust') or []) + [words]
@@ -635,7 +711,7 @@ class H(BaseHTTPRequestHandler):
                     for k_ in ('gain', 'mute', 'solo', 'octave', 'artic', 'porta', 'label', 'octave_manual'):
                         if k_ in old_ and not (k_ == 'octave' and l.get('octave_auto')): l[k_] = old_[k_]
                     l['line_takes'] = list(dict.fromkeys((old_.get('line_takes') or [old_['take']]) + [l['take']]))
-                    l['base_code'] = l['code']; l['code'] = apply_layer_edits(l)
+                    l['base_code'] = l['code']; carry_edits(old_, l); l['code'] = apply_layer_edits(dict(l, code=l['base_code']))
                     t['layers'] = [l if x is old_ else x for x in t['layers'] if x['id'] != l['id'] or x is old_]
                 else:
                     l['base_code'] = l['code']; l['code'] = apply_layer_edits(l)

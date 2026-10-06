@@ -33,6 +33,8 @@ canvas{width:100%;height:58px;display:block;border-radius:7px;background:var(--b
 .badge{font-size:11px;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:0 7px}
 #adjpop{position:absolute;z-index:20;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;box-shadow:0 8px 30px rgba(0,0,0,.25)}
 #adjpop td{padding:2px 8px;font-size:13px} #adjpop td.h{color:var(--mut);font-size:12px;text-align:center} #adjpop label{cursor:pointer;white-space:nowrap}
+#editor{margin:6px 0 10px;border:2px solid var(--acc);border-radius:10px;padding:8px 10px;background:var(--bg)}
+#editor canvas{height:200px;background:var(--card);cursor:crosshair} #editor canvas.beats{height:130px}
 @media (max-width:820px){.layer{grid-template-columns:1fr}}
 </style></head><body>
 <header>
@@ -78,7 +80,7 @@ canvas{width:100%;height:58px;display:block;border-radius:7px;background:var(--b
     <kbd>Space</kbd> play/stop · <kbd>R</kbd> record a layer · <kbd>B</kbd>/<kbd>L</kbd> Beat or Line · <kbd>Esc</kbd> / ✕ Cancel stops a recording (or its analysis), nothing kept ·
     <kbd>X</kbd> throw away the layer you just recorded · <kbd>↑</kbd><kbd>↓</kbd> select a layer · <kbd>1</kbd>–<kbd>9</kbd> its sound ·
     <kbd>F</kbd> fit my sound (Line) · <kbd>G</kbd> glide · <kbd>-</kbd>/<kbd>=</kbd> octave · <kbd>M</kbd> mute · <kbd>S</kbd> solo ·
-    <kbd>Delete</kbd> remove (<kbd>Ctrl</kbd>+<kbd>Z</kbd> undo) · <kbd>J</kbd> adjust a layer (needs more / less) · <kbd>C</kbd> copy code ·
+    <kbd>Delete</kbd> remove (<kbd>Ctrl</kbd>+<kbd>Z</kbd> undo) · <kbd>E</kbd> edit a layer's notes / beats · <kbd>J</kbd> adjust a layer (needs more / less) · <kbd>C</kbd> copy code ·
     <kbd>N</kbd> new loop · <kbd>D</kbd> duplicate loop · <kbd>[</kbd>/<kbd>]</kbd> previous / next loop · <kbd>P</kbd> play the song.
     Line layers start on the 3 instruments that best match how you imitate them; <b>Fit my sound</b> makes a synth patch from your own
     recording (~30–60 s) and adds it as more choices. The <a href="/">Lab</a> is still where takes are rated and corrected.
@@ -195,7 +197,7 @@ function renderLayers() {
         ${line && (l.mode === 'instrument' || l.mode === 'melody') && !(l.line_takes || []).some((id) => takes[id]?.mode === 'replicate') ? `<button class="b fit" title="make a synth patch from your own recording (F)">Fit my sound</button>` : ''}
         ${line && l.artic_ok ? `<select class="art" title="glide (G)">${Object.entries(GL).map(([k, v]) => `<option value="${k}" ${(l.artic || 'off') === k ? 'selected' : ''}>${v}</option>`).join('')}</select>` : ''}
         ${line ? `<span class="oct" title="octave (- / =)"><button data-o="-1">−</button><span>${(l.octave || 0) > 0 ? '+' : ''}${l.octave || 0} oct</span><button data-o="1">+</button></span>` : ''}
-        <button class="b adj" title="needs more / needs less… (J)">Adjust</button>${(l.adjust || []).map((w) => `<span class="badge">${wordSummary(w)}</span>`).join('')}</div>
+        <button class="b edit" title="edit its notes / beats (E)">Edit</button><button class="b adj" title="needs more / needs less… (J)">Adjust</button>${l.edited ? '<span class="badge">edited</span>' : ''}${(l.adjust || []).map((w) => `<span class="badge">${wordSummary(w)}</span>`).join('')}</div>
       <canvas></canvas>
       <div class="lmix"><input type="range" min="0" max="1.5" step="0.05" value="${l.gain ?? 1}" title="volume"><button class="m ${l.mute ? 'on' : ''}" title="mute (M)">M</button><button class="s ${l.solo ? 'on' : ''}" title="solo (S)">S</button><button class="x" title="remove (Delete)">✕</button></div>`;
     if (opts.length) $('.snd', d).value = curOpt(l, opts);
@@ -204,6 +206,7 @@ function renderLayers() {
     $('.snd', d).onchange = (e) => pickSound(i, +e.target.value);
     if ($('.fit', d)) $('.fit', d).onclick = () => fitSound(i);
     $('.adj', d).onclick = (e) => { e.stopPropagation(); sel = i; openAdjust(i, d); };
+    $('.edit', d).onclick = (e) => { e.stopPropagation(); sel = i; openEditor(i); };
     if ($('.art', d)) $('.art', d).onchange = (e) => editLayer(i, { artic: e.target.value, porta: 0.08 });
     d.querySelectorAll('.oct button').forEach((b) => b.onclick = () => editLayer(i, { octave: Math.max(-3, Math.min(3, (l.octave || 0) + +b.dataset.o)) }));
     $('.lmix input', d).onchange = (e) => { l.gain = +e.target.value; saveTrack(); };
@@ -213,6 +216,7 @@ function renderLayers() {
     box.appendChild(d);
   });
   drawAll();
+  if (ed) { const keep = ed; if (track.layers[keep.i]?.id === keep.id) { openEditor(keep.i); Object.assign(ed, { notes: keep.notes, hits: keep.hits, sel: keep.sel, dirty: keep.dirty }); drawEditor(); } else ed = null; }
 }
 async function pickSound(i, k) {
   const l = track.layers[i], o = optionsOf(l)[k]; if (!o) return;
@@ -350,6 +354,96 @@ async function openAdjust(i, rowEl) {
 function closeAdjust() { $('#adjpop').hidden = true; adjLayer = null; }
 document.addEventListener('click', (e) => { if (!$('#adjpop').hidden && !$('#adjpop').contains(e.target) && !e.target.classList.contains('adj')) closeAdjust(); });
 
+// ------------------------------------------------------------------ editors: a layer's own notes (piano roll) or beats (step grid)
+// Creative edits kept on the layer (server: /api/layer_notes); the recording and its answer keys are untouched.
+let ed = null;
+const NN = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'], nname = (m) => NN[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
+const ROWS = ['hat', 'snare', 'kick'];
+function openEditor(i) {
+  closeEditor(true); const l = track.layers[i]; if (!l) return;
+  const t = takes[l.take] || {}, beat = l.kind === 'beat' || l.mode === 'rhythm';
+  const notes = (l.edited?.notes || t.notes || []).filter((n) => n.midi != null && n.s0 != null).map((n) => ({ s0: n.s0, s1: n.s1, midi: Math.round(n.midi) }));
+  const hits = (l.edited?.hits || t.hits || []).filter((h) => h.step != null).map((h) => ({ step: h.step, cls: h.cls, vel: h.vel ?? 0.9 }));
+  ed = { i, id: l.id, beat, notes, hits, sel: null, bars: l.bars || 1, dirty: false };
+  const row = document.querySelector(`.layer[data-i="${i}"]`), P = document.createElement('div'); P.id = 'editor';
+  P.innerHTML = `<div class="row"><b>${beat ? 'Beats' : 'Notes'}: ${labelOf(l, i).replace(/</g, '&lt;')}</b>${!beat && l.octave ? `<span class="badge">plays ${l.octave > 0 ? '+' : ''}${l.octave} oct</span>` : ''}
+      <span class="help">${beat ? 'click a square to add or remove a hit' : 'click a note · ←/→ move · ↑/↓ pitch · Shift+←/→ length · Delete · double-click adds'} · Space hears it · Enter done · Esc cancel</span><span style="flex:1"></span>
+      <button class="b" id="edplay">▶ Hear it</button><button class="b" id="eddone">✓ Done</button>${l.edited ? '<button class="b" id="edreset" title="back to the notes of your recording">Reset</button>' : ''}<button class="b" id="edcancel">Cancel</button></div>
+    <canvas class="${beat ? 'beats' : ''}"></canvas>`;
+  row.after(P);
+  const cv = $('canvas', P);
+  cv.onmousedown = (e) => editorClick(e, cv, false); cv.ondblclick = (e) => editorClick(e, cv, true);
+  $('#edplay').onclick = () => editorApply(false); $('#eddone').onclick = () => editorApply(true); $('#edcancel').onclick = () => closeEditor();
+  if ($('#edreset')) $('#edreset').onclick = async () => { const g = await post('/api/layer_notes', { id: ed.id, reset: true }); if (g.error) return status(g.error); closeEditor(true); await loadTrack(); await renderLoop(); status('back to the notes of your recording'); };
+  drawEditor(); P.scrollIntoView({ block: 'nearest' });
+}
+function closeEditor(silent) { const P = $('#editor'); if (P) P.remove(); if (ed && ed.dirty && !silent) status('edit cancelled'); ed = null; }
+function edGeom(cv) {
+  const W = cv.clientWidth, H = cv.clientHeight, N = ed.bars * 16, pad = 34, X = (st) => pad + (st / N) * (W - pad - 6);
+  if (ed.beat) return { W, H, N, pad, X, rowH: (H - 8) / 3 };
+  const ms = ed.notes.map((n) => n.midi), mid = ms.length ? (Math.min(...ms) + Math.max(...ms)) / 2 : 60;
+  const lo = Math.floor(Math.min(...ms, mid - 7) - 2), hi = Math.ceil(Math.max(...ms, mid + 7) + 2);
+  return { W, H, N, pad, X, lo, hi, Y: (m) => H - 6 - ((m - lo + 0.5) / (hi - lo + 1)) * (H - 12), rowH: (H - 12) / (hi - lo + 1) };
+}
+function drawEditor() {
+  const P = $('#editor'); if (!P || !ed) return; const cv = $('canvas', P), dpr = devicePixelRatio || 1;
+  cv.width = cv.clientWidth * dpr; cv.height = cv.clientHeight * dpr; const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const G = edGeom(cv); g.clearRect(0, 0, G.W, G.H); g.font = '11px system-ui';
+  for (let st = 0; st <= G.N; st++) { g.strokeStyle = css('--line'); g.lineWidth = st % 16 === 0 ? 2 : st % 4 === 0 ? 1 : 0.35; g.beginPath(); g.moveTo(G.X(st), 0); g.lineTo(G.X(st), G.H); g.stroke(); }
+  if (ed.beat) {
+    ROWS.forEach((c, r) => { g.fillStyle = css('--mut'); g.fillText(c, 4, 4 + G.rowH * r + G.rowH / 2 + 4); });
+    for (const h of ed.hits) { const r = ROWS.indexOf(h.cls); if (r < 0) continue; g.fillStyle = css('--' + h.cls); g.globalAlpha = 0.4 + 0.6 * h.vel;
+      g.fillRect(G.X(h.step) + 2, 4 + G.rowH * r + 3, G.X(1) - G.X(0) - 4, G.rowH - 6); g.globalAlpha = 1; }
+    return;
+  }
+  for (let m = G.lo; m <= G.hi; m++) { if (m % 12 === 0 || m === G.lo) { g.fillStyle = css('--mut'); g.fillText(nname(m), 3, G.Y(m) + 4); }
+    g.strokeStyle = css('--line'); g.lineWidth = m % 12 === 0 ? 0.8 : 0.2; g.beginPath(); g.moveTo(G.pad, G.Y(m) + G.rowH / 2); g.lineTo(G.W, G.Y(m) + G.rowH / 2); g.stroke(); }
+  ed.notes.forEach((n, k) => { g.fillStyle = css('--note'); g.fillRect(G.X(n.s0) + 1, G.Y(n.midi) - G.rowH / 2 + 1, Math.max(3, G.X(n.s1) - G.X(n.s0) - 2), Math.max(4, G.rowH - 2));
+    if (k === ed.sel) { g.strokeStyle = css('--acc2'); g.lineWidth = 2.5; g.strokeRect(G.X(n.s0) - 1, G.Y(n.midi) - G.rowH / 2 - 1, G.X(n.s1) - G.X(n.s0) + 2, G.rowH + 2); }
+    g.fillStyle = css('--fg'); g.fillText(nname(n.midi), G.X(n.s0) + 3, G.Y(n.midi) - G.rowH / 2 - 2); });
+}
+function editorClick(e, cv, dbl) {
+  const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, G = edGeom(cv);
+  const st = Math.floor(((x - G.pad) / (G.W - G.pad - 6)) * G.N); if (st < 0 || st >= G.N) return;
+  if (ed.beat) {
+    if (dbl) return; const row = Math.floor((y - 4) / G.rowH); if (row < 0 || row > 2) return; const cls = ROWS[row];
+    const k = ed.hits.findIndex((h) => h.step === st && h.cls === cls);
+    if (k >= 0) ed.hits.splice(k, 1); else ed.hits.push({ step: st, cls, vel: 0.9 });
+    ed.dirty = true; return drawEditor();
+  }
+  const m = Math.round(G.lo + ((G.H - 6 - y) / (G.H - 12)) * (G.hi - G.lo + 1) - 0.5);
+  const k = ed.notes.findIndex((n) => st >= n.s0 && st < n.s1 && Math.abs(n.midi - m) <= 0);
+  if (dbl && k < 0) {
+    const next = Math.min(G.N, ...ed.notes.filter((n) => n.s0 > st).map((n) => n.s0));
+    ed.notes.push({ s0: st, s1: Math.min(next, st + 2), midi: m }); ed.notes.sort((a, b) => a.s0 - b.s0);
+    ed.sel = ed.notes.findIndex((n) => n.s0 === st && n.midi === m); ed.dirty = true;
+  } else ed.sel = k >= 0 ? k : null;
+  drawEditor();
+}
+function editorKey(e) {
+  const k = e.key;
+  if (k === 'Enter') { e.preventDefault(); editorApply(true); return true; }
+  if (k === ' ') { e.preventDefault(); editorApply(false); return true; }
+  if (ed.beat || ed.sel == null) return ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Delete', 'Backspace'].includes(k) ? (e.preventDefault(), true) : false;
+  const n = ed.notes[ed.sel], N = ed.bars * 16;
+  if (k === 'ArrowUp' || k === 'ArrowDown') n.midi += k === 'ArrowUp' ? 1 : -1;
+  else if ((k === 'ArrowLeft' || k === 'ArrowRight') && e.shiftKey) n.s1 = Math.max(n.s0 + 1, Math.min(N, n.s1 + (k === 'ArrowRight' ? 1 : -1)));
+  else if (k === 'ArrowLeft' && n.s0 > 0) { n.s0--; n.s1--; }
+  else if (k === 'ArrowRight' && n.s1 < N) { n.s0++; n.s1++; }
+  else if (k === 'Delete' || k === 'Backspace') { ed.notes.splice(ed.sel, 1); ed.sel = null; }
+  else return false;
+  e.preventDefault(); ed.dirty = true; drawEditor(); return true;
+}
+async function editorApply(close) {
+  if (!ed) return; const body = ed.beat ? { id: ed.id, hits: ed.hits } : { id: ed.id, notes: ed.notes };
+  status('applying your edit…', true);
+  const g = await post('/api/layer_notes', body); if (g.error) return status('error: ' + g.error);
+  if (close) closeEditor(true); else ed.dirty = false;
+  await loadTrack();   // the layer list is redrawn; an open editor reopens with its state
+  ensureCtx(); await ctx.resume(); await renderLoop(); if (!playing) { playing = true; $('#play').textContent = '■'; startLoop(0); requestAnimationFrame(tick); }
+  status(close ? 'edit applied' : 'playing your edit · Enter keeps it · Esc closes');
+}
+
 // ------------------------------------------------------------------ recording over the loop
 async function record() {
   if (recording) { if (capturing && capturing.t1 == null) capturing.t1 = ctx.currentTime; return; }
@@ -434,7 +528,7 @@ function draw(cv, l, pos) {
   const LB = loop?.cycles || Math.max(...track.layers.map((x) => x.bars || 1)), lb = l.bars || 1, X = (bar) => (bar / LB) * W;
   g.strokeStyle = css('--line'); g.lineWidth = 1;
   for (let b = 1; b < LB; b++) { g.beginPath(); g.moveTo(X(b), 0); g.lineTo(X(b), H); g.stroke(); }
-  const t = takes[l.take];
+  const t0_ = takes[l.take], t = l.edited ? { ...(t0_ || {}), notes: l.edited.notes || t0_?.notes, hits: l.edited.hits || t0_?.hits } : t0_;
   if (t) for (let rep = 0; rep * lb < LB; rep++) {
     if (t.mode === 'rhythm') {
       const rows = { hat: 0.22, snare: 0.5, kick: 0.78 };
@@ -468,8 +562,9 @@ for (const id of ['#bars', '#countin', '#click', '#overdub', '#cat', '#glide']) 
   try { localStorage.setItem('auralize-studio', JSON.stringify({ bars: $('#bars').value, countin: $('#countin').checked, click: $('#click').checked, overdub: $('#overdub').checked, cat: $('#cat').value, glide: $('#glide').value, intent })); } catch (e) {} });
 document.addEventListener('keydown', (e) => {
   const inField = ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName);
-  if (e.key === 'Escape') { if (recording || pending) cancel(); else if (!$('#adjpop').hidden) closeAdjust(); else document.activeElement?.blur(); return; }
+  if (e.key === 'Escape') { if (recording || pending) cancel(); else if (!$('#adjpop').hidden) closeAdjust(); else if (ed) closeEditor(); else document.activeElement?.blur(); return; }
   if (inField || e.altKey || e.metaKey) return;
+  if (ed && editorKey(e)) return;
   if (e.ctrlKey) { if (e.key === 'z') { e.preventDefault(); undoRemove(); } return; }
   const l = track.layers[sel], k = e.key.toLowerCase();
   if (k === ' ') { e.preventDefault(); togglePlay(); }
@@ -487,6 +582,7 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'f') fitSound(sel);
   else if (k === 'g' && l.artic_ok) { const ks = Object.keys(GL); editLayer(sel, { artic: ks[(ks.indexOf(l.artic || 'off') + 1) % ks.length], porta: 0.08 }); }
   else if (k === '-' || k === '=' || k === '+') editLayer(sel, { octave: Math.max(-3, Math.min(3, (l.octave || 0) + (k === '-' ? -1 : 1))) });
+  else if (k === 'e') openEditor(sel);
   else if (k === 'j') { const d = document.querySelector(`.layer[data-i="${sel}"]`); if (d) openAdjust(sel, d); }
   else if (k === 'm') { l.mute = !l.mute; saveTrack(); }
   else if (k === 's') { l.solo = !l.solo; saveTrack(); }
