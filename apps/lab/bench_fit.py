@@ -25,6 +25,7 @@ TRACE = [] if os.environ.get('TRACE') else None; RES = {}
 STAGE = ['-']; STAGE_OP = ['-']
 MEMLOG = [] if os.environ.get('MEMLOG') else None
 BREAK = [None]
+DUMP = {}
 
 
 def timed(name, fn):
@@ -50,6 +51,13 @@ def instrument(A, F):
     import hashlib
     H = lambda v: hashlib.md5(json.dumps(v).encode()).hexdigest()[:10]
     def _call(self, obj):
+        if os.environ.get('DUMP_EACH'):   # debugging: the request in flight is always on disk (find a hanging call)
+            if obj.get('op') == 'target': DUMP['target'] = obj
+            if obj.get('op') == 'score': json.dump(dict(target=DUMP.get('target'), score=obj, sr=self.sr), open(os.environ['DUMP_EACH'], 'w'))
+        if os.environ.get('DUMP_FIRST_SCORE'):   # debugging: save the target and the first score request, then stop
+            if obj.get('op') == 'target': DUMP['target'] = obj
+            if obj.get('op') == 'score' and self.sr == 24000:
+                json.dump(dict(target=DUMP.get('target'), score=obj), open(os.environ['DUMP_FIRST_SCORE'], 'w')); os._exit(0)
         t = time.perf_counter(); STAGE_OP[0] = f"{self.sr // 1000}k {obj.get('op')} x{len(obj.get('codes') or [])}"
         r = call(self, obj)
         key = f"server{self.sr // 1000}k.{obj.get('op')}"; s = STATS.setdefault(key, [0, 0.0, 0]); s[0] += 1; s[1] += time.perf_counter() - t
@@ -90,7 +98,18 @@ def cgroup_peak():
                                     else 'some' if 'some_worker' in cmd else 'python')
                             procs.setdefault(kind, []).append(rss)
                         BREAK[0] = dict(stat_mb={k: int(v) // 2 ** 20 for k, v in st.items()}, procs={k: (len(v), sum(v)) for k, v in procs.items()})
-                if MEMLOG is not None and (not MEMLOG or time.time() - MEMLOG[-1][0] >= 0.5): MEMLOG.append((time.time(), round(v / 2 ** 20), STAGE[0].split('.')[-1], STAGE_OP[0]))
+                if MEMLOG is not None and (not MEMLOG or time.time() - MEMLOG[-1][0] >= 0.5):
+                    MEMLOG.append((time.time(), round(v / 2 ** 20), STAGE[0].split('.')[-1], STAGE_OP[0]))
+                    if os.environ.get('MEMLIVE'):
+                        kinds = {}
+                        for pid in open(f'{cg}/cgroup.procs').read().split():
+                            try:
+                                cmd = open(f'/proc/{pid}/cmdline').read()
+                                rss = int([l for l in open(f'/proc/{pid}/status') if l.startswith('VmRSS')][0].split()[1]) // 1024
+                            except Exception: continue
+                            kd = 'renderer' if 'type=renderer' in cmd else 'some' if 'some_worker' in cmd else 'node' if cmd.startswith('node') else 'python' if 'python' in cmd[:60] else 'chrome'
+                            kinds[kd] = kinds.get(kd, 0) + rss
+                        print(f'  mem {MEMLOG[-1][1]} MB  {MEMLOG[-1][2]}  {MEMLOG[-1][3]}  {kinds}', flush=True)
             except Exception: pass
             time.sleep(0.1)
     threading.Thread(target=loop, daemon=True).start()
@@ -131,6 +150,26 @@ def run(out, takes):
         t0 = MEMLOG[0][0]; json.dump([(round(t - t0, 1), m, st, op) for t, m, st, op in MEMLOG], open(out + '.mem.json', 'w'))
 
 
+def refit(out, lab, tid, k, words):
+    """Profile one adjust/refit (analysis.adjust_option) on a take from another lab folder."""
+    import analysis as A, fastfit as F
+    mem = cgroup_peak(); instrument(A, F)
+    import replicate_lines as RL
+    RL.refit_excerpt = timed('replicate_lines.refit_excerpt', RL.refit_excerpt); RL.prepare_excerpt = timed('replicate_lines.prepare_excerpt', RL.prepare_excerpt)
+    S24 = F.ScoreServer(k=int(os.environ.get('LAB_PAGES', 3)), sr=24000, nice=5)
+    S48 = F.ScoreServer(k=2, sr=48000, nice=5); S48.samples('http://localhost:7357/samples/uzu-drumkit/strudel.local.json')
+    take = json.load(open(f'{lab}/takes/{tid}.json'))
+    y, sr = sf.read(f'{lab}/takes/{tid}.wav', always_2d=True); x = y.mean(1)
+    if sr != 48000: x = resample_poly(x, 48000, sr)
+    prof = json.load(open(PROFILE)) if os.path.exists(PROFILE) else None
+    t0 = time.perf_counter(); o = A.adjust_option(x, take, k, words, S24, S48, prof, refit=True)
+    print(f"refit {words}: {time.perf_counter() - t0:.1f} s loss {o['loss']} peak {mem()} MB  {o['label']}", flush=True)
+    print('  stages:', {kk: [v[0], round(v[1], 2)] for kk, v in sorted(STATS.items(), key=lambda kv: -kv[1][1])[:8]})
+    S24.close(); S48.close()
+    if MEMLOG:
+        t0 = MEMLOG[0][0]; json.dump([(round(t - t0, 1), m, st, op) for t, m, st, op in MEMLOG], open(out + '.mem.json', 'w'))
+
+
 def compare(a, b):
     A_, B_ = json.load(open(a)), json.load(open(b)); same_all = True
     bt = {r['take']: r for r in B_}
@@ -149,6 +188,8 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser(); sp = ap.add_subparsers(dest='cmd')
     r_ = sp.add_parser('run'); r_.add_argument('out'); r_.add_argument('--takes', default=','.join(TAKES))
     c_ = sp.add_parser('compare'); c_.add_argument('a'); c_.add_argument('b')
+    f_ = sp.add_parser('refit'); f_.add_argument('out'); f_.add_argument('lab'); f_.add_argument('tid'); f_.add_argument('opt', type=int); f_.add_argument('words')
     a = ap.parse_args()
     if a.cmd == 'run': run(a.out, [t for t in a.takes.split(',') if t])
+    elif a.cmd == 'refit': refit(a.out, a.lab, a.tid, a.opt, json.loads(a.words))
     else: compare(a.a, a.b)

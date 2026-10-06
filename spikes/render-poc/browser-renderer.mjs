@@ -15,7 +15,12 @@ const { chromium } = await import('playwright');
 const ORIGIN = 'http://localhost:7357';
 const MAX_TARGETS = 6;
 // reverb / echo renders allocate large convolution and delay buffers: collect right after them
-const heavy = (code) => /\.(room|size|delay|roomsize)\(/.test(code);
+// renders that load AudioWorklets (render-core WORKLET_KEYS / WORKLET_SOUNDS): their contexts leak ~1.6 MB each until
+// the page reloads, so a page reloads after WL_RECYCLE of them (measured 2026-10-06)
+const WL_RE = /\.(coarse|crush|shape|distort|djf|phaserrate|tremolo|tremolosync|lfo|env|stretch|transient|pwrate|pwsweep|lprate|lpsync|lpdepth|lpdepthfrequency|lpshape|lpdc|lpskew)\(|"(supersaw|pulse|bytebeat)|ftype/;
+const usesWorklets = (code) => WL_RE.test(code);
+const WL_RECYCLE = 48;
+const heavy = (code) => /\.(room|size|delay|roomsize)\(/.test(code) || usesWorklets(code);
 const MIME = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.flac': 'audio/flac', '.html': 'text/html' };
 
 export class BrowserRenderer {
@@ -24,7 +29,7 @@ export class BrowserRenderer {
     // Each render leaves ~2 MB behind in the page (OfflineAudioContexts + worklet scopes are not
     // reclaimed): 600 renders grow a page from 127 MB to 1.4 GB. Recycle the page every N renders.
     this.recycleEvery = recycleEvery;   // a safety net now: the growth was lazy GC, handled by gcEvery (2026-10-06)
-    this.gcEvery = gcEvery; this.sinceGc = 0;   // forced GC every N renders (needs --js-flags=--expose-gc): page memory stays flat
+    this.gcEvery = gcEvery; this.sinceGc = 0; this.wlRenders = 0;   // forced GC every N renders (needs --js-flags=--expose-gc): page memory stays flat
     this.renders = 0;
     this.sampleCalls = [];
     this.targets = new Map(); // id -> [b64, opts], re-sent after page recycling
@@ -81,10 +86,16 @@ export class BrowserRenderer {
     await this.context?.close();
     const calls = this.sampleCalls;
     this.sampleCalls = [];
-    this.renders = 0;
+    this.renders = 0; this.wlRenders = 0;
     await this.start();
     for (const [m, b] of calls) await this.samples(m, b);
-    for (const [id, [b64, o]] of this.targets) await this.page.evaluate(([i, d, oo]) => window.auralize.setTargetB64(i, d, oo), [id, b64, o]);
+    this.loaded = new Set();   // targets are restored lazily, when next used (a reload no longer re-sends all of them)
+  }
+  async ensureTarget(id) {
+    if (this.loaded?.has(id) || !this.targets.has(id)) return;
+    const [b64, o] = this.targets.get(id);
+    await this.page.evaluate(([i, d, oo]) => window.auralize.setTargetB64(i, d, oo), [id, b64, o]);
+    this.loaded.add(id);
   }
   // Cache a target (float32 PCM as base64) in the page for in-page scoring.
   async setTarget(id, b64, opts = {}) {
@@ -92,16 +103,25 @@ export class BrowserRenderer {
     // keep only the most recent targets (every fit sets new ones; without a cap a long session grows the pages'
     // memory and every recycle re-sends all of them). A fit uses at most 3 at a time.
     while (this.targets.size > MAX_TARGETS) {
-      const old = this.targets.keys().next().value; this.targets.delete(old);
+      const old = this.targets.keys().next().value; this.targets.delete(old); this.loaded?.delete(old);
       await this.page.evaluate((i) => window.auralize.dropTarget?.(i), old);
     }
-    return this.page.evaluate(([i, d, oo]) => window.auralize.setTargetB64(i, d, oo), [id, b64, opts]);
+    const r = await this.page.evaluate(([i, d, oo]) => window.auralize.setTargetB64(i, d, oo), [id, b64, opts]);
+    (this.loaded ??= new Set()).add(id);
+    return r;
   }
   // Render + score a batch in the page (pipelined). Counts towards page recycling.
   async scoreBatch(id, codes, opts = {}) {
-    if (this.recycleEvery && this.renders + codes.length > this.recycleEvery) await this.recycle();
-    this.renders += codes.length;
-    const r = await this.page.evaluate(([i, c, o]) => window.auralize.scoreCodes(i, c, o), [id, codes, { sampleRate: this.sampleRate, ...opts }]);
+    const run = async (c) => {
+      const wl = c.filter(heavy).length;   // worklet and reverb/echo renders: their contexts are only freed by a reload
+      if ((this.recycleEvery && this.renders + c.length > this.recycleEvery) || (this.wlRenders > 0 && this.wlRenders + wl > WL_RECYCLE)) await this.recycle();
+      this.renders += c.length; this.wlRenders += wl;
+      await this.ensureTarget(id);
+      return this.page.evaluate(([i, cc, o]) => window.auralize.scoreCodes(i, cc, o), [id, c, { sampleRate: this.sampleRate, ...opts }]);
+    };
+    // worklet / reverb / echo candidates: collected right after the batch; their contexts are only freed by a reload,
+    // which `run` does every WL_RECYCLE such renders (scoring them in small chunks instead cost ~30% of fit time)
+    const r = await run(codes);
     await this.maybeGc(codes.length, codes.some(heavy));
     return r;
   }
@@ -114,7 +134,9 @@ export class BrowserRenderer {
     await this.page.evaluate(() => globalThis.gc?.());
   }
   async render(code, opts = {}) {
-    if (this.recycleEvery && ++this.renders > this.recycleEvery) await this.recycle();
+    // playback renders load AudioWorklets (worklets 'always', like strudel.cc), whose contexts are freed only on a reload
+    if ((this.recycleEvery && this.renders + 1 > this.recycleEvery) || this.wlRenders + 1 > WL_RECYCLE) await this.recycle();
+    this.renders++; this.wlRenders++;
     const res = await this.page.evaluate(
       async ([code, opts]) => {
         const r = await window.auralize.renderCode(code, opts);

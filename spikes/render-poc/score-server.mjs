@@ -48,6 +48,7 @@ async function handle(job) {
     return pages[0].page.evaluate(([d, sr]) => window.auralize.featuresB64(d, sr), [job.pcm, job.sr ?? 24000]);
   }
   if (job.op === 'scoreaudio') {
+    await pages[0].ensureTarget(job.id);   // the page may have reloaded since the target was set
     return pages[0].page.evaluate(([i, d, o]) => window.auralize.scoreAudioB64(i, d, o), [job.id, job.pcm, job.opts ?? {}]);
   }
   if (job.op === 'render') {

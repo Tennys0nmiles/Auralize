@@ -282,7 +282,8 @@ def replicate(x, bpm=None, bars=None, countin=True, latency=0.0, profile=None, S
             code, *_ = RL.harmonic_clean(code, S24, bpm / 240, bars, tid, events)
         y = S48.render([code], bpm / 240, 0.3, cycles=bars)[0]
         f = S24.score_audio(tid, resample_poly(y, 1, 2)) if len(y) else {'loss': 9.9}
-        return dict(code=code, y=y, loss=round(f['loss'], 3), structure=r['search'].st.name, simplified=r['simplified'], articulation=art if artic else '')
+        return dict(code=code, y=y, loss=round(f['loss'], 3), structure=r['search'].st.name, simplified=r['simplified'], articulation=art if artic else '',
+                    patch=dict(struct=RL.struct_spec(r['search'].st), vals=r['search'].st.decode(r['u'])))   # for "refit" adjustments
     # the options are finished at the same time (independent; the render servers take one request at a time each)
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(max_workers=max(1, len(res))) as pool_:   # (not `ex`: that's the excerpt info, saved below)
@@ -293,6 +294,48 @@ def replicate(x, bpm=None, bars=None, countin=True, latency=0.0, profile=None, S
                   **({'slide': round(float(e['slide']), 3)} if e.get('slide') else {})) for e in events]   # slides: Studio's glide switch
     return dict(kind='replicate', line_kind=kind, events=len(events), notes=notes, pattern=pat, bpm=bpm, bars=bars, grid=grid, tuning=round(tuning, 2),
                 draft_s=getattr(clock, 'draft_s', None), excerpt=ex, options=out), xl
+
+
+def adjust_option(x, take, k, words, S24, S48, profile=None, refit=True):
+    """A fitted option adjusted by words (adjust.py): "refit" re-fits the saved patch to the voice inside the limits the
+    words set (replicate takes with a saved patch); otherwise the words edit the code directly. The take is analysed
+    again exactly as in replicate() (deterministic), so the line, its notes and the scoring target are the same."""
+    import replicate_lines as RL, step_b as B, adjust as ADJ
+    o = take['options'][k - 1]; op = take.get('opts') or {}; p = op.get('params') or {}
+    bpm, bars = take.get('bpm'), take.get('bars'); countin = bool(op.get('countin', True)); lat = float(op.get('latency_ms', 0)) / 1000
+    porta, porta_mode = float(p.get('porta') or 0), p.get('porta_mode', 'always')
+    xw, offset, t0 = window(x, bpm, bars, countin, lat)
+    grid = bool(bpm and bars)
+    if not grid:
+        dur = len(xw) / SR; bpm, bars = round(240 / max(0.5, dur), 3), 1
+    kind, events, vf = RL.line_events(xw, SR, bpm, bars, offset if grid else 0.0)
+    tuning = float(events[0].get('tune', 0.0)) if kind == 'notes' and events else 0.0
+    xs = xw[int((offset if grid else 0.0) * SR):]
+    xl = xs[:int((bars * 240 / bpm + 0.3) * SR)]
+    topts = dict(mode='feat', **({'fmax': 2000} if RL.high_pitched(events, kind) else {}))
+    if profile: topts['profile'] = RL.profile_for(S24, resample_poly(xl, 1, 2), profile)
+    tid = f'line{__import__("time").time_ns()}'
+    S24.set_target(tid, resample_poly(RL.clean_breath(xl)[0] if kind == 'notes' else xl, 1, 2), topts)
+    how, patch, simplified, structure = 'quick', None, o.get('simplified'), o.get('structure')
+    if refit and o.get('patch') and not o.get('articulation'):
+        os.environ.setdefault('R1', '120'); os.environ.setdefault('R2', '400'); os.environ.setdefault('R3', '240')
+        B.R1, B.R2, B.R3 = int(os.environ['R1']), int(os.environ['R2']), int(os.environ['R3'])
+        kw, R, protect, post = ADJ.refit_limits(RL.struct_from(o['patch']['struct']), o['patch']['vals'], words)
+        r, E = RL.refit_excerpt(S24, S48, xs, events, kind, bpm, profile, B.Clock(__import__('time').time()), o['patch'], (kw, R), protect)
+        code = RL.line_code(r['search'].st, r['u'], events, bars, bpm, kind, tuning, artic=False, porta=porta, porta_mode=porta_mode)
+        if kind == 'notes':
+            if not words.get('air', 0) > 0: code, *_ = RL.tame_noise(code, S24, bpm / 240, bars)
+            if not any(words.get(w, 0) > 0 for w in ('buzz', 'swoop', 'air')):
+                code, *_ = RL.harmonic_clean(code, S24, bpm / 240, bars, tid, events)
+        code, _ = ADJ.quick(code, post)
+        patch = dict(struct=RL.struct_spec(r['search'].st), vals=r['search'].st.decode(r['u']))
+        how, simplified, structure = 'refit', r['simplified'], r['search'].st.name
+    else:
+        code, _ = ADJ.quick(o['code'], words)
+    y = S48.render([code], bpm / 240, 0.3, cycles=bars)[0]
+    f = S24.score_audio(tid, resample_poly(y, 1, 2)) if len(y) else {'loss': 9.9}
+    return dict(code=code, y=y, loss=round(f['loss'], 3), structure=structure, simplified=simplified, articulation=o.get('articulation', ''),
+                patch=patch, adjusted_from=k, words=words, how=how, label=f"option {k} · {ADJ.summary(words)}" + (' (refit)' if how == 'refit' else ''))
 
 
 # ------------------------------------------------------------------------------------------- sing-back tests

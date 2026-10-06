@@ -21,7 +21,7 @@ canvas{width:100%;height:280px;display:block;border-radius:8px;background:var(--
 .verdict2 button{font:inherit;padding:6px 14px;border-radius:9px;border:2px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer} .verdict2 button.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 15%,var(--card))}
 .chip{font:inherit;font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer} .chip.on{background:var(--fg);color:var(--bg)}
 #note{font:inherit;padding:6px 8px;width:min(520px,100%)} .saved{color:var(--ok);font-weight:600} table{border-collapse:collapse;width:100%} td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;font-size:13px}
-tr.click{cursor:pointer} button.trash{padding:2px 8px;font-size:13px} tr.click:hover{background:var(--bg)} details summary{cursor:pointer;color:var(--mut)} .help{font-size:12.5px;color:var(--mut)}
+tr.click{cursor:pointer} .adjt td{padding:3px 8px} .adjt label{cursor:pointer;white-space:nowrap} .adjt td.h{color:var(--mut);font-size:12.5px;text-align:center} .adjt tr:hover td{background:var(--bg)} button.trash{padding:2px 8px;font-size:13px} tr.click:hover{background:var(--bg)} details summary{cursor:pointer;color:var(--mut)} .help{font-size:12.5px;color:var(--mut)}
 </style></head><body>
 <header>
   <h1>Auralize Lab</h1>
@@ -84,6 +84,7 @@ tr.click{cursor:pointer} button.trash{padding:2px 8px;font-size:13px} tr.click:h
     <div class="row" style="justify-content:space-between"><strong id="rtitle"></strong><span class="mut" id="rmeta"></span></div>
     <canvas id="cv" width="1140" height="280"></canvas>
     <div class="row" style="margin-top:8px" id="playrow"></div>
+    <div id="adjpanel" class="card" hidden style="margin:10px 0 4px"></div>
     <details style="margin-top:8px"><summary>Strudel code</summary><pre id="code"></pre></details>
   </div>
   <div class="card" id="fb" hidden>
@@ -366,20 +367,57 @@ function show(r) {
   const btns = r.mode === 'melody' ? [['target', 'Target', 'g'], ['orig', 'Your take', 'o'], ['piano', 'A piano', 'p'], ['piano_mix', 'A + take', 'm'], ['piano_b', 'B piano', 'b'], ['piano_b_mix', 'B + take', 'v'], ['synth', 'A plain synth (with slides)', 's']]
     : r.mode === 'rhythm' ? [['target', 'Target', 'g'], ['orig', 'Your take', 'o'], ['kit', 'Drum kit', 'p'], ['kit_mix', 'Mix (take + kit)', 'm']]
     : r.mode === 'instrument' ? [['orig', 'Your take', 'o'], ...r.options.map((o, i) => ['opt' + (i + 1), `${i + 1}: ${o.label} (${o.how})`, String(i + 1)])]
-    : [['orig', 'Your take', 'o'], ...[1, 2, 3].map((i) => { const a = r.options && r.options[i - 1] && r.options[i - 1].articulation; return ['opt' + i, `Option ${i}` + (a ? ` (${a})` : ''), String(i)]; })];
-  for (const [f, label, k] of btns) if (r.files[f]) { const b = document.createElement('button'); b.className = 'b'; b.dataset.f = f; b.innerHTML = `▶ ${label} <kbd>${k.toUpperCase()}</kbd>`; b.onclick = () => play(f); pr.appendChild(b); }
+    : [['orig', 'Your take', 'o'], ...(r.options || []).map((o, j) => { const i = j + 1, a = o.adjusted_from ? (o.label || '').split(' · ').slice(1).join(' · ') : o.articulation;
+        return ['opt' + i, `Option ${i}` + (a ? ` (${a})` : ''), i <= 9 ? String(i) : '']; })];
+  for (const [f, label, k] of btns) if (r.files[f]) { const b = document.createElement('button'); b.className = 'b'; b.dataset.f = f; b.innerHTML = `▶ ${label}` + (k ? ` <kbd>${k.toUpperCase()}</kbd>` : ''); b.onclick = () => play(f); pr.appendChild(b); }
+  if (r.mode === 'replicate' || r.mode === 'instrument') { const aj = document.createElement('button'); aj.className = 'b'; aj.innerHTML = '🎚 Adjust ▾ <kbd>J</kbd>';
+    aj.title = 'needs more / needs less: brighter, punchier, more reverb… then Refit'; aj.onclick = () => toggleAdjust(); pr.appendChild(aj); }
   const st = document.createElement('span'); st.className = 'mut'; st.innerHTML = '<kbd>Esc</kbd> stop · <kbd>Space</kbd> replay'; pr.appendChild(st);
   { const ad = document.createElement('button'); ad.className = 'b'; ad.style.marginLeft = 'auto'; ad.innerHTML = '＋ Track <kbd>A</kbd>';
     ad.title = 'add the option you last played to the Track tab'; ad.onclick = addToTrack; pr.appendChild(ad); }
   if (!review) { const dx = document.createElement('button'); dx.className = 'b';
     dx.innerHTML = '🗑 Discard take <kbd>X</kbd>'; dx.title = 'messed it up? throw this take away (and any drum corrections made on it); Undo is offered'; dx.onclick = discardTake; pr.appendChild(dx); }
-  $('#result').hidden = false; $('#fb').hidden = false; buildFeedback(); draw();
+  $('#result').hidden = false; $('#fb').hidden = false; buildFeedback(); draw(); buildAdjust(false);
   $('#status').textContent = r.test ? 'Did you sing/beatbox the target right? 1 yes · 2 mostly · 3 I messed up (saves right away) · then T for the next test'
     : 'Listen, then rate: 1 / 2 / 3, tags, Enter to save. R records the next take.';
   play(r.mode === 'melody' ? 'piano_mix' : r.mode === 'rhythm' ? 'kit_mix' : 'orig');
   if (r.mode === 'replicate' || r.mode === 'instrument') $('#status').textContent = 'Play options with 1 / 2 / 3 (the last one you play is your pick), 0 = none fits, tags, Enter to save.';
 }
-function play(f) { stopAudio(); if (!result || !result.files[f]) return; audio = new Audio('/files/renders/' + result.files[f]); audio.play(); lastPlay = f;
+// ------------------------------------------------------------------ adjust: "needs more / needs less" words, then Refit (adjust.py)
+let adjWords = null, adjOpen = false;
+async function buildAdjust(open) {
+  const P = $('#adjpanel'); if (open !== undefined) adjOpen = open;
+  if (!result || !(result.mode === 'replicate' || result.mode === 'instrument') || !adjOpen) { P.hidden = true; return; }
+  if (!adjWords) adjWords = (await fetch('/api/adjectives').then((r) => r.json())).words;
+  const opts = result.options || [], last = lastPlay && lastPlay.startsWith('opt') ? +lastPlay.slice(3) : 1;
+  const canRefit = (k) => result.mode === 'replicate' && opts[k - 1] && opts[k - 1].patch && !opts[k - 1].articulation;
+  P.innerHTML = `<div class="row"><strong>Adjust</strong> <select id="adjopt">${opts.map((o, i) => `<option value="${i + 1}" ${i + 1 === last ? 'selected' : ''}>option ${i + 1}${o.adjusted_from ? ' (' + (o.label || '').split(' · ').slice(1).join(' · ') + ')' : ''}</option>`).join('')}</select>
+      <label id="adjrefitl" title="re-fit the patch to your take inside the limits the words set (otherwise the words just edit the code)"><input type="checkbox" id="adjrefit" checked> refit to my voice</label>
+      <span class="help">tick what it needs, then Refit. The result is added as a new option.</span></div>
+    <table class="adjt" style="width:auto;margin-top:6px"><thead><tr><th>needs less</th><th></th><th>needs more</th></tr></thead><tbody>${adjWords.map((w) =>
+      `<tr><td><label><input type="checkbox" data-k="${w.key}" data-d="-1"> ${w.less}</label></td><td class="h" title="${w.hint}">${w.label}</td><td><label><input type="checkbox" data-k="${w.key}" data-d="1"> ${w.more}</label></td></tr>`).join('')}</tbody></table>
+    <div class="row" style="margin-top:6px"><button class="b" id="adjgo">Refit</button><span id="adjmsg" class="mut"></span></div>`;
+  P.hidden = false;
+  const sync = () => { const k = +$('#adjopt').value, ok = canRefit(k); $('#adjrefit').disabled = !ok; $('#adjrefitl').style.opacity = ok ? 1 : 0.45;
+    $('#adjgo').textContent = ok && $('#adjrefit').checked ? 'Refit' : 'Apply'; };
+  $('#adjopt').onchange = sync; $('#adjrefit').onchange = sync; sync();
+  P.querySelectorAll('input[data-k]').forEach((c) => c.onchange = () => { if (c.checked) P.querySelectorAll(`input[data-k="${c.dataset.k}"]`).forEach((o) => { if (o !== c) o.checked = false; }); });
+  $('#adjgo').onclick = runAdjust;
+}
+function toggleAdjust() { buildAdjust(!adjOpen); }
+async function runAdjust() {
+  const words = {}; document.querySelectorAll('#adjpanel input[data-k]:checked').forEach((c) => { words[c.dataset.k] = +c.dataset.d; });
+  if (!Object.keys(words).length) { $('#adjmsg').textContent = 'tick at least one "less" or "more"'; return; }
+  const k = +$('#adjopt').value, refit = !$('#adjrefit').disabled && $('#adjrefit').checked, t0 = Date.now();
+  const iv = setInterval(() => { $('#adjmsg').textContent = `${refit ? 'refitting to your take' : 'applying'}… ${Math.round((Date.now() - t0) / 1000)} s`; }, 500);
+  let r; try { r = await fetch('/api/adjust', { method: 'POST', body: JSON.stringify({ id: result.id, opt: k, words, refit }) }).then((x) => x.json()); } finally { clearInterval(iv); }
+  if (r.error) { $('#adjmsg').textContent = 'error: ' + r.error; return; }
+  const keep = { verdict, tags: [...tags], note: $('#note').value, closer };
+  show(r); verdict = keep.verdict; tags = new Set(keep.tags); $('#note').value = keep.note; closer = keep.closer; buildFeedback();
+  buildAdjust(true); $('#adjopt').value = r.added; play('opt' + r.added);
+  $('#adjmsg').textContent = `added option ${r.added}: ${(r.options[r.added - 1].label || '').split(' · ').slice(1).join(' · ')} (playing it now)`;
+}
+function play(f) { stopAudio(); if (!result || !result.files[f]) return; audio = new Audio('/files/renders/' + result.files[f]); audio.play().catch(() => {}); lastPlay = f;
   document.querySelectorAll('#playrow button').forEach((b) => b.classList.toggle('on', b.dataset.f === f)); audio.onended = () => document.querySelectorAll('#playrow button').forEach((b) => b.classList.remove('on')); }
 // ------------------------------------------------------------------ track
 let track = null;
@@ -591,7 +629,8 @@ function buildFeedback() {
   for (const [k, label] of TAGS[tab] || []) { const c = document.createElement('button'); c.className = 'chip' + (tags.has(label) ? ' on' : ''); c.innerHTML = `${label} <kbd>${k.toUpperCase()}</kbd>`;
     c.onclick = () => toggleTag(label); t.appendChild(c); }
   const vr = document.querySelector('.verdict');
-  if (tab === 'replicate' || tab === 'instrument') { vr.innerHTML = '<strong>Best option:</strong>' + ['opt1', 'opt2', 'opt3', 'none'].map((v, i) => `<button data-v="${v}" class="${v === 'none' ? 'wrong' : 'right'}">${v === 'none' ? 'None fits <kbd>0</kbd>' : `Option ${i + 1} <kbd>${i + 1}</kbd>`}</button>`).join(''); }
+  if (tab === 'replicate' || tab === 'instrument') { const nopt = result && result.options ? result.options.length : 3;
+    vr.innerHTML = '<strong>Best option:</strong>' + [...Array.from({ length: nopt }, (_, i) => 'opt' + (i + 1)), 'none'].map((v, i) => `<button data-v="${v}" class="${v === 'none' ? 'wrong' : 'right'}">${v === 'none' ? 'None fits <kbd>0</kbd>' : `Option ${i + 1}` + (i < 9 ? ` <kbd>${i + 1}</kbd>` : '')}</button>`).join(''); }
   else if (result && result.test) vr.innerHTML = '<strong>Did <em>you</em> sing/beatbox the target right?</strong><button data-v="right" class="right">Yes <kbd>1</kbd></button><button data-v="mostly" class="mostly">Mostly <kbd>2</kbd></button><button data-v="wrong" class="wrong">I messed up <kbd>3</kbd></button>';
   else vr.innerHTML = '<strong>Transcription is…</strong><button data-v="right" class="right">Right <kbd>1</kbd></button><button data-v="mostly" class="mostly">Mostly <kbd>2</kbd></button><button data-v="wrong" class="wrong">Wrong <kbd>3</kbd></button>';
   document.querySelectorAll('.verdict button').forEach((b) => { b.classList.toggle('on', b.dataset.v === verdict); b.onclick = () => { verdict = b.dataset.v; saved = false; if (verdict.startsWith('opt')) play(verdict); buildFeedback(); if (result && result.test) save(); }; });
@@ -677,7 +716,8 @@ document.addEventListener('keydown', (e) => {
   if (result.mode === 'melody' && k === 'b') return play('piano_b');
   if (result.mode === 'melody' && k === 'v') return play('piano_b_mix');
   if (result.mode === 'melody' && result.alt && !result.test && ['4', '5', '6'].includes(k)) { closer = { 4: 'A', 5: 'same', 6: 'B' }[k]; saved = false; return buildFeedback(); }
-  if ((result.mode === 'replicate' || result.mode === 'instrument') && ['1', '2', '3', '0'].includes(k)) { verdict = k === '0' ? 'none' : 'opt' + k; saved = false; if (k !== '0') play('opt' + k); else stopAudio(); return buildFeedback(); }
+  if ((result.mode === 'replicate' || result.mode === 'instrument') && k === 'j') { e.preventDefault(); return toggleAdjust(); }
+  if ((result.mode === 'replicate' || result.mode === 'instrument') && /^[0-9]$/.test(k) && (k === '0' || +k <= (result.options || []).length)) { verdict = k === '0' ? 'none' : 'opt' + k; saved = false; if (k !== '0') play('opt' + k); else stopAudio(); return buildFeedback(); }
   if (k === '1' || k === '2' || k === '3') { verdict = ['right', 'mostly', 'wrong'][+k - 1]; saved = false; buildFeedback();
     if (result.test) save();   // sing-back: the self-check is all that's needed, so one key saves
     return; }

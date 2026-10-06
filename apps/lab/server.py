@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, '/mnt/data/Auralize/ext/render-poc')
 import analysis as A          # noqa: E402
 import instruments as I       # noqa: E402
+import adjust as ADJ          # noqa: E402
 import fastfit as F           # noqa: E402
 
 LAB = os.environ.get('AURALIZE_LAB', '/mnt/data/Auralize/lab')
@@ -274,6 +275,8 @@ def auto_octave(l):
 def apply_layer_edits(l):
     """The layer's code with its octave and articulation settings applied (both idempotent)."""
     code = l['code']
+    for w in l.get('adjust') or []:   # the Studio's quick adjustments (adjust.py), in the order they were made
+        code, _ = ADJ.quick(code, w)
     if l.get('kind') == 'line':
         code = set_octave(code, int(l.get('octave') or 0))
         if l.get('artic_ok') and l.get('artic'):
@@ -281,6 +284,34 @@ def apply_layer_edits(l):
             code = set_artic(code, [n for n in r.get('notes', []) if n.get('midi') is not None and 's0' in n], int(r.get('bars') or 1),
                              l['artic'], float(l.get('porta') or 0.08))
     return code
+
+
+def clean_words(w):
+    return {k: (1 if int(v) > 0 else -1) for k, v in (w or {}).items() if k in ADJ.WORD_KEYS and int(v) != 0}
+
+
+def adjust_take(tid, k, words, refit):
+    """Adjust option k of a take by words; the result is saved as a new option (opt N) of the same take. Replicate
+    options with a saved patch are refitted to the voice inside the words' limits; anything else is a code edit."""
+    res = json.load(open(f'{LAB}/takes/{tid}.json')); words = clean_words(words)
+    if not words: raise ValueError('pick at least one "more" or "less"')
+    if not 1 <= k <= len(res.get('options') or []): raise ValueError('no such option')
+    if res['mode'] == 'replicate':
+        y, sr = sf.read(f'{LAB}/takes/{tid}.wav', always_2d=True); x = y.mean(1)
+        if sr != 48000: x = resample_poly(x, 48000, sr)
+        prof = json.load(open(PROFILE)) if (res.get('opts') or {}).get('profile') and os.path.exists(PROFILE) else None
+        o = A.adjust_option(x, res, k, words, scorer(), renderer(), prof, refit=refit)
+    else:   # instrument (or other) options: the words edit the code
+        base = res['options'][k - 1]; code, _ = ADJ.quick(base['code'], words)
+        yy = renderer().render([code], res['cps'], 1.0, cycles=res['cycles'])[0]
+        o = dict(base, code=code, y=yy, adjusted_from=k, words=words, how='quick', label=f"{base.get('label') or f'option {k}'} · {ADJ.summary(words)}")
+    n = len(res['options']) + 1
+    if len(o['y']):
+        norm_write(f'{LAB}/renders/{tid}_opt{n}.wav', o['y']); res.setdefault('files', {})[f'opt{n}'] = f'{tid}_opt{n}.wav'
+    del o['y']
+    res['options'].append(o); res.setdefault('codes', {})[o.get('label') or f'option {n}'] = o['code']
+    json.dump(res, open(f'{LAB}/takes/{tid}.json', 'w'), indent=1, default=float)
+    return res, n
 
 
 def track_code(t):
@@ -367,6 +398,8 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, t)
         if p == '/api/track':
             t = load_track(); return self._send(200, dict(t, code=track_code(t)))
+        if p == '/api/adjectives':   # "needs more / needs less" words for adjusting a sound (adjust.py)
+            return self._send(200, dict(words=[dict(key=k, label=l, less=a, more=b, hint=h) for k, l, a, b, h in ADJ.WORDS]))
         if p == '/api/instruments':
             calibs = I.load_calibrations(LAB)
             ps = [dict(p, calibrated=p['name'] in calibs) for p in I.presets()]
@@ -440,6 +473,32 @@ class H(BaseHTTPRequestHandler):
                 res.setdefault('files', {}).update(files); res.setdefault('codes', {})['corrected piano'] = codes['piano']
                 json.dump(res, open(f'{LAB}/takes/{tid}.json', 'w'), indent=1, default=float)
                 return self._send(200, dict(files=files, code=codes['piano']))
+            if u.path == '/api/adjust':   # a take's option adjusted by words -> a new option (refit to the voice, or a code edit)
+                r = json.loads(body); tid = r['id']; assert SAFE.match(tid)
+                with LOCK:
+                    res, n = adjust_take(tid, int(r.get('opt', 1)), r.get('words') or {}, bool(r.get('refit', True)))
+                return self._send(200, dict(res, added=n))
+            if u.path == '/api/layer_adjust':   # Studio: words on one layer (my-sound layers refit; others: code edits kept on the layer)
+                r = json.loads(body); t = load_track()
+                l = next((x for x in t['layers'] if x['id'] == r.get('id')), None)
+                if not l: return self._send(404, dict(error='no such layer'))
+                words = clean_words(r.get('words') or {})
+                if r.get('reset'):
+                    l['adjust'] = []
+                elif words and r.get('refit', True) and l.get('mode') == 'replicate':
+                    with LOCK:
+                        res, n = adjust_take(l['take'], int((l.get('which') or 'opt1')[3:] or 1), words, True)
+                    new = layer_from_take(l['take'], f'opt{n}')
+                    for k_ in ('gain', 'mute', 'solo', 'octave', 'artic', 'porta', 'label', 'octave_manual', 'line_takes'):
+                        if k_ in l: new[k_] = l[k_]
+                    new['base_code'] = new['code']; new['code'] = apply_layer_edits(new)
+                    t['layers'] = [new if x is l else x for x in t['layers']]
+                elif words:
+                    l['adjust'] = (l.get('adjust') or []) + [words]
+                l.setdefault('base_code', l['code'])
+                for x in t['layers']:
+                    if x is l or x.get('id') == l.get('id'): x['code'] = apply_layer_edits(dict(x, code=x.get('base_code', x['code'])))
+                save_track(t); return self._send(200, dict(t, code=track_code(t)))
             if u.path == '/api/track_add':
                 r = json.loads(body); assert SAFE.match(r['id'])
                 t = load_track(); l = layer_from_take(r['id'], r.get('which'))

@@ -1,0 +1,289 @@
+"""Adjectives for adjusting a fitted sound (owner, 2026-10-06: "needs more ___ / needs less ___ ... click refit").
+
+Every word moves fixed aspects of the synth in a fixed direction, deterministically:
+  quick  : a code edit (any layer, also instrument presets and older takes), e.g. brighter = filter cutoff x2
+  refit  : the same words as limits on the fitted patch's parameters (brighter = cutoff >= 1.6x the fitted value);
+           a short search then re-fits everything else to the voice inside those limits (replicate_lines.refit_excerpt)
+"""
+import re
+
+# key, row label, "less" label, "more" label, what it changes (shown as a hint)
+WORDS = [
+    ('bright', 'Brightness', 'darker', 'brighter', 'filter cutoff, filter sweep'),
+    ('warm', 'Warmth', 'colder / thinner', 'warmer', 'softer top end, less resonance and grit'),
+    ('punch', 'Punch', 'softer attack', 'punchier', 'attack time, decay, filter snap'),
+    ('sustain', 'Sustain', 'shorter / plucky', 'longer notes', 'sustain level, decay, release'),
+    ('squelch', 'Squelch', 'less resonant', 'more resonant / wah', 'filter resonance and sweep'),
+    ('grit', 'Grit', 'cleaner', 'grittier / crunchy', 'distortion, bit-crush'),
+    ('buzz', 'Buzz', 'smoother', 'buzzier', 'wave shape (triangle / saw), FM'),
+    ('wobble', 'Wobble', 'steadier', 'more vibrato', 'vibrato depth'),
+    ('space', 'Space', 'drier', 'more reverb', 'reverb amount'),
+    ('echo', 'Echo', 'less echo', 'more echo', 'delay amount and feedback'),
+    ('swoop', 'Swoop', 'less scoop', 'more scoop', 'pitch envelope at the start of notes'),
+    ('air', 'Air', 'less breath', 'more breath', 'noise in the tone'),
+    ('glide', 'Glide', 'no glide', 'more glide', 'portamento between touching notes'),
+]
+WORD_KEYS = [w[0] for w in WORDS]
+LIMITS = dict(lpf=(60, 18000), hpf=(20, 4000), attack=(0.001, 2), decay=(0.005, 4), sustain=(0, 1), release=(0.005, 3),
+              lpq=(0, 20), lpenv=(-8, 8), lpdecay=(0.005, 2), vib=(0.5, 12), vibmod=(0, 2), fm=(0, 10), noise=(0, 0.5),
+              distort=(0, 3), crush=(2, 16), room=(0, 0.95), delay=(0, 0.9), delayfeedback=(0, 0.85), delaytime=(0.03, 1),
+              penv=(-36, 36), pdecay=(0.001, 2))
+NUM = re.compile(r'(?<![@\w.])-?\d+(?:\.\d+)?(?:e-?\d+)?')
+
+
+def fmt(v):
+    v = float(v)
+    return f'{v:.0f}' if abs(v) >= 100 else f'{v:.3g}'
+
+
+def _ctrl(name):
+    return re.compile(r'\.' + name + r'\((?P<arg>"[^"]*"|[^()"]*)\)')
+
+
+def get(code, name):
+    m = _ctrl(name).search(code)
+    if not m: return None
+    a = m.group('arg')
+    if a.startswith('"'):
+        xs = [float(x) for x in NUM.findall(a)]
+        return max(xs, key=abs) if xs else None
+    try: return float(a)
+    except ValueError: return None
+
+
+def _clamp(name, x):
+    lo, hi = LIMITS.get(name, (-1e9, 1e9))
+    return min(hi, max(lo, x))
+
+
+def scale(code, name, fn):
+    """Apply fn to every number of every .name(...) argument (a number or a mini-notation pattern: weights after @ and
+    note names are left alone)."""
+    def rep(m):
+        a = m.group('arg')
+        if a.startswith('"'):
+            a = NUM.sub(lambda n: fmt(_clamp(name, fn(float(n.group(0))))), a)
+        else:
+            try: a = fmt(_clamp(name, fn(float(a))))
+            except ValueError: pass
+        return f'.{name}({a})'
+    return _ctrl(name).sub(rep, code)
+
+
+def remove(code, *names):
+    for n in names: code = _ctrl(n).sub('', code)
+    return code
+
+
+def _note_line(lines):
+    return next((i for i, l in enumerate(lines) if 'note(' in l), None)
+
+
+def add_tone(code, chain):
+    """Append controls to the tone (note) line's chain, before a trailing comma of a stack."""
+    lines = code.split('\n'); i = _note_line(lines)
+    if i is None: return code
+    l = lines[i].rstrip(); comma = l.endswith(',')
+    lines[i] = (l[:-1] if comma else l) + chain + (',' if comma else '')
+    return '\n'.join(lines)
+
+
+def add_end(code, chain):
+    """Append to the whole expression (a stack or a single chain): effects."""
+    return code.rstrip() + chain
+
+
+def has(code, name):
+    return bool(_ctrl(name).search(code))
+
+
+def is_synth(code):
+    return bool(re.search(r'\.s\("(sine|triangle|square|sawtooth)"\)', code))
+
+
+def _bars(code):
+    m = re.search(r'\.portamento\([^,()]*,\s*(\d+)\)', code)
+    if m: return int(m.group(1))
+    m = re.search(r'note\("<(.*?)>"\)', code)
+    return max(1, len(re.findall(r'\[', m.group(1)))) if m else 1
+
+
+def quick(code, words):
+    """words: {key: +1 (more) / -1 (less)}. Returns (new code, [what changed])."""
+    did = []
+    synth = is_synth(code)
+    for key in WORD_KEYS:
+        d = words.get(key)
+        if not d: continue
+        before = code
+        if key == 'bright':
+            if has(code, 'lpf'): code = scale(code, 'lpf', lambda x: x * (2.0 if d > 0 else 0.5))
+            elif d < 0: code = add_tone(code, '.lpf(2000)')
+            if has(code, 'lpenv') and d > 0: code = scale(code, 'lpenv', lambda x: x * 1.3)
+        elif key == 'warm':
+            if d > 0:
+                code = scale(code, 'lpf', lambda x: x * 0.75) if has(code, 'lpf') else add_tone(code, '.lpf(3500)')
+                code = scale(code, 'lpq', lambda x: x * 0.5); code = scale(code, 'distort', lambda x: x * 0.5)
+                code = remove(code, 'crush'); code = scale(code, 'noise', lambda x: x * 0.5); code = scale(code, 'fm', lambda x: x * 0.7)
+            else:
+                code = scale(code, 'lpf', lambda x: x * 1.35)
+                code = scale(code, 'hpf', lambda x: x * 1.5) if has(code, 'hpf') else add_tone(code, '.hpf(180)')
+        elif key == 'punch':
+            if d > 0:
+                code = scale(code, 'attack', lambda x: x * 0.4); code = scale(code, 'decay', lambda x: x * 0.7)
+                if has(code, 'lpenv'): code = scale(code, 'lpenv', lambda x: max(1.5, x * 1.5))
+                elif synth: code = add_tone(code, '.lpenv(2).lpattack(0.002).lpdecay(0.12).lpsustain(0.3)')
+            else:
+                code = scale(code, 'attack', lambda x: max(0.03, x * 3)) if has(code, 'attack') else add_tone(code, '.attack(0.04)')
+                code = scale(code, 'lpenv', lambda x: x * 0.5)
+        elif key == 'sustain':
+            if d > 0:
+                code = scale(code, 'sustain', lambda x: min(1.0, x * 1.5 + 0.15)); code = scale(code, 'decay', lambda x: x * 1.5)
+                code = scale(code, 'release', lambda x: x * 2) if has(code, 'release') else add_tone(code, '.release(0.4)')
+            else:
+                code = scale(code, 'sustain', lambda x: x * 0.35) if has(code, 'sustain') else add_tone(code, '.decay(0.2).sustain(0.2)')
+                code = scale(code, 'decay', lambda x: x * 0.6); code = scale(code, 'release', lambda x: x * 0.5)
+        elif key == 'squelch':
+            if d > 0:
+                if has(code, 'lpq'): code = scale(code, 'lpq', lambda x: max(6.0, x * 1.6))
+                elif has(code, 'lpf'): code = add_tone(code, '.lpq(8)')
+                if has(code, 'lpenv'): code = scale(code, 'lpenv', lambda x: x * 1.5)
+                elif has(code, 'lpf'): code = add_tone(code, '.lpenv(2).lpattack(0.005).lpdecay(0.2).lpsustain(0.2)')
+            else:
+                code = scale(code, 'lpq', lambda x: x * 0.4); code = scale(code, 'lpenv', lambda x: x * 0.5)
+        elif key == 'grit':
+            if d > 0:
+                code = scale(code, 'distort', lambda x: max(0.5, x * 1.6)) if has(code, 'distort') else add_end(code, '.distort(0.5)')
+                code = scale(code, 'crush', lambda x: max(3, x * 0.75)) if has(code, 'crush') else add_end(code, '.crush(12)')
+            else:
+                g = get(code, 'distort')
+                code = remove(code, 'distort') if g is None or g * 0.3 < 0.05 else scale(code, 'distort', lambda x: x * 0.3)
+                code = remove(code, 'crush')
+        elif key == 'buzz':
+            if d > 0:
+                if re.search(r'\.s\("(sine|triangle)"\)', code): code = re.sub(r'\.s\("(sine|triangle)"\)', '.s("sawtooth")', code)
+                elif has(code, 'fm'): code = scale(code, 'fm', lambda x: max(1.0, x * 1.6))
+                elif synth: code = add_tone(code, '.fm(1.5).fmh(2).fmdecay(1).fmsustain(0.7)')
+            else:
+                if re.search(r'\.s\("(sawtooth|square)"\)', code): code = re.sub(r'\.s\("(sawtooth|square)"\)', '.s("triangle")', code)
+                g = get(code, 'fm')
+                if g is not None:
+                    code = remove(code, 'fm', 'fmh', 'fmdecay', 'fmsustain', 'fmattack') if g * 0.4 < 0.05 else scale(code, 'fm', lambda x: x * 0.4)
+        elif key == 'wobble':
+            if d > 0:
+                code = scale(code, 'vibmod', lambda x: max(0.15, x * 2)) if has(code, 'vibmod') else add_tone(code, '.vib(5.5).vibmod(0.2)')
+            else:
+                code = remove(code, 'vib', 'vibmod')
+        elif key == 'space':
+            if d > 0: code = scale(code, 'room', lambda x: x + 0.25) if has(code, 'room') else add_end(code, '.room(0.35)')
+            else:
+                g = get(code, 'room')
+                if g is not None: code = remove(code, 'room', 'size', 'roomsize') if g * 0.4 < 0.02 else scale(code, 'room', lambda x: x * 0.4)
+        elif key == 'echo':
+            if d > 0:
+                if has(code, 'delay'):
+                    code = scale(code, 'delay', lambda x: x + 0.2); code = scale(code, 'delayfeedback', lambda x: x + 0.1)
+                else: code = add_end(code, '.delay(0.3).delaytime(0.25).delayfeedback(0.35)')
+            else:
+                g = get(code, 'delay')
+                if g is not None:
+                    code = remove(code, 'delay', 'delaytime', 'delayfeedback') if g * 0.4 < 0.02 else scale(code, 'delay', lambda x: x * 0.4)
+        elif key == 'swoop':
+            if d > 0:
+                code = scale(code, 'penv', lambda x: x * 1.6) if has(code, 'penv') else add_tone(code, '.penv(-4).panchor(0).psustain(0).pattack(0.002).pdecay(0.08)')
+            else:
+                g = get(code, 'penv')
+                if g is not None:
+                    code = remove(code, 'penv', 'panchor', 'psustain', 'pattack', 'pdecay') if abs(g) * 0.4 < 0.3 else scale(code, 'penv', lambda x: x * 0.4)
+        elif key == 'air':
+            if d > 0: code = scale(code, 'noise', lambda x: max(0.06, x * 1.8)) if has(code, 'noise') else (add_tone(code, '.noise(0.08)') if synth else code)
+            else: code = remove(code, 'noise')
+        elif key == 'glide':
+            if d > 0:
+                if has(code, 'portamento'):
+                    code = re.sub(r'\.portamento\(([0-9.e-]+)', lambda m: f'.portamento({fmt(min(0.4, float(m.group(1)) * 1.6))}', code)
+                elif synth:
+                    code = re.sub(r'(note\("[^"]*"\))', lambda m: m.group(1) + f'.portamento(0.1, {_bars(code)})', code, count=1)
+            else:
+                code = re.sub(r'\.glide\("[^"]*"\)', '', code); code = re.sub(r'\.portamento\([^)]*\)', '', code)
+        if code != before:
+            w = WORDS[WORD_KEYS.index(key)]; did.append(w[3] if d > 0 else w[2])
+    return code, did
+
+
+def summary(words):
+    """'brighter, less reverb' for labels."""
+    out = []
+    for key in WORD_KEYS:
+        d = words.get(key)
+        if d: w = WORDS[WORD_KEYS.index(key)]; out.append(w[3] if d > 0 else w[2])
+    return ', '.join(out)
+
+
+# ---- refit: the words as limits on the patch's parameters (synthtpl names) --------------------------------------
+REFIT_POST = {'swoop', 'glide'}
+FX_RANGE = dict(dist=(0, 2), crush=(2, 16), room=(0, 0.9), delay=(0, 0.7), dtime=(0.03, 0.5), dfb=(0, 0.8))   # synthtpl.FX   # not fit parameters in line mode: applied as a code edit after the refit
+
+
+def refit_limits(st, v, words):
+    """Returns (structure changes, parameter ranges, simplification toggles to protect, words left for a code edit)."""
+    kw, R, protect = {}, {}, []
+    def rng(name, lo, hi):
+        """Limit a parameter to [lo, hi] inside its own range; a request beyond the range end pins it to that end."""
+        if name not in st.index and not (st.fx or kw.get('fx')): return
+        lo0, hi0 = (st.ranges.get(name) or next(((p.lo, p.hi) for p in st.params if p.name == name), FX_RANGE.get(name, (lo, hi))))
+        lo, hi = min(max(lo0, lo), hi0), max(min(hi0, hi), lo0)
+        if lo > hi: hi = lo   # a "more" request above its own cap: the lower bound wins
+        span = 0.03 * (hi0 - lo0)
+        if hi - lo < 1e-9:
+            lo, hi = (hi0 - span, hi0) if lo >= hi0 else (lo0, lo0 + span) if hi <= lo0 else (lo, min(hi0, lo + span))
+        R[name] = (lo, hi)
+    g = lambda k, d=0.0: float(v.get(k, d))
+    cut_floor = (st.ranges.get('cut') or (60, 18000))[0]
+    for key in WORD_KEYS:
+        d = words.get(key)
+        if not d or key in REFIT_POST: continue
+        if key == 'bright':
+            rng('cut', g('cut', 2000) * 1.6, 18000) if d > 0 else rng('cut', cut_floor, max(cut_floor * 1.05, g('cut', 2000) / 1.6))
+        elif key == 'warm':
+            if d > 0: rng('cut', cut_floor, max(cut_floor * 1.05, g('cut', 2000) * 0.8)); rng('lpq', 0, g('lpq') * 0.6 + 0.01); rng('fm', 0, g('fm') * 0.7 + 0.01)
+            else: rng('cut', g('cut', 2000) * 1.25, 18000)
+        elif key == 'punch':
+            if d > 0: rng('att', 0.001, max(0.0015, g('att', 0.01) * 0.5)); rng('lpenv', max(1.0, g('lpenv')), 6); protect.append('no filter env')
+            else: rng('att', max(0.02, g('att', 0.01) * 2.5), 0.5)
+        elif key == 'sustain':
+            if d > 0: rng('sus', min(0.95, g('sus', 0.5) + 0.2), 1); rng('rel', min(0.9, g('rel', 0.1) * 1.8), 1)
+            else: rng('sus', 0, g('sus', 0.5) * 0.4 + 0.01); rng('dec', 0.005, max(0.01, g('dec', 0.2) * 0.6))
+        elif key == 'squelch':
+            if d > 0: rng('lpq', max(4.0, g('lpq') * 1.5), 15); rng('lpenv', max(1.0, g('lpenv')), 6); protect += ['no resonance', 'no filter env']
+            else: rng('lpq', 0, g('lpq') * 0.5 + 0.01)
+        elif key == 'grit':
+            kw['fx'] = True
+            if d > 0: rng('dist', max(0.4, g('dist') * 1.5), 2); protect.append('no distort')
+            else: rng('dist', 0, g('dist') * 0.3 + 1e-3); rng('crush', 15, 16)
+        elif key == 'buzz':
+            if d > 0:
+                if st.wave in ('sine', 'triangle'): kw['wave'] = 'sawtooth'
+                rng('fm', max(0.8, g('fm') * 1.5), 10); protect.append('no FM')
+            else:
+                if st.wave in ('sawtooth', 'square'): kw['wave'] = 'triangle'
+                rng('fm', 0, g('fm') * 0.4 + 1e-3)
+        elif key == 'wobble':
+            if d > 0: rng('vibmod', max(0.15, g('vibmod') * 1.8), 2); rng('vib', 4, 7.5); protect.append('no vibrato')
+            else: rng('vibmod', 0, g('vibmod') * 0.3 + 1e-3)
+        elif key == 'space':
+            kw['fx'] = True
+            if d > 0: rng('room', max(0.3, g('room') + 0.2), 0.9); protect.append('no room')
+            else: rng('room', 0, g('room') * 0.4 + 1e-3)
+        elif key == 'echo':
+            kw['fx'] = True
+            if d > 0: rng('delay', max(0.25, g('delay') + 0.15), 0.7); rng('dfb', 0.2, 0.8); protect.append('no delay')
+            else: rng('delay', 0, g('delay') * 0.4 + 1e-3)
+        elif key == 'air':
+            if d > 0: rng('nz', max(0.04, g('nz')), 0.3); protect.append('no osc noise')
+            else: rng('nz', 0, 1e-4)
+    if kw.get('fx') and not st.fx:   # effects switched on for this refit: the ones nobody asked for stay off
+        for name, off in (('dist', (0.0, 0.02)), ('crush', (15.5, 16.0)), ('room', (0.0, 0.01)), ('delay', (0.0, 0.01))):
+            R.setdefault(name, off)
+    post = {k: d for k, d in words.items() if k in REFIT_POST and d}
+    return kw, R, protect, post
