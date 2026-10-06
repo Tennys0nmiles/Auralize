@@ -234,7 +234,7 @@ function show(r) {
   $('#rmeta').textContent = `${r.grid ? `${r.bpm} BPM · ${r.bars} bar${r.bars > 1 ? 's' : ''}` : 'free timing'} · analysis ${r.analysis_s}s · render ${r.render_s}s · ${r.id}`;
   $('#code').textContent = Object.entries(r.codes).map(([k, v]) => `// ${k}\n${v}`).join('\n\n');
   const pr = $('#playrow'); pr.innerHTML = '';
-  const btns = r.mode === 'melody' ? [['target', 'Target', 'g'], ['orig', 'Your take', 'o'], ['piano', 'A piano', 'p'], ['piano_mix', 'A + take', 'm'], ['piano_b', 'B piano', 'b'], ['piano_b_mix', 'B + take', 'v'], ['synth', 'A plain synth', 's']]
+  const btns = r.mode === 'melody' ? [['target', 'Target', 'g'], ['orig', 'Your take', 'o'], ['piano', 'A piano', 'p'], ['piano_mix', 'A + take', 'm'], ['piano_b', 'B piano', 'b'], ['piano_b_mix', 'B + take', 'v'], ['synth', 'A plain synth (with slides)', 's']]
     : r.mode === 'rhythm' ? [['target', 'Target', 'g'], ['orig', 'Your take', 'o'], ['kit', 'Drum kit', 'p'], ['kit_mix', 'Mix (take + kit)', 'm']]
     : [['orig', 'Your take', 'o'], ['opt1', 'Option 1', '1'], ['opt2', 'Option 2', '2'], ['opt3', 'Option 3', '3']];
   for (const [f, label, k] of btns) if (r.files[f]) { const b = document.createElement('button'); b.className = 'b'; b.dataset.f = f; b.innerHTML = `▶ ${label} <kbd>${k.toUpperCase()}</kbd>`; b.onclick = () => play(f); pr.appendChild(b); }
@@ -268,6 +268,12 @@ function draw() {
     for (const n of r.notes) { const a = step ? n.s0 * step : n.t0, b = step ? n.s1 * step : n.t1; g.fillStyle = css('--note'); g.globalAlpha = 0.75;
       g.fillRect(X(a), Y(n.midi) - rowH / 2, Math.max(3, X(b) - X(a) - 2), rowH); g.globalAlpha = 1; g.fillStyle = css('--fg');
       g.fillText(NAMES[((n.midi % 12) + 12) % 12] + (Math.floor(n.midi / 12) - 1), X(a) + 2, Y(n.midi) - rowH / 2 - 3); }
+    // flutter ("krrr"): a zigzag over the note
+    r.notes.forEach((n) => { if (!n.trill) return; const a = step ? n.s0 * step : n.t0, b = step ? n.s1 * step : n.t1, y0 = Y(n.midi) - rowH; g.strokeStyle = css('--acc2'); g.lineWidth = 1.5 * devicePixelRatio;
+      g.beginPath(); for (let x = X(a), k = 0; x < X(b); x += 5 * devicePixelRatio, k++) { k ? g.lineTo(x, y0 + (k % 2 ? -4 : 0) * devicePixelRatio) : g.moveTo(x, y0); } g.stroke(); });
+    // legato slides: a line from the previous note into the slid one
+    r.notes.forEach((n, i) => { if (!n.slide || !i) return; const p = r.notes[i - 1], a = step ? n.s0 * step : n.t0;
+      g.strokeStyle = css('--note'); g.lineWidth = 3 * devicePixelRatio; g.beginPath(); g.moveTo(X(a) - 2, Y(p.midi)); g.lineTo(X(a + (n.slide || 0.1)), Y(n.midi)); g.stroke(); });
     if (r.test && step) { g.setLineDash([5 * devicePixelRatio, 4 * devicePixelRatio]); g.strokeStyle = css('--mut'); g.lineWidth = 1.5 * devicePixelRatio;
       for (const n of r.test.target) { const m = n.midi - (r.test.A ? r.test.A.octave : 0); g.strokeRect(X(n.s0 * step) - 2, Y(m) - rowH / 2 - 3, X(n.s1 * step) - X(n.s0 * step), rowH + 6); }
       g.setLineDash([]); }

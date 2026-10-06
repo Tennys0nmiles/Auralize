@@ -82,6 +82,16 @@ def some_segments(xw, sr=48000):
         os.unlink(path)
 
 
+def pyin_adaptive(y16, hop=256):
+    """pYIN up to ~1050 Hz; if a quarter of the voiced frames sit near that ceiling (a whistle), again up to
+    PITCH_FMAX (2.1 kHz). A fixed 2.1 kHz ceiling made breath noise ("krrr") read as a high pitched note."""
+    import librosa
+    f0, v, _ = librosa.pyin(y16, fmin=60, fmax=1050, sr=16000, frame_length=1024, hop_length=hop)
+    if np.any(v) and np.mean(f0[v] > 880) >= 0.25 and PITCH_FMAX > 1050:
+        f0, v, _ = librosa.pyin(y16, fmin=60, fmax=PITCH_FMAX, sr=16000, frame_length=1024, hop_length=hop)
+    return np.where(v, f0, np.nan), v
+
+
 def swift_f0(y16, thr=0.5, fmin=60, fmax=None):
     """SwiftF0 on 16 kHz audio -> (f0 Hz with NaN where unvoiced, voiced mask) on a 256-sample (16 ms) hop."""
     global _SWIFT
@@ -106,9 +116,7 @@ def line_events(xw, sr, bpm, bars, offset, extra_onsets=None, segments=None):
     if pt == 'swift':  # SwiftF0 (MIT, ~400 kB ONNX): best voicing/pitch accuracy in the session-2 f0 benchmark, ~100x faster than pYIN
         f0, voiced = swift_f0(y16, float(os.environ.get('SWIFT_THR', 0.5)))
     elif pt == 'pyin':  # probabilistic YIN: fewer octave/pitch errors on hums
-        import librosa
-        f0, voiced, _ = librosa.pyin(y16, fmin=60, fmax=PITCH_FMAX, sr=16000, frame_length=1024, hop_length=256)
-        f0 = np.where(voiced, f0, np.nan)
+        f0, voiced = pyin_adaptive(y16)
     else:
         f0, voiced = F.yin_f0(y16, 16000, thresh=0.25)  # lenient: low breathy 'dum's still get a pitch
     st = T.octave_fix(12 * np.log2(np.where(voiced, f0, np.nan) / 440) + 69)
@@ -144,15 +152,15 @@ def line_events(xw, sr, bpm, bars, offset, extra_onsets=None, segments=None):
                     p_['t1'] = e['t1']; continue
                 out.append(e)
             events = out
-        # the same note twice with no re-articulation between (no loudness dip >= SEG_DIP dB, default 3) is one held note: the model
+        # the same note twice with no re-articulation between (no loudness dip >= SEG_DIP dB, default 6) is one held note: the model
         # sometimes splits a wavering held note into copies (owner, 2026-10-05); "da da" has a consonant dip and stays split
-        dipdb = float(os.environ.get('SEG_DIP', 3))   # 3 dB: HumTrans held-out sequence 0.723 -> 0.756; Molina COnP 0.756 -> 0.734 (9 dB: 0.765 / 0.70)
+        dipdb = float(os.environ.get('SEG_DIP', 6))   # 6 dB (owner's wavering held note dipped ~3-5 dB; 'da' consonants dip > 10): HumTrans held-out seq 0.723 -> ~0.765, Molina COnP 0.756 -> ~0.71
         if dipdb > 0 and events:
             out = [events[0]]
             for e in events[1:]:
                 p_ = out[-1]
                 if e['midi'] == p_['midi'] and e['t0'] - p_['t1'] < 0.04:
-                    i0, ib, i1 = (int((q + offset) * sr / lh) for q in (p_['t0'], e['t0'], e['t1']))
+                    i0, ib, i1 = (min(len(ldb), max(0, int((q + offset) * sr / lh))) for q in (p_['t0'], e['t0'], e['t1']))
                     sa, sb, gp = ldb[i0:ib], ldb[ib:i1], ldb[max(i0, ib - 8):ib + 8]
                     if len(sa) and len(sb) and len(gp) and min(sa.max(), sb.max()) - gp.min() < dipdb:
                         p_['t1'] = e['t1']; continue
@@ -276,6 +284,10 @@ def line_events(xw, sr, bpm, bars, offset, extra_onsets=None, segments=None):
             end = a + (np.argmax(seg < seg.max() - 25) if np.any(seg < seg.max() - 25) else len(seg)) * lh / sr
             events.append(dict(midi=None, t0=a - offset, t1=min(b, end) - offset))
         kind = 'hits'
+    if kind == 'notes' and os.environ.get('SLIDES', '1') == '1':
+        mark_slides(events, st, t, ldb, lh, sr, offset)
+    if os.environ.get('TRILLS', '1') == '1':
+        mark_trills(events, xw, sr, offset)
     # the end of a recording: a short lower note right after the last one is the voice falling off, not a note
     if kind == 'notes' and len(events) >= 2 and os.environ.get('FALLOFF', '1') == '1':
         a_, b_ = events[-2], events[-1]
@@ -285,6 +297,80 @@ def line_events(xw, sr, bpm, bars, offset, extra_onsets=None, segments=None):
     if bpm:  # quantise to 16ths: Viterbi with a metrical prior + IOI consistency + phase search (rquant)
         events = grid_events(events, bpm, bars)
     return kind, events, vfrac
+
+
+def mark_slides(events, st, t, ldb, lh, sr, offset):
+    """Legato slides (owner, 2026-10-05: "should have been a legato slide, not discrete steps"): a change to another
+    note with the voice sounding throughout (no voicing gap), no re-articulation (loudness dip < 6 dB) and a gradual
+    pitch transition (>= 3 frames, ~48 ms, between the two pitches). Sets e['slide'] = glide time (s) on the second note."""
+    hop = float(t[1] - t[0]) if len(t) > 1 else 0.016
+    for a, b in zip(events, events[1:]):
+        if a.get('midi') is None or b.get('midi') is None or a['midi'] == b['midi'] or b['t0'] - a['t1'] > 0.04: continue
+        tb = b['t0'] + offset
+        sel = (t >= tb - 0.15) & (t <= tb + 0.15); seg = st[sel]
+        if len(seg) < 5 or np.isnan(seg).sum() > 2: continue
+        lo_, hi_ = sorted([a.get('midi_raw', a['midi']), b.get('midi_raw', b['midi'])])
+        step_st = abs(a['midi'] - b['midi'])   # the written interval (raw medians can sit closer than a semitone)
+        mid = int(np.sum((seg > lo_ + 0.3) & (seg < hi_ - 0.3)))
+        n_ = len(ldb)
+        ia, ib, i1 = (min(n_, max(0, int(q * sr / lh))) for q in (a['t0'] + offset, tb, b['t1'] + offset))
+        if not (ia < ib < i1): continue   # (a note can start before the window, e.g. during the count-in)
+        dip = min(ldb[ia:ib].max(), ldb[ib:i1].max()) - ldb[max(ia, ib - 8):ib + 8].min()
+        if dip > 6: continue
+        if mid >= 3:
+            b['slide'] = round(float(min(0.4, max(0.05, mid * hop))), 3)
+        elif step_st <= 2 and min(a['t1'] - a['t0'], b['t1'] - b['t0']) < 0.25:
+            # a quick run of small connected steps (a scoop through semitones): too fast to show frames in between
+            b['slide'] = round(float(min(0.08, (b['t1'] - b['t0']) / 2)), 3)
+
+
+def mark_trills(events, xw, sr, offset, lo=12.0, hi=45.0):
+    """Fast flutter inside a note ("krrr" machine gun, rolled r, fast wobble; owner 2026-10-05): a strong peak at
+    12-45 Hz in the note's loudness envelope (>= 4x the band median, >= 6 dB peak-to-peak), measured on a 5 ms
+    envelope (the 20 ms one used for onsets halves a 30 Hz flutter). Sets e['trill'] = rate (Hz)."""
+    fl, h = int(0.005 * sr), int(0.0025 * sr); fs = sr / h
+    for e in events:
+        a0, a1 = max(0, int((e['t0'] + offset) * sr)), min(len(xw), int((e['t1'] + offset) * sr))
+        if a1 - a0 < int(0.15 * sr): continue
+        seg = xw[a0:a1]
+        env = np.array([np.mean(seg[i:i + fl] ** 2) for i in range(0, len(seg) - fl, h)]) + 1e-12
+        db = 10 * np.log10(env / env.max())
+        k = max(3, int(0.06 * fs)); sm = np.convolve(db, np.ones(k) / k, mode='same'); d = np.clip((db - sm)[k:-k], -30, 30)
+        if len(d) < 32: continue
+        def peak(x):
+            n = 1 << int(np.ceil(np.log2(len(x) * 2)))
+            A_ = np.abs(np.fft.rfft(x * np.hanning(len(x)), n)); f = np.fft.rfftfreq(n, 1 / fs)
+            band = (f >= lo) & (f <= hi); j = int(np.argmax(np.where(band, A_, 0)))
+            return float(f[j]), A_[j] / (np.median(A_[band]) + 1e-12), float(np.percentile(x, 95) - np.percentile(x, 5))
+        fr, ratio, p2p = peak(d)
+        if ratio < 6 or p2p < 6: continue
+        # it must flutter all through the note (the rate may drift, a trill speeds up), not just in a moment of vocal
+        # fry on a low note: owner's krrr: quarters 4.6-28x; fry on single notes: 1.2-1.9x
+        q = len(d) // 4
+        if q < 16: continue
+        if np.median([peak(d[i * q:(i + 1) * q])[1] for i in range(4)]) >= 3:
+            e['trill'] = round(fr, 1)
+
+
+def trill_controls(events, bars, kind='notes'):
+    """A gated tremolo on the trilled notes only (depth 1 there, 0 elsewhere) at their median rate."""
+    ev = sorted(events, key=lambda e: e['s0'])
+    rates = [e['trill'] for e in ev if e.get('trill')]
+    if not rates: return ''
+    dp = bar_pattern(ev, bars, kind, lambda e: '1' if e.get('trill') else '0')
+    return f'.tremolo({np.median(rates):.3g}).tremolodepth("{dp}").tremoloshape("square")'
+
+
+def slide_controls(events, bars):
+    """Strudel pitch-envelope patterns that glide each slid note in from the previous note's pitch (superdough has no
+    portamento): penv = previous - this (semitones), panchor/psustain 0, pdecay = glide time."""
+    ev = sorted(events, key=lambda e: e['s0']); d = {}
+    for i, e in enumerate(ev):
+        d[id(e)] = (ev[i - 1]['midi'] - e['midi'], e['slide']) if i and e.get('slide') else (0, 0.001)
+    if not any(v[0] for v in d.values()): return ''
+    pe = bar_pattern(ev, bars, 'notes', lambda e: f'{d[id(e)][0]:g}')
+    pd = bar_pattern(ev, bars, 'notes', lambda e: f'{d[id(e)][1]:g}')
+    return f'.penv("{pe}").panchor(0).psustain(0).pattack(0.001).pdecay("{pd}")'
 
 
 def grid_events(events, bpm, bars):
@@ -342,7 +428,7 @@ def clean_breath(x, sr=48000, atten_db=-40.0):
     sounds (> -10 dB re peak: deliberate consonants). Returns (cleaned audio, fraction of frames silenced)."""
     import librosa
     y16 = resample_poly(x, 1, 3)
-    f0, vo, _ = librosa.pyin(y16, fmin=60, fmax=PITCH_FMAX, sr=16000, frame_length=1024, hop_length=160)
+    f0, vo = pyin_adaptive(y16, hop=160)
     if len(vo) == 0 or vo.mean() < 0.35:
         return x, 0.0
     fr = sr // 100
@@ -395,11 +481,47 @@ def line_code(st, u, events, bars, bpm, kind, tuning):
     if kind == 'notes':
         pat = bar_pattern(events, bars, kind, lambda e: note_name(e['midi']))
         base = re.sub(r'note\((?:"[^"]*"|[0-9.]+)\)', f'note("{pat}")' + (f'.add(note({det:.2f}))' if abs(det) >= 0.05 else ''), base, count=1)
+        sl = slide_controls(events, bars) if events and 's0' in events[0] else ''
+        if sl:
+            lines = base.split('\n')
+            for li, l in enumerate(lines):
+                if re.search(r'note\(', l):
+                    l = re.sub(r'\.(penv|panchor|psustain|pattack|pdecay)\([^)]*\)', '', l)
+                    lines[li] = re.sub(r'(note\("[^"]*"\)(?:\.add\(note\([^)]*\)\))?)', lambda m: m.group(1) + sl, l, count=1)
+            base = '\n'.join(lines)
+        trc = trill_controls(events, bars)
+        if trc:
+            base = '\n'.join((re.sub(r'(\.s\("(?:sawtooth|square|triangle|sine)"\))', lambda m: m.group(1) + trc, l, count=1)
+                               if re.search(r'note\(', l) else l) for l in base.split('\n'))
+        tc = trill_controls(events, bars, kind) if events and 's0' in events[0] else ''
+        if tc:
+            base = '\n'.join(re.sub(r'(\.s\("[^"]*"\))', lambda m: m.group(1) + tc, l, count=1) if (re.search(r'note\(', l) or re.match(r'\s*s\(', l)) else l
+                              for l in base.split('\n'))
+        # a voice is monophonic: each note's release ends as the next note starts (tails only ring into rests)
+        if os.environ.get('MONO', '1') == '1' and events and 's0' in events[0]:
+            step = 60 / bpm / 4; rel = v.get('rel', 0.05); ev = sorted(events, key=lambda e: e['s0']); rmap = {}
+            for i, e in enumerate(ev):
+                gap = (ev[i + 1]['s0'] - e['s1']) * step if i + 1 < len(ev) else 9.0
+                rmap[id(e)] = min(rel, max(0.02, gap + 0.02))
+            if any(r_ < rel - 1e-3 for r_ in rmap.values()):
+                rpat = bar_pattern(ev, bars, kind, lambda e: f'{rmap[id(e)]:.3g}')
+                lines = base.split('\n')
+                for li, l in enumerate(lines):
+                    if re.search(r'note\(', l) or re.match(r'\s*s\("[^"]*(white|pink|brown)', l):
+                        lines[li] = re.sub(r'\.release\([0-9.e-]+\)', f'.release("{rpat}")', l, count=1)
+                base = '\n'.join(lines)
     else:  # hits: a tone layer plays on the line's hits too, at its fitted pitch (it kept the excerpt's own pattern before)
         m = re.search(r'note\("?\s*([0-9.]+)', base)
         if m:
             pitch = m.group(1)
             base = re.sub(r'note\((?:"[^"]*"|[0-9.]+)\)', f'note("{bar_pattern(events, bars, kind, lambda e: pitch)}")', base, count=1)
+        tc = trill_controls(events, bars, kind) if events and 's0' in events[0] else ''
+        if tc:
+            base = '\n'.join(re.sub(r'(\.s\("[^"]*"\))', lambda m: m.group(1) + tc, l, count=1) if (re.search(r'note\(', l) or re.match(r'\s*s\(', l)) else l
+                              for l in base.split('\n'))
+        trc = trill_controls(events, bars, kind) if events and 's0' in events[0] else ''
+        if trc:   # flutter on every layer of a hits line (the "krrr")
+            base = '\n'.join(re.sub(r'(\.s\("[^"]*"\))', lambda m_: m_.group(1) + trc, l, count=1) for l in base.split('\n'))
     rhythm = bar_pattern(events, bars, kind, lambda e: 'x')
     base = re.sub(r's\("(white|pink)(@[^"]*)?[^"]*"\)', lambda m: f's("{rhythm.replace("x", m.group(1))}")', base)
     return f'setcps({bpm}/60/4)\n' + base
@@ -410,13 +532,49 @@ def high_pitched(events, kind='notes'):
     return kind == 'notes' and any(e.get('midi') is not None and e['midi'] >= 82 for e in events)
 
 
+def harmonic_clean(code, S, cps, cycles, tid, events, max_loss=1.15, min_gain=2.0, tail=0.3):
+    """Final cleanup for pitched lines (static audit, 2026-10-05): the pitch envelope and FM were the settings that
+    most often turned clean notes into buzz/static (HNR -6.4 / -1.2 dB on average, up to -30 dB). Try the line without
+    them; keep the most harmonic variant whose line loss stays within max_loss x the original and that gains at least
+    min_gain dB of harmonic-to-noise ratio. Returns (code, hnr_before, hnr_after, what was removed)."""
+    from harm import hnr_track, note_lookup
+    look = note_lookup(dict(events=events, bpm=cps * 240))
+    def no_beds(c):  # drop sustained noise layers (attack clicks stay)
+        out = [l for l in c.split('\n') if not (re.match(r'\s*s\("[^"]*(white|pink|brown)', l)
+                                                and not re.search(r'\.sustain\(0\)', l))]
+        return re.sub(r',\s*\n\)', '\n)', '\n'.join(out))
+    strip = {'pitch env': lambda c: re.sub(r'\.(penv|panchor|psustain|pattack|pdecay)\([^)]*\)', '', c) if 'penv("' not in c else c,
+             'FM': lambda c: re.sub(r'\.(fm|fmh|fmdecay|fmsustain|fmattack)\([^)]*\)', '', c),
+             'noise layers': no_beds}
+    cands = [('', code)]
+    import itertools
+    for r_ in (1, 2, 3):
+        for ks in itertools.combinations(strip, r_):
+            c2 = code
+            for k in ks: c2 = strip[k](c2)
+            if c2 != code and all(c2 != c for _, c in cands): cands.append((' + '.join(ks), c2))
+    if len(cands) == 1: return code, None, None, ''
+    ys = S.render([c for _, c in cands], cps, tail, cycles=cycles)
+    res = []
+    for (k, c), y in zip(cands, ys):
+        if not len(y): continue
+        h = hnr_track(y, look); loss = S.score_audio(tid, y)['loss']
+        res.append((k, c, float(np.median(h)) if len(h) else -99.0, loss))
+    if not res or res[0][0] != '': return code, None, None, ''
+    k0, c0, h0, l0 = res[0]
+    ok = [r for r in res[1:] if r[3] <= l0 * max_loss and (r[2] >= h0 + min_gain or (r[0] == 'noise layers' and r[2] >= h0 - 0.5))]
+    if not ok: return code, round(h0, 1), round(h0, 1), ''
+    k, c, h, l = max(ok, key=lambda r: r[2])
+    return c, round(h0, 1), round(h, 1), k
+
+
 def tame_noise(code, S, cps, cycles, max_db=None, tail=0.3):
     """Pitched lines: keep any sustained noise bed at least |max_db| dB below the whole sound (default -24 dB).
     The per-parameter cap (ng <= 0.12) is absolute, so with a quiet fitted tone a full-band bed could sit only ~5 dB
     below it: audible static (owner, 2026-10-05). Measures the bed's share by rendering with and without it, then
     scales its .gain(). Short attack clicks (sustain ~0, decay < 0.1 s) are left alone. Returns (code, bed level dB
     before, after) or (code, None, None) if there is no bed."""
-    max_db = float(os.environ.get('NOISE_MAX_DB', -24)) if max_db is None else max_db
+    max_db = float(os.environ.get('NOISE_MAX_DB', -30)) if max_db is None else max_db   # -24 dB beds still read as static (owner review)
     lines = code.split('\n')
     def is_bed(l):
         if not re.match(r'\s*s\("[^"]*(white|pink|brown)', l): return False
@@ -494,8 +652,8 @@ def fit_excerpt(S, S48, xw, events, kind, bpm, profile, nopt, clock, hint=None):
         want = ['triangle', 'sine', 'sawtooth'] if hb < 2.5 else ['sawtooth', 'square', 'triangle']
         structs = [next(s for s in structs if s.wave == w) for w in want if any(s.wave == w for s in structs)]
     if kind == 'notes':  # the line transcribed as notes, so it is pitched even if this excerpt alone looks noisy: no noise-only patches
-        tonal = [s for s in structs if s.tone]
-        structs = tonal or [T.Structure(wave=w, noise=True, click=True, notes=rel if len(rel) >= 2 else None) for w in ('sawtooth', 'square', 'triangle')]
+        tonal = [s.variant(line=True) for s in structs if s.tone]
+        structs = tonal or [T.Structure(wave=w, noise=True, click=True, notes=rel if len(rel) >= 2 else None, line=True) for w in ('sawtooth', 'square', 'triangle')]
     if kind == 'hits':
         structs = [T.Structure(tone=False, noise=True, click=True, noise_type=n, notes=rel if len(rel) >= 2 else None) for n in ('white', 'pink')] + \
                   [T.Structure(wave=w, noise=True, click=True, notes=rel if len(rel) >= 2 else None) for w in ('sine', 'triangle')]
@@ -626,13 +784,15 @@ def main():
         for r in res:
             code = line_code(r['search'].st, r['u'], events, bars, bpm, kind, tuning)
             bed = (None, None)
+            harm_ = (None, None, '')
             if kind == 'notes' and not (hint and hint.get('noisiness') in ('some', 'noisy')):
                 code, *bed = tame_noise(code, S, cps, bars)
+                code, *harm_ = harmonic_clean(code, S, cps, bars, name, events)
             y48 = S48.render([code], cps, 0.3, cycles=bars)[0]
             f_line = S.score_audio(name, resample_poly(y48, 1, 2))
             outs.append(dict(code=code, y=y48, loss_line=f_line['loss'], parts=f_line.get('parts'), loss_excerpt=r['loss_excerpt'],
                              structure=r['search'].st.name, simplified=r['simplified'], descriptor={k: round(v, 3) for k, v in r['descriptor'].items()},
-                             noise_bed_db=[None if b is None else round(b, 1) for b in bed]))
+                             noise_bed_db=[None if b is None else round(b, 1) for b in bed], harmonic_clean=list(harm_)))
         if hint and hint.get('words'):  # the owner-picked library patch for each hinted word, playing this line
             pat = bar_pattern(events, bars, kind, lambda e: note_name(e['midi'])) if kind == 'notes' else bar_pattern(events, bars, kind, lambda e: 'c3')
             for w, lc in H.library_codes(hint['words'][:1], f'note("{pat}")'):

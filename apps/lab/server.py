@@ -54,7 +54,8 @@ def norm_write(path, y):
 def f0_track(xw):
     import librosa
     y16 = resample_poly(xw, 1, 3)
-    f0, v, _ = librosa.pyin(y16, fmin=60, fmax=2100, sr=16000, frame_length=1024, hop_length=320)  # whistles go above 1 kHz
+    import replicate_lines as RL
+    f0, v = RL.pyin_adaptive(y16, hop=320)  # up to ~1 kHz, 2.1 kHz for whistles
     t = np.arange(len(f0)) * 320 / 16000
     return [[round(float(a), 3), round(float(69 + 12 * np.log2(b / 440)), 2)] for a, b, ok in zip(t, f0, v) if ok and b > 0]
 

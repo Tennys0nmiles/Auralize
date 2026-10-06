@@ -48,7 +48,9 @@ def melody_code(notes, grid, bpm, bars, dur, synth=True):
         pat = ' '.join(items) if items else '~'
         head = f'setcps({cps:.4f})\n'
     codes = {'piano': head + f'note("{pat}").s("gm_piano").n(1)'}
-    if synth: codes['synth'] = head + f'note("{pat}").s("triangle").attack(0.005).decay(0.1).sustain(0.8).release(0.05)'
+    sl = R.slide_controls(notes, bars) if grid and notes and 's0' in notes[0] else ''   # legato slides (a piano can't)
+    tr = R.trill_controls(notes, bars) if grid and notes and 's0' in notes[0] else ''   # flutter ("krrr") as tremolo
+    if synth: codes['synth'] = head + f'note("{pat}").s("triangle"){sl}{tr}.attack(0.005).decay(0.1).sustain(0.8).release(0.05)'
     return codes, pat, cps, cycles
 
 
@@ -203,8 +205,9 @@ def replicate(x, bpm=None, bars=None, countin=True, latency=0.0, profile=None, S
     out = []
     for r in res:
         code = RL.line_code(r['search'].st, r['u'], events, bars, bpm, kind, tuning)
-        if kind == 'notes':  # keep any sustained noise bed >= 24 dB below the sound (no background static)
-            code, *_ = RL.tame_noise(code, S24, bpm / 240, bars)
+        if kind == 'notes':  # keep any sustained noise bed >= 24 dB below the sound (no background static), then the
+            code, *_ = RL.tame_noise(code, S24, bpm / 240, bars)   # most harmonic variant that still fits (pitch env / FM off)
+            code, *_ = RL.harmonic_clean(code, S24, bpm / 240, bars, tid, events)
         y = S48.render([code], bpm / 240, 0.3, cycles=bars)[0]
         f = S24.score_audio(tid, resample_poly(y, 1, 2)) if len(y) else {'loss': 9.9}
         out.append(dict(code=code, y=y, loss=round(f['loss'], 3), structure=r['search'].st.name, simplified=r['simplified']))

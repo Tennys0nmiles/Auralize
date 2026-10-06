@@ -64,10 +64,16 @@ SEG2 = [P('split', 0.15, 0.85), P('pa2', -24, 24), P('pb2', -24, 24), P('pc2', -
         P('patt2', 0.001, 1.0, 'log'), P('pdec2', 0.001, 2.0, 'log'), P('jump2', -24, 24)]
 
 
+LINE_FMH = [0.5, 1, 2, 3, 4, 5, 6, 7, 8]   # whole-number FM ratios: harmonic sidebands (buzz without static)
+
+
 class Structure:
     def __init__(self, wave='sawtooth', noise=True, click=False, fx=False, seg2=False, noise_type='white', tone=True,
-                 ranges=None, notes=None):
+                 ranges=None, notes=None, line=False):
         self.wave, self.noise, self.click, self.fx, self.seg2, self.noise_type, self.tone = wave, noise, click, fx, seg2, noise_type, tone
+        # line: the patch plays a pitched line (owner review 2026-10-05: static/buzz on every note) -> each note's
+        # sustained pitch sits on the note (the pitch envelope only shapes the attack) and FM ratios are whole numbers
+        self.line = line
         self.ranges = dict(ranges or {})
         # notes: [(midi, start_frac, dur_frac), ...] from analysis; >= 2 notes -> one event per note, shared patch
         self.notes = notes if notes and len(notes) >= 2 else None
@@ -78,7 +84,7 @@ class Structure:
 
     def variant(self, **kw):
         a = dict(wave=self.wave, noise=self.noise, click=self.click, fx=self.fx, seg2=self.seg2, noise_type=self.noise_type,
-                 tone=self.tone, ranges=self.ranges, notes=self.notes)
+                 tone=self.tone, ranges=self.ranges, notes=self.notes, line=self.line)
         a.update(kw)
         return Structure(**a)
 
@@ -120,11 +126,12 @@ class Structure:
         if self.tone:
             amp = f'.attack({fmt(v["att"])}).decay({fmt(v["dec"])}).sustain({fmt(v["sus"])}).release({fmt(v["rel"])})'
             n1 = midi + v['detune']
-            segs = [(n1, v['pa'], v['pb'], v['pa'] + v['pc'] * (v['pb'] - v['pa']), v['patt'], v['pdec'])]
+            sus1 = 0.0 if self.line else v['pa'] + v['pc'] * (v['pb'] - v['pa'])
+            segs = [(n1, v['pa'], v['pb'], sus1, v['patt'], v['pdec'])]
             weights = None
             if self.seg2:
                 n2 = n1 + v['jump2']
-                segs.append((n2, v['pa2'], v['pb2'], v['pa2'] + v['pc2'] * (v['pb2'] - v['pa2']), v['patt2'], v['pdec2']))
+                segs.append((n2, v['pa2'], v['pb2'], 0.0 if self.line else v['pa2'] + v['pc2'] * (v['pb2'] - v['pa2']), v['patt2'], v['pdec2']))
                 weights = [v['split'], 1 - v['split']]
 
             def pat(vals, f=fmt):
@@ -155,7 +162,8 @@ class Structure:
             if abs(v['lpenv']) >= 0.05:
                 t += f'.lpenv({fmt(v["lpenv"])}).lpattack({fmt(v["lpa"])}).lpdecay({fmt(v["lpd"])}).lpsustain({fmt(v["lps"])})'
             if v['fm'] >= 0.05:
-                t += f'.fm({fmt(v["fm"])}).fmh({fmt(v["fmh"])}).fmdecay({fmt(v["fmd"])}).fmsustain({fmt(v["fms"])})'
+                fmh = min(LINE_FMH, key=lambda r: abs(np.log(r) - np.log(v['fmh']))) if self.line else v['fmh']
+                t += f'.fm({fmt(v["fm"])}).fmh({fmt(fmh)}).fmdecay({fmt(v["fmd"])}).fmsustain({fmt(v["fms"])})'
             if v['nz'] >= 0.02:
                 t += f'.noise({fmt(v["nz"])})'
             layers.append(t)

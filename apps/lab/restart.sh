@@ -4,7 +4,7 @@
 PORT="${1:-8770}"
 for p in $(ps -eo pid=,comm=,args= | awk -v port="$PORT" '$2 ~ /^python/ && $NF == port && $(NF-1) ~ /server\.py$/ {print $1}'); do kill "$p"; done
 sleep 1
-cd "$(dirname "$0")" && nohup /mnt/data/Auralize/venv/bin/python server.py "$PORT" > "${AURALIZE_LAB:-/mnt/data/Auralize/lab}/server.log" 2>&1 &
+cd "$(dirname "$0")" && setsid nohup /mnt/data/Auralize/venv/bin/python server.py "$PORT" > "${AURALIZE_LAB:-/mnt/data/Auralize/lab}/server.log" 2>&1 &
 LOG="${AURALIZE_LAB:-/mnt/data/Auralize/lab}/server.log"
 for i in $(seq 1 90); do grep -q "Auralize Lab on" "$LOG" 2>/dev/null && break; sleep 1; done
 tail -1 "$LOG"
