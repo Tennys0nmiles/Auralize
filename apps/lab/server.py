@@ -180,7 +180,13 @@ def run_instrument(tid, x, bpm, bars, countin, lat, params, opts, t0):
         fused = ru
     order = [n for _, n in fused]
     seen = set(); order = [n for n in order if not (n in seen or seen.add(n))]
-    top = order[:3]
+    if not cat and not picks:   # no category chosen: the best instrument of each of the 3 best categories (owner liked
+        top, seen_c = [], set()  # "all three good options and from diff categories")
+        for n in order:
+            if allp[n]['category'] not in seen_c: top.append(n); seen_c.add(allp[n]['category'])
+            if len(top) == 3: break
+    else:
+        top = order[:3]
     S = renderer(); files = {'orig': f'{tid}_orig.wav'}; norm_write(f'{LAB}/renders/{tid}_orig.wav', xw)
     head = res['codes']['piano'].split('\n')[0]; pat = res['pattern']; options = []
     for i, name in enumerate(top):
@@ -219,8 +225,11 @@ def layer_from_take(tid, which):
     elif mode == 'rhythm':
         code = r['codes']['kit']; name = 'Drums · kit'
     else:
-        key = which if which in ('piano', 'synth', 'piano_b') else 'piano'
-        code = r['codes'][key]; name = f"Melody · {dict(piano='piano', synth='plain synth', piano_b='piano (B)')[key]}"
+        if which.startswith('edit_piano') and 'corrected piano' in r.get('codes', {}):
+            code = r['codes']['corrected piano']; name = 'Melody · piano (your corrected notes)'
+        else:
+            key = which if which in ('piano', 'synth', 'piano_b') else 'piano'
+            code = r['codes'][key]; name = f"Melody · {dict(piano='piano', synth='plain synth', piano_b='piano (B)')[key]}"
     return dict(id=f'{tid}:{which or "default"}', take=tid, which=which, mode=mode, name=name, code=code,
                 bars=int(r.get('bars') or r.get('cycles') or 1), free=not r.get('grid', True), gain=1.0, mute=False, solo=False)
 
@@ -356,6 +365,30 @@ class H(BaseHTTPRequestHandler):
                 assert SAFE.match(tid)
                 with LOCK:
                     return self._send(200, run(tid, r.get('mode', 'melody'), r))
+            if u.path == '/api/render_notes':   # the note editor: play corrected notes (and keep them with the take)
+                r = json.loads(body); tid = r['id']; assert SAFE.match(tid)
+                res = json.load(open(f'{LAB}/takes/{tid}.json'))
+                bpm, bars = float(res['bpm']), int(res['bars']); step = 60 / bpm / 4
+                notes = [dict(midi=int(n['midi']), s0=int(n['s0']), s1=int(n['s1']), t0=int(n['s0']) * step, t1=int(n['s1']) * step)
+                         for n in r['notes'] if int(n['s1']) > int(n['s0'])]
+                notes.sort(key=lambda n: n['s0'])
+                for a_, b_ in zip(notes, notes[1:]):   # one voice: overlaps end where the next note begins
+                    if b_['s0'] > a_['s0'] and a_['s1'] > b_['s0']: a_['s1'] = b_['s0']; a_['t1'] = a_['s1'] * step
+                notes = [n for i_, n in enumerate(notes) if not (i_ and n['s0'] == notes[i_ - 1]['s0'])]
+                codes, pat, cps, cycles = A.melody_code(notes, True, bpm, bars, bars * 240 / bpm, synth=False)
+                with LOCK:
+                    y = renderer().render([codes['piano']], cps, 1.0, cycles=cycles)[0]
+                files = {}
+                if len(y):
+                    norm_write(f'{LAB}/renders/{tid}_edit_piano.wav', y); files['edit_piano'] = f'{tid}_edit_piano.wav'
+                    if os.path.exists(f'{LAB}/renders/{tid}_orig.wav'):
+                        xo, _ = sf.read(f'{LAB}/renders/{tid}_orig.wav'); n_ = min(len(xo), len(y))
+                        mix = 0.5 * xo[:n_] / (np.max(np.abs(xo[:n_])) + 1e-9) + 0.5 * y[:n_] / (np.max(np.abs(y[:n_])) + 1e-9)
+                        norm_write(f'{LAB}/renders/{tid}_edit_piano_mix.wav', mix); files['edit_piano_mix'] = f'{tid}_edit_piano_mix.wav'
+                res['corrected_notes'] = [dict(midi=n['midi'], s0=n['s0'], s1=n['s1']) for n in notes]
+                res.setdefault('files', {}).update(files); res.setdefault('codes', {})['corrected piano'] = codes['piano']
+                json.dump(res, open(f'{LAB}/takes/{tid}.json', 'w'), indent=1, default=float)
+                return self._send(200, dict(files=files, code=codes['piano']))
             if u.path == '/api/track_add':
                 r = json.loads(body); assert SAFE.match(r['id'])
                 t = load_track(); l = layer_from_take(r['id'], r.get('which'))

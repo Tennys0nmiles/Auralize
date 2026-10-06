@@ -21,6 +21,13 @@ bash apps/lab/restart.sh            # (re)starts it; then open http://127.0.0.1:
 - **Replicate:** imitate a synth sound or line → the line is transcribed and three different synth patches are fitted. ~20–60 s.
   - 1/2/3 plays and picks an option, 0 = none fits.
   - The *profile* box uses your voice calibration.
+- **Note editor** (Melody / Instruments, tempo takes): click a note, then ↑/↓ pitch, ←/→ move, Shift+←/→ length, Delete removes;
+  double-click an empty spot adds a note. **L** plays your corrected notes with your take; Enter saves them with your rating
+  (they become an exact answer key for that recording). "＋ Track" after L adds the corrected version.
+- **Track:** "＋ Track" (**A**) on any result adds the option you last played; the Track tab plays all layers together
+  (Space), with per-layer volume / mute / solo and the whole track's Strudel code.
+- **Portamento** (header switch + glide ms, set before recording): touching notes glide on one voice in Replicate and the
+  Melody tab's plain synth (an Auralize engine extension: `.portamento()`).
 - **Sing-back test** (Melody and Rhythm tabs, key **T**): recordings with an answer key.
   - The Lab plays a 1-bar count-in and a 2-bar target (a melody in your range, or a kick/snare/hat beat).
   - Then you copy it over the click; by default the target plays quietly in your headphones as a guide.
