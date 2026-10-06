@@ -33,7 +33,7 @@
   bounds (vibrato 0.3 st, breath 0.08, reverb +0.25, resonance Q 8 with the cutoff brought below 2.5 kHz), "warmer"
   step 0.7× (was 0.8×), "cleaner" may not brighten. Final table: `apps/lab/bench_results/words_2026-10-06.txt` (the
   controlled setting moves as asked wherever it can; the audio measures for resonance, echo, scoop, glide and breath are
-  too crude to confirm by ear-proxy: listen).
+  too crude to confirm them: listen).
 - **Next:**
   1. The owner's A/B of the note model (Melody tab 4/5/6) and the `d16-switch` decision. If approved: `SEG_MODEL=nn` as the
      default (analysis.melody A, Replicate, Studio), and stop starting SOME's 1.1 GB worker.
