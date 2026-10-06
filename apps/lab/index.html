@@ -251,6 +251,8 @@ function show(r) {
     : [['orig', 'Your take', 'o'], ['opt1', 'Option 1', '1'], ['opt2', 'Option 2', '2'], ['opt3', 'Option 3', '3']];
   for (const [f, label, k] of btns) if (r.files[f]) { const b = document.createElement('button'); b.className = 'b'; b.dataset.f = f; b.innerHTML = `▶ ${label} <kbd>${k.toUpperCase()}</kbd>`; b.onclick = () => play(f); pr.appendChild(b); }
   const st = document.createElement('span'); st.className = 'mut'; st.innerHTML = '<kbd>Esc</kbd> stop · <kbd>Space</kbd> replay'; pr.appendChild(st);
+  if (!review) { const dx = document.createElement('button'); dx.className = 'b'; dx.style.marginLeft = 'auto';
+    dx.innerHTML = '🗑 Discard take <kbd>X</kbd>'; dx.title = 'messed it up? throw this take away (and any drum corrections made on it); Undo is offered'; dx.onclick = discardTake; pr.appendChild(dx); }
   $('#result').hidden = false; $('#fb').hidden = false; buildFeedback(); draw();
   $('#status').textContent = 'Listen, then rate: 1 / 2 / 3, tags, Enter to save. R records the next take.';
   play(r.mode === 'melody' ? 'piano_mix' : r.mode === 'rhythm' ? 'kit_mix' : 'orig');
@@ -258,6 +260,15 @@ function show(r) {
 }
 function play(f) { stopAudio(); if (!result || !result.files[f]) return; audio = new Audio('/files/renders/' + result.files[f]); audio.play(); lastPlay = f;
   document.querySelectorAll('#playrow button').forEach((b) => b.classList.toggle('on', b.dataset.f === f)); audio.onended = () => document.querySelectorAll('#playrow button').forEach((b) => b.classList.remove('on')); }
+// discard the take on screen before rating it (owner: "in case I beatboxed it wrong"); files go to trash, Undo restores
+async function discardTake() {
+  if (!result || review) return; stopAudio(); const id = result.id;
+  await fetch('/api/delete', { method: 'POST', body: JSON.stringify({ id }) });
+  result = null; $('#result').hidden = true; $('#fb').hidden = true;
+  const st = $('#status'); st.innerHTML = `take discarded · `; const u = document.createElement('button'); u.className = 'b'; u.textContent = 'Undo';
+  u.onclick = async () => { await fetch('/api/restore', { method: 'POST', body: JSON.stringify({ id }) }); show(await fetch('/api/take?id=' + id).then((x) => x.json())); };
+  st.append(u, ' · R records the next take'); if (tab === 'rhythm') refreshCounts();
+}
 function stopAudio() { if (audio) { audio.pause(); audio = null; } document.querySelectorAll('#playrow button').forEach((b) => b.classList.remove('on')); }
 
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -385,6 +396,7 @@ document.addEventListener('keydown', (e) => {
   if (k === ' ') { e.preventDefault(); return audio ? stopAudio() : play(lastPlay || 'orig'); }
   if (k === 'o') return play('orig');
   if (k === 'g') return play('target');
+  if (k === 'x' && !review) { e.preventDefault(); return discardTake(); }
   if (k === 'p') return play(result.mode === 'melody' ? 'piano' : 'kit');
   if (k === 's' && result.mode === 'melody') return play('synth');
   if (k === 'm') return play(result.mode === 'melody' ? 'piano_mix' : 'kit_mix');

@@ -32,7 +32,7 @@ bash apps/lab/restart.sh            # (re)starts it; then open http://127.0.0.1:
 - **History:** every take with its verdict. Click one to reopen it; 🗑 deletes a take and its feedback (kept in `trash/`, with Undo).
 
 ## Keys
-- R record/stop · T sing-back test · G target · O your take · P piano/kit · M mix (take + transcription) · B / V transcriber B piano / mix · S plain synth · Space replay · Esc stop
+- R record/stop · X discard the take on screen (Undo offered) · T sing-back test · G target · O your take · P piano/kit · M mix (take + transcription) · B / V transcriber B piano / mix · S plain synth · Space replay · Esc stop
 - 1/2/3 verdict · 4/5/6 A-vs-B · tag keys as shown · N note · Enter save
 
 ## Admin
