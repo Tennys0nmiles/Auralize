@@ -181,8 +181,8 @@ Roadmap fit:
   manual octave change wins.
 - **Shared data:** it shares the Lab's Track (track.json), takes and trash.
 - **Not yet:** editors (§3.2), first-use flow (§3.3), MIDI export (§3.4), the beat-vs-line hint beyond "no
-  notes / no hits found", and running the fit in the background while other renders continue (the server handles one
-  job at a time, so changes wait while a fit runs).
+  notes / no hits found", and analysing a new take while a fit runs. Loop renders and sound swaps already work during a
+  fit, because the render servers are thread-safe per request.
 
 ## 9. Decisions this asks of the owner
 

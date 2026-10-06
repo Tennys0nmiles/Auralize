@@ -25,18 +25,25 @@ RENDER = None
 SCORE24 = None
 
 
+MAKE_LOCK = threading.Lock()   # never start a render server twice (each is several Chromium pages)
+
+
 def scorer():
     global SCORE24
-    if SCORE24 is None:
-        SCORE24 = F.ScoreServer(k=int(os.environ.get('LAB_PAGES', 4)), sr=24000, nice=5)
+    with MAKE_LOCK:
+        if SCORE24 is None:
+            SCORE24 = F.ScoreServer(k=int(os.environ.get('LAB_PAGES', 4)), sr=24000, nice=5)
     return SCORE24
 
 
 def renderer():
+    # thread-safe per request (fastfit.ScoreServer._call), so playback renders (Track / Studio loop) needn't wait for
+    # a running analysis: they don't take LOCK, which guards the analyses' process-wide settings (os.environ knobs)
     global RENDER
-    if RENDER is None:
-        RENDER = F.ScoreServer(k=2, sr=48000, nice=5)
-        RENDER.samples('http://localhost:7357/samples/uzu-drumkit/strudel.local.json')
+    with MAKE_LOCK:
+        if RENDER is None:
+            RENDER = F.ScoreServer(k=2, sr=48000, nice=5)
+            RENDER.samples('http://localhost:7357/samples/uzu-drumkit/strudel.local.json')
     return RENDER
 
 
@@ -484,8 +491,7 @@ class H(BaseHTTPRequestHandler):
                 cyc = 1
                 for l in lay: cyc = cyc * int(l.get('bars') or 1) // math.gcd(cyc, int(l.get('bars') or 1))
                 code = track_code(t); bpm = float(t.get('bpm', 90))
-                with LOCK:
-                    y = renderer().render([code], bpm / 240, 1.5, cycles=cyc * loops)[0]
+                y = renderer().render([code], bpm / 240, 1.5, cycles=cyc * loops)[0]   # no LOCK: plays while a fit runs
                 if not len(y): return self._send(200, dict(error='render failed (see the code)', code=code))
                 fn = f"track-{time.strftime('%Y%m%d-%H%M%S')}.wav"; norm_write(f'{LAB}/renders/{fn}', y)
                 return self._send(200, dict(file=fn, code=code, seconds=round(len(y) / 48000, 2), loop_cycles=cyc, loops=loops, bpm=bpm))

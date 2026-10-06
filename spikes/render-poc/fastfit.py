@@ -4,7 +4,7 @@
 - CMAES / mss / parameter maps: copied from the session-1 pilot (pilot2.py) for comparability.
 - Template + DSP analysis: the session-2 spike template (3 band-passed saws + band-passed noise, 21 params).
 """
-import base64, json, os, subprocess, time
+import base64, json, os, subprocess, threading, time
 import numpy as np
 from scipy.signal import lfilter, resample_poly
 from scipy.linalg import solve_toeplitz
@@ -28,11 +28,13 @@ class ScoreServer:
         self.sr = sr
         self.k = k
         self.count = 0
+        self._lock = threading.Lock()   # one request/response pair at a time, so threads can share a server
 
     def _call(self, obj):
-        self.p.stdin.write((json.dumps(obj) + '\n').encode())
-        self.p.stdin.flush()
-        line = self.p.stdout.readline()
+        with self._lock:
+            self.p.stdin.write((json.dumps(obj) + '\n').encode())
+            self.p.stdin.flush()
+            line = self.p.stdout.readline()
         if not line:
             raise RuntimeError('score server died')
         r = json.loads(line)

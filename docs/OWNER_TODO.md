@@ -57,8 +57,8 @@ Everything you rate or record is saved automatically. You never need to copy any
 
 ## Known limits (no action needed)
 - Studio:
-  - while "fit my sound" runs (30–60 s), other changes wait for it, because the server does one engine job at a time;
-    the loop keeps playing;
+  - while "fit my sound" runs (~20–60 s), sound swaps and the loop keep working, but a new recording's analysis waits
+    until the fit is done;
   - overdub needs headphones, because the mic would hear the loop.
 - Two notes sung half a semitone apart, right on the boundary, can get the same note name. The legato option keeps the difference.
 - Instrument matching with no calibration is weak (about 18% family top-1 on public data). With your calibration it's 38%

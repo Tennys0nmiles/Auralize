@@ -21,6 +21,10 @@
   - **Tests:** end to end with a fake mic in Playwright on a scratch Lab.
   - **Shares** track.json, takes and trash with the Lab.
 - **Replicate takes** now store `slide` per note, so glide can be switched after recording.
+- **Concurrency:** `fastfit.ScoreServer._call` holds a per-server lock, so threads can share a render server;
+  `/api/track_render` no longer takes the Lab's global LOCK. Measured: loop renders 0.4 s during a 22 s fit, and the fit
+  is unaffected. Analyses still take LOCK, because they set process-wide `os.environ` knobs. Server creation is guarded
+  (`MAKE_LOCK`).
 - **Studio extras:**
   - auto-octave (`auto_octave` in server.py: fewest notes outside the preset's range, then the smallest shift; a manual
     octave wins and survives swaps);
