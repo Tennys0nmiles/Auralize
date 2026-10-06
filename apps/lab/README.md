@@ -64,7 +64,10 @@ A first cut of the app itself (design: [docs/INTERFACE.md](../../docs/INTERFACE.
   your recording (4–6).
 - **Per-layer controls:** glide (G), octave (−/=), volume, mute, solo, and Delete (Ctrl+Z undo). **X** throws away the take you
   just recorded.
-- **Code and export:** the whole loop's Strudel code is live underneath, with Copy and a WAV download.
+- **Octave:** a Line on an instrument starts in that instrument's playing range (a hummed bass line drops to the bass register).
+  Your own −/= choice wins, even after you swap sounds.
+- **Code and export:** the whole loop's Strudel code is live underneath, with Copy, **Open in strudel.cc** (glides are left out
+  there; the Lab's Track tab has the same button) and a WAV download.
 - **Shared data:** it shares the Track, takes and trash with this Lab. Rating and correcting stay in the Lab.
 
 ## Keys

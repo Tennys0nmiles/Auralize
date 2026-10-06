@@ -110,7 +110,7 @@ tr.click{cursor:pointer} button.trash{padding:2px 8px;font-size:13px} tr.click:h
       Layers play together bar-aligned (one cycle = one bar); a shorter layer repeats. Free-timing takes are stretched to a bar.</p>
     <table><thead><tr><th>Layer</th><th>Bars</th><th>Volume</th><th>Mute</th><th>Solo</th><th></th></tr></thead><tbody id="tlayers"></tbody></table>
   </div>
-  <div class="card"><div class="row" style="justify-content:space-between"><strong>Strudel code for the whole track</strong><button class="b" id="tcopy">Copy</button></div>
+  <div class="card"><div class="row" style="justify-content:space-between"><strong>Strudel code for the whole track</strong><span><a class="b" id="tstrudel" target="_blank" rel="noopener" title="opens strudel.cc with this code (glides are left out there)">Open in strudel.cc</a> <button class="b" id="tcopy">Copy</button></span></div>
     <pre id="tcode"></pre><p class="help">Runs on Auralize's engine. <code>.portamento()</code> is an Auralize addition; GM instrument names need Strudel's soundfonts.</p></div>
 </section>
 <section id="view-history" hidden>
@@ -407,6 +407,12 @@ async function playTrack() { stopAudio(); $('#tstatus').textContent = 'rendering
   if (r.error) { $('#tstatus').textContent = r.error; return; }
   audio = new Audio('/files/renders/' + r.file); audio.play(); $('#tstatus').textContent = `${r.seconds} s`; }
 $('#tplay').onclick = playTrack; $('#tstop').onclick = stopAudio;
+// strudel.cc: the code travels in the URL fragment (never sent to a server); Auralize-only .portamento() is left out
+function stockCode(code) { if (!/\.portamento\(/.test(code)) return code;
+  return '// glides (.portamento) are an Auralize engine extension, left out here: stock Strudel re-attacks each note\n' + code.replace(/\.glide\("[^"]*"\)/g, '').replace(/\.portamento\([^)]*\)/g, ''); }
+function strudelUrl(code) { const b = new TextEncoder().encode(stockCode(code)); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+  return 'https://strudel.cc/#' + encodeURIComponent(btoa(s)); }
+$('#tstrudel').onclick = () => { $('#tstrudel').href = strudelUrl(track.code || ''); };
 $('#tcopy').onclick = async () => { try { await navigator.clipboard.writeText(track.code); $('#tstatus').textContent = 'code copied'; } catch (e) { prompt('Copy:', track.code); } };
 async function addToTrack() {
   if (!result) return;

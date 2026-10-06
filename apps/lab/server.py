@@ -252,6 +252,18 @@ def set_artic(code, notes, bars, mode, porta):
     return code
 
 
+def auto_octave(l):
+    """Octaves (-3..3) that put a hummed line into the matched instrument's playing range (a bass line hummed an octave
+    up plays in the bass register): fewest notes outside the range, then the smallest shift. 0 for anything else."""
+    r = json.load(open(f"{LAB}/takes/{l['take']}.json"))
+    if r.get('mode') != 'instrument' or not (l.get('which') or '').startswith('opt'): return 0
+    o = r['options'][int(l['which'][3:]) - 1]; fam = next((p['family'] for p in I.presets() if p['name'] == o.get('name')), None)
+    ms = [n['midi'] for n in r.get('notes', []) if n.get('midi') is not None]
+    if not fam or not ms: return 0
+    lo, hi = I.natural_range(o['name'], fam)
+    return min(range(-3, 4), key=lambda k: (sum(1 for m in ms if not lo <= m + 12 * k <= hi), abs(k)))
+
+
 def apply_layer_edits(l):
     """The layer's code with its octave and articulation settings applied (both idempotent)."""
     code = l['code']
@@ -426,14 +438,16 @@ class H(BaseHTTPRequestHandler):
                 t = load_track(); l = layer_from_take(r['id'], r.get('which'))
                 if not t['layers']: t['bpm'] = json.load(open(f"{LAB}/takes/{r['id']}.json")).get('bpm') or t.get('bpm', 90)
                 old_ = next((x for x in t['layers'] if x['id'] == r.get('replace')), None)
+                if r.get('auto_octave') and l['kind'] == 'line' and not (old_ or {}).get('octave_manual'):
+                    l['octave'] = auto_octave(l); l['octave_auto'] = True
                 if old_:   # Studio: swap a layer's sound in place, keeping its volume, mute/solo, octave and glide
-                    for k_ in ('gain', 'mute', 'solo', 'octave', 'artic', 'porta', 'label'):
-                        if k_ in old_: l[k_] = old_[k_]
+                    for k_ in ('gain', 'mute', 'solo', 'octave', 'artic', 'porta', 'label', 'octave_manual'):
+                        if k_ in old_ and not (k_ == 'octave' and l.get('octave_auto')): l[k_] = old_[k_]
                     l['line_takes'] = list(dict.fromkeys((old_.get('line_takes') or [old_['take']]) + [l['take']]))
                     l['base_code'] = l['code']; l['code'] = apply_layer_edits(l)
                     t['layers'] = [l if x is old_ else x for x in t['layers'] if x['id'] != l['id'] or x is old_]
                 else:
-                    l['base_code'] = l['code']
+                    l['base_code'] = l['code']; l['code'] = apply_layer_edits(l)
                     t['layers'] = [x for x in t['layers'] if x['id'] != l['id']] + [l]
                 save_track(t)
                 return self._send(200, dict(t, code=track_code(t), added=l['name'], layer=l['id']))
@@ -443,6 +457,7 @@ class H(BaseHTTPRequestHandler):
                 if not l: return self._send(404, dict(error='no such layer'))
                 for k_ in ('octave', 'artic', 'porta', 'label'):
                     if k_ in r: l[k_] = r[k_]
+                if 'octave' in r: l['octave_manual'] = True   # the user's octave survives sound swaps
                 l.setdefault('base_code', l['code'])
                 l['code'] = apply_layer_edits(dict(l, code=l['base_code']))
                 save_track(t); return self._send(200, dict(t, code=track_code(t)))

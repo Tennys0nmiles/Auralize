@@ -21,6 +21,10 @@
   - **Tests:** end to end with a fake mic in Playwright on a scratch Lab.
   - **Shares** track.json, takes and trash with the Lab.
 - **Replicate takes** now store `slide` per note, so glide can be switched after recording.
+- **Studio extras:**
+  - auto-octave (`auto_octave` in server.py: fewest notes outside the preset's range, then the smallest shift; a manual
+    octave wins and survives swaps);
+  - "Open in strudel.cc" in the Studio and the Lab Track tab: the code goes in the URL fragment, `.portamento` stripped.
 - **Beat editor** (Lab Rhythm tab, tempo takes):
   - right-click removes a hit, double-click adds one, Shift+click + arrows moves it or changes its drum;
   - `/api/edit_hits` stores `corrected_hits` (the answer key) and `hits_auto` (the detector's original), and re-renders kit + mix;

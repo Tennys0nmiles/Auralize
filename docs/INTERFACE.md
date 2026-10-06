@@ -173,9 +173,12 @@ Roadmap fit:
 - **Per-layer edits:** glide (off / where I slid / always, on synth sounds) and octave. Both re-write the code only, with
   no re-analysis.
 - **Mix and code:** volume, mute, solo, rename, delete + undo, and X to throw away the last take. Live code, Copy, WAV
-  download.
+  download, and Open in strudel.cc (`.portamento` is stripped with a comment, because faking glides with `penv` would
+  overwrite fitted patches' own pitch envelopes).
+- **Auto-octave:** an instrument suggestion starts in the octave that puts the line in its playing range (§3.1); a
+  manual octave change wins.
 - **Shared data:** it shares the Lab's Track (track.json), takes and trash.
-- **Not yet:** editors (§3.2), first-use flow (§3.3), strudel.cc / MIDI export (§3.4), the beat-vs-line hint beyond "no
+- **Not yet:** editors (§3.2), first-use flow (§3.3), MIDI export (§3.4), the beat-vs-line hint beyond "no
   notes / no hits found", and running the fit in the background while other renders continue (the server handles one
   job at a time, so changes wait while a fit runs).
 

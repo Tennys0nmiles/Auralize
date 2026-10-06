@@ -54,7 +54,7 @@ canvas{width:100%;height:58px;display:block;border-radius:7px;background:var(--b
   <section class="card" id="layers"></section>
   <section class="card">
     <div class="row"><b>Code</b><span class="help">the whole loop as Strudel — this is the song</span><span style="flex:1"></span>
-      <button class="b" id="copy">Copy <kbd>C</kbd></button><a class="b" id="wav" download hidden>Download WAV</a></div>
+      <button class="b" id="copy">Copy <kbd>C</kbd></button><a class="b" id="strudel" target="_blank" rel="noopener" title="opens strudel.cc with this code (glides are left out there)">Open in strudel.cc</a><a class="b" id="wav" download hidden>Download WAV</a></div>
     <pre id="code"></pre>
   </section>
   <p class="help">
@@ -190,7 +190,7 @@ function renderLayers() {
 async function pickSound(i, k) {
   const l = track.layers[i], o = optionsOf(l)[k]; if (!o) return;
   status(`sound: ${o.label}…`, true);
-  const r = await post('/api/track_add', { id: o.take, which: o.which, replace: l.id });
+  const r = await post('/api/track_add', { id: o.take, which: o.which, replace: l.id, auto_octave: true });
   if (r.error) return status('error: ' + r.error);
   await loadTrack(); await renderLoop(); status(`${labelOf(track.layers[i] || l, i)} → ${o.label}`);
 }
@@ -216,7 +216,7 @@ async function fitSound(i) {
     if (res.error) throw new Error(res.error);
     takes[res.id] = res;
     const cur = track.layers.find((x) => x.id === fitting) || l;
-    await post('/api/track_add', { id: res.id, which: 'opt1', replace: cur.id });
+    await post('/api/track_add', { id: res.id, which: 'opt1', replace: cur.id, auto_octave: true });
     if (g !== 'off') { await loadTrack(); const nl = track.layers.find((x) => x.take === res.id); if (nl && nl.artic_ok) await post('/api/layer_edit', { id: nl.id, artic: g, porta: 0.08 }); }
     await loadTrack(); await renderLoop(); status(`fitted: "my sound A/B/C" added to the sound list (1–${optionsOf(track.layers[i] || l).length})`);
   } catch (e) { status('fit failed: ' + e.message); }
@@ -259,7 +259,7 @@ async function record() {
   takes[r.id] = r;
   const empty = intent === 'beat' ? !(r.hits || []).length : !(r.notes || []).length;
   if (empty) { await post('/api/delete', { id: r.id }); return status(intent === 'beat' ? 'no drum hits found. Was it a line? (L, then R)' : 'no notes found. Was it a beat? (B, then R)'); }
-  const add = await post('/api/track_add', { id: r.id, which: intent === 'beat' ? 'kit' : 'opt1' });
+  const add = await post('/api/track_add', { id: r.id, which: intent === 'beat' ? 'kit' : 'opt1', auto_octave: true });
   lastRec = { layer: add.layer, take: r.id };
   const names = new Set(add.layers.filter((x) => x.id !== add.layer).map(labelOf)), base = intent === 'beat' ? 'Drums' : 'Line';   // a stable name
   let nm = base === 'Drums' && !names.has('Drums') ? 'Drums' : base + ' ' + (base === 'Line' ? 1 : 2); for (let k = 2; names.has(nm); k++) nm = `${base} ${k}`;
@@ -319,6 +319,12 @@ function setIntent(i) { intent = i; document.querySelectorAll('#intent button').
 document.querySelectorAll('#intent button').forEach((b) => b.onclick = () => setIntent(b.dataset.i));
 $('#rec').onclick = () => record(); $('#play').onclick = () => togglePlay();
 $('#bpm').onchange = () => saveTrack();
+// strudel.cc: the code travels in the URL fragment (never sent to a server); Auralize-only .portamento() is left out
+function stockCode(code) { if (!/\.portamento\(/.test(code)) return code;
+  return '// glides (.portamento) are an Auralize engine extension, left out here: stock Strudel re-attacks each note\n' + code.replace(/\.glide\("[^"]*"\)/g, '').replace(/\.portamento\([^)]*\)/g, ''); }
+function strudelUrl(code) { const b = new TextEncoder().encode(stockCode(code)); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+  return 'https://strudel.cc/#' + encodeURIComponent(btoa(s)); }
+$('#strudel').onclick = () => { $('#strudel').href = strudelUrl(track.code || ''); };
 $('#copy').onclick = () => { navigator.clipboard?.writeText(track.code || ''); status('code copied'); };
 for (const id of ['#bars', '#countin', '#click', '#overdub', '#cat', '#glide']) $(id).addEventListener('change', () => {
   try { localStorage.setItem('auralize-studio', JSON.stringify({ bars: $('#bars').value, countin: $('#countin').checked, click: $('#click').checked, overdub: $('#overdub').checked, cat: $('#cat').value, glide: $('#glide').value, intent })); } catch (e) {} });
