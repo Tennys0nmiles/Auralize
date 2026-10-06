@@ -44,7 +44,7 @@ def one(name):
 
 if __name__ == '__main__':
     names = sorted(os.path.basename(f)[:-4] for f in glob.glob(f'{D}/Audios/*.wav'))
-    with Pool(6) as P: rows = P.map(one, names)
+    with Pool(int(os.environ.get("PROCS", 6))) as P: rows = P.map(one, names)
     summ = {'variant': sys.argv[1]}
     for k in ('ours', 'ryynanen', 'melotranscript', 'smstools'):
         summ[k] = {m: round(float(np.mean([r[k][m] for r in rows])), 3) for m in ('COn', 'COnP', 'COnPOff')}

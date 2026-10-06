@@ -295,6 +295,26 @@ The terms are weighted and summed. Masks come from the target only, so the resid
 4. Send short scoops forward or back.
 5. Merge same-pitch notes that have no dip between them, and fold blips into their neighbours.
 
+**5.4b Segmentation C: Auralize's own note model** (D16, `render-poc/noteseg.py`; training in `spikes/noteseg`).
+SOME's weights are research-only, so a product needs its own. A small network predicts, for every 10 ms frame,
+whether a note is sounding, starting or ending; decoding turns that into note boundaries, and the pitch still comes
+from our own f0 track (as with SOME).
+1. **Input:** a log-CQT of 16 kHz audio: 168 bins, 24 per octave from 46 Hz (F#1) up to ~5.9 kHz, normalised per clip.
+2. **Network:** three pairs of 3×3 convolutions with batch-norm, each followed by halving the frequency axis, then a
+   linear projection, a bidirectional GRU and three outputs per frame (active, onset, offset). About 0.7 M weights,
+   run with onnxruntime on the CPU.
+3. **Training data (licence-clean):**
+   - **synthetic hums and sung lines** with exact labels (`synth.py`): random melodies on a 16th grid; hum "mmm",
+     "da-da", sung vowels or whistle; legato and detached notes, scoops, glides, vibrato, intonation error and drift;
+     formants, breath, background noise, room, cheap-mic band limits, click bleed;
+   - **N20EMv2** isolated vocals with note annotations (CC BY-SA 4.0), cut into ~30 s pieces at rests;
+   - **validation:** N20EM's validation songs and Vocadito (CC BY 4.0). HumTrans (non-commercial) is evaluation only.
+4. **Loss:** per-frame binary cross-entropy, onsets and offsets weighted up (they are rare).
+5. **Decoding:** onset peaks above a threshold inside active regions start notes; an active stretch without an onset
+   still makes one (soft entries); a note ends where activity drops or the next note starts.
+6. **In the Lab:** transcriber B (`LAB_B=nn`, the default when the model file exists); `SEG_MODEL=nn` makes it the
+   default everywhere instead of SOME.
+
 **5.5 Pitch, tuning and key** (`spell`):
 1. **Note pitch:** the median pitch over the middle of the note, ignoring the edges where scoops and fall-offs live.
 2. **Tuning offset:** the duration-weighted circular mean of the fractional semitones, subtracted.
