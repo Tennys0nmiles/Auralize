@@ -389,7 +389,7 @@ def mark_trills(events, xw, sr, offset, lo=12.0, hi=45.0):
             band = (f >= lo) & (f <= hi); j = int(np.argmax(np.where(band, A_, 0)))
             return float(f[j]), A_[j] / (np.median(A_[band]) + 1e-12), float(np.percentile(x, 95) - np.percentile(x, 5))
         fr, ratio, p2p = peak(d)
-        if ratio < 6 or p2p < 6: continue
+        if ratio < 8 or p2p < 10: continue   # owner's krrr: 11.6x / 13.5 dB; a slightly buzzing held note (not meant): 7.0x / 9.6 dB
         # it must flutter all through the note (the rate may drift, a trill speeds up), not just in a moment of vocal
         # fry on a low note: owner's krrr: quarters 4.6-28x; fry on single notes: 1.2-1.9x
         q = len(d) // 4
@@ -522,16 +522,31 @@ def bar_pattern(events, bars, kind, token):
     return out[0] if bars == 1 else '<' + ' '.join(out) + '>'
 
 
-def line_code(st, u, events, bars, bpm, kind, tuning):
-    """Whole-line Strudel: the option's patch with the line's notes/hits as bar patterns."""
+def articulation_of(events):
+    """What the articulated option adds for this line ('' if nothing was detected)."""
+    out = []
+    if any(e.get('slide') for e in events): out.append('legato slides')
+    if any(e.get('trill') for e in events): out.append('flutter')
+    return ' + '.join(out)
+
+
+def line_code(st, u, events, bars, bpm, kind, tuning, artic=False):
+    """Whole-line Strudel: the option's patch with the line's notes/hits as bar patterns.
+    artic: also play the detected legato slides (pitch glides) and flutter (tremolo). Owner 2026-10-06: by default the
+    notes stay discrete; the slides/flutter version is offered as one of the options."""
     base = st.code(u, 60.0)
     v = st.decode(u)
     # the fitted detune only absorbs the singer's tuning offset in the excerpt; the line itself is played in tune (A440)
     det = (v.get('detune', 0.0) + tuning) if os.environ.get('KEEP_DETUNE') == '1' else 0.0
+    def add_trills(code):
+        tc = trill_controls(events, bars, kind) if artic and events and 's0' in events[0] else ''
+        if not tc: return code
+        return '\n'.join(re.sub(r'(\.s\("[^"]*"\))', lambda m: m.group(1) + tc, l, count=1) if (re.search(r'note\(', l) or re.match(r'\s*s\(', l)) else l
+                         for l in code.split('\n'))
     if kind == 'notes':
         pat = bar_pattern(events, bars, kind, lambda e: note_name(e['midi']))
         base = re.sub(r'note\((?:"[^"]*"|[0-9.]+)\)', f'note("{pat}")' + (f'.add(note({det:.2f}))' if abs(det) >= 0.05 else ''), base, count=1)
-        sl = slide_controls(events, bars) if events and 's0' in events[0] else ''
+        sl = slide_controls(events, bars) if artic and events and 's0' in events[0] else ''
         if sl:
             lines = base.split('\n')
             for li, l in enumerate(lines):
@@ -539,14 +554,7 @@ def line_code(st, u, events, bars, bpm, kind, tuning):
                     l = re.sub(r'\.(penv|panchor|psustain|pattack|pdecay)\([^)]*\)', '', l)
                     lines[li] = re.sub(r'(note\("[^"]*"\)(?:\.add\(note\([^)]*\)\))?)', lambda m: m.group(1) + sl, l, count=1)
             base = '\n'.join(lines)
-        trc = trill_controls(events, bars)
-        if trc:
-            base = '\n'.join((re.sub(r'(\.s\("(?:sawtooth|square|triangle|sine)"\))', lambda m: m.group(1) + trc, l, count=1)
-                               if re.search(r'note\(', l) else l) for l in base.split('\n'))
-        tc = trill_controls(events, bars, kind) if events and 's0' in events[0] else ''
-        if tc:
-            base = '\n'.join(re.sub(r'(\.s\("[^"]*"\))', lambda m: m.group(1) + tc, l, count=1) if (re.search(r'note\(', l) or re.match(r'\s*s\(', l)) else l
-                              for l in base.split('\n'))
+        base = add_trills(base)
         # a voice is monophonic: each note's release ends as the next note starts (tails only ring into rests)
         if os.environ.get('MONO', '1') == '1' and events and 's0' in events[0]:
             step = 60 / bpm / 4; rel = v.get('rel', 0.05); ev = sorted(events, key=lambda e: e['s0']); rmap = {}
@@ -565,13 +573,7 @@ def line_code(st, u, events, bars, bpm, kind, tuning):
         if m:
             pitch = m.group(1)
             base = re.sub(r'note\((?:"[^"]*"|[0-9.]+)\)', f'note("{bar_pattern(events, bars, kind, lambda e: pitch)}")', base, count=1)
-        tc = trill_controls(events, bars, kind) if events and 's0' in events[0] else ''
-        if tc:
-            base = '\n'.join(re.sub(r'(\.s\("[^"]*"\))', lambda m: m.group(1) + tc, l, count=1) if (re.search(r'note\(', l) or re.match(r'\s*s\(', l)) else l
-                              for l in base.split('\n'))
-        trc = trill_controls(events, bars, kind) if events and 's0' in events[0] else ''
-        if trc:   # flutter on every layer of a hits line (the "krrr")
-            base = '\n'.join(re.sub(r'(\.s\("[^"]*"\))', lambda m_: m_.group(1) + trc, l, count=1) for l in base.split('\n'))
+        base = add_trills(base)
     rhythm = bar_pattern(events, bars, kind, lambda e: 'x')
     base = re.sub(r's\("(white|pink)(@[^"]*)?[^"]*"\)', lambda m: f's("{rhythm.replace("x", m.group(1))}")', base)
     return f'setcps({bpm}/60/4)\n' + base
@@ -716,7 +718,13 @@ def fit_excerpt(S, S48, xw, events, kind, bpm, profile, nopt, clock, hint=None):
     # pitched takes: a quiet noise layer at most (a voice's breathiness is not the imitated synth's noise),
     # unless the hint asks for noise
     if kind == 'notes' and not (hint and hint.get('noisiness') in ('some', 'noisy')):
-        structs = [s.variant(ranges=dict(s.ranges, ng=(0.0, 0.12), nz=(0.0, 0.08))) if s.tone else s for s in structs]
+        # pitched lines: no noise layer and no oscillator noise at all (owner, repeatedly: "static / brush high noise";
+        # even a -30 dB bed sat alone above a dark tone), and the tone's filter never closes below 1.5x the lowest note
+        # (an option with lpf 60 Hz under ~130 Hz notes: "can't hear the actual notes")
+        f0min = 440 * 2 ** ((min(e['midi'] for e in events if e.get('midi') is not None) - 69) / 12) if events else 60.0
+        cmin = float(max(60.0, 1.5 * f0min))
+        structs = [s.variant(noise=False, ranges=dict(s.ranges, nz=(0.0, 1e-4), cut=(cmin, max(cmin * 1.5, s.ranges.get('cut', (60, 18000))[1]))))
+                   if s.tone else s for s in structs]
     opts = dict(mode='feat', **({'fmax': 2000} if hi else {}))
     if profile:
         opts['profile'] = profile_for(S, x24, profile)
@@ -765,7 +773,8 @@ def diverse_options(S, tid, pool, pl, midi, cps, tail, clock, n=3, min_d=0.8):
         if st.tone:
             other = 'sine' if st.wave in ('sawtooth', 'square') else 'sawtooth'
             cands.append(st.variant(wave=other))
-            cands.append(st.variant(ranges=dict(st.ranges, cut=(60, max(80, v['cut'] / 3)))))     # darker
+            cmin = st.ranges.get('cut', (60, 18000))[0]
+            cands.append(st.variant(ranges=dict(st.ranges, cut=(cmin, max(cmin * 1.3, v['cut'] / 3)))))     # darker (not below the floor)
             cands.append(st.variant(ranges=dict(st.ranges, cut=(min(17000, v['cut'] * 3), 18000))))  # brighter
             cands.append(st.variant(fx=not st.fx))                                                  # gritty / clean
         else:
@@ -842,8 +851,10 @@ def main():
         if prof_all: opts['profile'] = profile_for(S, xl24, prof_all)
         S.set_target(name, xl24, opts)
         cps = bpm / 240; outs = []
-        for r in res:
-            code = line_code(r['search'].st, r['u'], events, bars, bpm, kind, tuning)
+        art = articulation_of(events)
+        for ri, r in enumerate(res):
+            artic = bool(art) and ri == len(res) - 1   # option 3 = the legato slides / flutter version (owner 2026-10-06)
+            code = line_code(r['search'].st, r['u'], events, bars, bpm, kind, tuning, artic=artic)
             bed = (None, None)
             harm_ = (None, None, '')
             if kind == 'notes' and not (hint and hint.get('noisiness') in ('some', 'noisy')):
@@ -853,7 +864,8 @@ def main():
             f_line = S.score_audio(name, resample_poly(y48, 1, 2))
             outs.append(dict(code=code, y=y48, loss_line=f_line['loss'], parts=f_line.get('parts'), loss_excerpt=r['loss_excerpt'],
                              structure=r['search'].st.name, simplified=r['simplified'], descriptor={k: round(v, 3) for k, v in r['descriptor'].items()},
-                             noise_bed_db=[None if b is None else round(b, 1) for b in bed], harmonic_clean=list(harm_)))
+                             noise_bed_db=[None if b is None else round(b, 1) for b in bed], harmonic_clean=list(harm_),
+                             articulation=art if artic else ''))
         if hint and hint.get('words'):  # the owner-picked library patch for each hinted word, playing this line
             pat = bar_pattern(events, bars, kind, lambda e: note_name(e['midi'])) if kind == 'notes' else bar_pattern(events, bars, kind, lambda e: 'c3')
             for w, lc in H.library_codes(hint['words'][:1], f'note("{pat}")'):
@@ -863,7 +875,7 @@ def main():
                     f_line = S.score_audio(name, resample_poly(y48, 1, 2))
                     outs.append(dict(code=code, y=y48, loss_line=f_line['loss'], parts=f_line.get('parts'), loss_excerpt=None,
                                      structure=f'library:{w}', simplified=[], descriptor={}))
-        outs.sort(key=lambda o: o['loss_line'])
+        outs.sort(key=lambda o: (bool(o.get('articulation')), o['loss_line']))   # the articulated version stays last
         tag = a.tag or ('prof' if prof_all else 'noprof')
         for i, o in enumerate(outs):
             o['tag'] = f'{tag}{i + 1}'

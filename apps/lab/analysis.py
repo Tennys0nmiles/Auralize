@@ -238,15 +238,17 @@ def replicate(x, bpm=None, bars=None, countin=True, latency=0.0, profile=None, S
     tid = f'line{__import__("time").time_ns()}'
     S24.set_target(tid, resample_poly(RL.clean_breath(xl)[0] if kind == 'notes' else xl, 1, 2), opts)
     out = []
-    for r in res:
-        code = RL.line_code(r['search'].st, r['u'], events, bars, bpm, kind, tuning)
+    art = RL.articulation_of(events)
+    for ri, r in enumerate(res):
+        artic = bool(art) and ri == len(res) - 1   # option 3 = the legato slides / flutter version (owner 2026-10-06)
+        code = RL.line_code(r['search'].st, r['u'], events, bars, bpm, kind, tuning, artic=artic)
         if kind == 'notes':  # keep any sustained noise bed >= 24 dB below the sound (no background static), then the
             code, *_ = RL.tame_noise(code, S24, bpm / 240, bars)   # most harmonic variant that still fits (pitch env / FM off)
             code, *_ = RL.harmonic_clean(code, S24, bpm / 240, bars, tid, events)
         y = S48.render([code], bpm / 240, 0.3, cycles=bars)[0]
         f = S24.score_audio(tid, resample_poly(y, 1, 2)) if len(y) else {'loss': 9.9}
-        out.append(dict(code=code, y=y, loss=round(f['loss'], 3), structure=r['search'].st.name, simplified=r['simplified']))
-    out.sort(key=lambda o: o['loss'])
+        out.append(dict(code=code, y=y, loss=round(f['loss'], 3), structure=r['search'].st.name, simplified=r['simplified'], articulation=art if artic else ''))
+    out.sort(key=lambda o: (bool(o.get('articulation')), o['loss']))   # the articulated version stays option 3
     pat = RL.bar_pattern(events, bars, kind, (lambda e: note_name(e['midi'])) if kind == 'notes' else (lambda e: 'x'))
     notes = [dict(midi=e.get('midi'), s0=e.get('s0'), s1=e.get('s1'), t0=round(e['t0'], 3), t1=round(e['t1'], 3)) for e in events]
     return dict(kind='replicate', line_kind=kind, events=len(events), notes=notes, pattern=pat, bpm=bpm, bars=bars, grid=grid, tuning=round(tuning, 2),

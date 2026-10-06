@@ -266,7 +266,7 @@ function show(r) {
   const pr = $('#playrow'); pr.innerHTML = '';
   const btns = r.mode === 'melody' ? [['target', 'Target', 'g'], ['orig', 'Your take', 'o'], ['piano', 'A piano', 'p'], ['piano_mix', 'A + take', 'm'], ['piano_b', 'B piano', 'b'], ['piano_b_mix', 'B + take', 'v'], ['synth', 'A plain synth (with slides)', 's']]
     : r.mode === 'rhythm' ? [['target', 'Target', 'g'], ['orig', 'Your take', 'o'], ['kit', 'Drum kit', 'p'], ['kit_mix', 'Mix (take + kit)', 'm']]
-    : [['orig', 'Your take', 'o'], ['opt1', 'Option 1', '1'], ['opt2', 'Option 2', '2'], ['opt3', 'Option 3', '3']];
+    : [['orig', 'Your take', 'o'], ...[1, 2, 3].map((i) => { const a = r.options && r.options[i - 1] && r.options[i - 1].articulation; return ['opt' + i, `Option ${i}` + (a ? ` (${a})` : ''), String(i)]; })];
   for (const [f, label, k] of btns) if (r.files[f]) { const b = document.createElement('button'); b.className = 'b'; b.dataset.f = f; b.innerHTML = `▶ ${label} <kbd>${k.toUpperCase()}</kbd>`; b.onclick = () => play(f); pr.appendChild(b); }
   const st = document.createElement('span'); st.className = 'mut'; st.innerHTML = '<kbd>Esc</kbd> stop · <kbd>Space</kbd> replay'; pr.appendChild(st);
   if (!review) { const dx = document.createElement('button'); dx.className = 'b'; dx.style.marginLeft = 'auto';
