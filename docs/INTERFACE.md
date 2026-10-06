@@ -108,8 +108,10 @@ editor already does.
 
 ### 3.4 Export
 
-- **Copy code** / **Open in strudel.cc**. The URL carries the code. Auralize-only extensions are translated:
-  `.portamento()` becomes the contour form (many small glide events, `contour_code`), which plays on stock Strudel.
+- **Copy code** / **Open in strudel.cc**. The URL fragment carries the code.
+  - Studio v0 strips Auralize-only extensions (`.portamento()`) with a comment.
+  - Later, glides could become per-note pitch slides (`penv`) where the patch has no pitch envelope of its own, or the
+    contour form (`contour_code`) when the take's pitch line is kept.
 - **WAV** (offline render, the same engine), **MIDI** (the layers' notes and hits: we have them exactly), and **stems**.
 
 ## 4. Keyboard (the whole loop works without the mouse)
@@ -188,7 +190,8 @@ Roadmap fit:
 2. **Overdub requires headphones?** Recommended: yes. Without them, the loop is muted while recording.
 3. **Song form**: start with one loop (a groovebox), then add sections A/B/C chained with `arrange()`? Recommended:
    one loop first.
-4. **The `.portamento()` extension**: ship it, translating it on export (§3.4)? Recommended: yes.
+4. **The `.portamento()` extension**: ship it in Auralize's own app, stripped or translated on export (§3.4)?
+   Recommended: yes.
 5. **D11, Electron vs browser-first.** The Studio prototype runs in the browser against the local Python server.
    That's fine for testing, but a shipped app needs the analysis bundled (Python sidecar or ONNX/WASM; see D16 for the
    SOME licence).

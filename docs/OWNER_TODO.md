@@ -48,14 +48,18 @@ Everything you rate or record is saved automatically. You never need to copy any
   - merge Instruments + Replicate into one sound picker (yes);
   - require headphones for overdub (yes);
   - one loop before song sections (yes);
-  - ship `.portamento()` and translate it on export (yes).
+  - keep `.portamento()` as an Auralize engine extension (yes). strudel.cc doesn't have it, so "Open in strudel.cc"
+    currently leaves it out with a comment. The alternatives are exporting glides as many small pitch events, or
+    proposing it upstream.
 - **D15 text hints:** local models were weak and slow. Give an API key (and a provider) if you want to try an online model.
 - **D16 note segmenter:** SOME (transcriber A) has non-commercial weights; it's fine for the Lab, not for a product.
 - **D17:** make "teach your drum sounds" part of first use.
-- **New: Portamento code** uses an Auralize engine extension (`.portamento()`), which strudel.cc doesn't have. OK for
-  Auralize's own app? (Alternatives: export it as many small glide events instead, or propose it upstream.)
 
 ## Known limits (no action needed)
+- Studio:
+  - while "fit my sound" runs (30–60 s), other changes wait for it, because the server does one engine job at a time;
+    the loop keeps playing;
+  - overdub needs headphones, because the mic would hear the loop.
 - Two notes sung half a semitone apart, right on the boundary, can get the same note name. The legato option keeps the difference.
 - Instrument matching with no calibration is weak (about 18% family top-1 on public data). With your calibration it's 38%
   instrument / 60% category from a single note, on a same-session estimate.
