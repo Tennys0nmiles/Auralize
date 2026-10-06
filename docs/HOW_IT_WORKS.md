@@ -1,9 +1,10 @@
 # How Auralize works (plain-language guide)
 
-_2026-10-05. Read this first. The other docs ([RESEARCH](RESEARCH.md), [APPROACH](APPROACH.md),
-[PROTOTYPE](PROTOTYPE.md), [research/](research/)) have the evidence and numbers; this one
-explains the ideas. **Nothing here is built into an app yet.** "Measured" means we ran a test
-script on your laptop with public recordings._
+_2026-10-05, plain-language guide. **For the current technical details of every part** (engine, synth fitting, units
+and instrument matching, transcription, timing, similarity measures, speed-ups), see [TECHNICAL.md](TECHNICAL.md),
+2026-10-06. Since this guide was written, the Lab and the Studio (`apps/lab/`) have been built.
+The other docs ([RESEARCH](RESEARCH.md), [APPROACH](APPROACH.md), [PROTOTYPE](PROTOTYPE.md), [research/](research/)) have
+the evidence and numbers. "Measured" means we ran a test script on your laptop with public recordings._
 
 ---
 
