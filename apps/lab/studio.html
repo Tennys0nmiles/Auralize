@@ -35,10 +35,25 @@ canvas{width:100%;height:58px;display:block;border-radius:7px;background:var(--b
 #adjpop td{padding:2px 8px;font-size:13px} #adjpop td.h{color:var(--mut);font-size:12px;text-align:center} #adjpop label{cursor:pointer;white-space:nowrap}
 #editor{margin:6px 0 10px;border:2px solid var(--acc);border-radius:10px;padding:8px 10px;background:var(--bg)}
 #editor canvas{height:200px;background:var(--card);cursor:crosshair} #editor canvas.beats{height:130px}
+.star{border:none;background:none;font-size:18px;line-height:1;padding:0 2px;color:var(--mut)} .star.on{color:#d9a400}
+#metro{position:fixed;left:50%;top:84px;transform:translateX(-50%);z-index:30;background:var(--card);border:2px solid var(--acc2);border-radius:16px;padding:10px 18px;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.25);pointer-events:none}
+#metro .beats{display:flex;gap:14px;justify-content:center} #metro i{width:30px;height:30px;border-radius:50%;border:3px solid var(--line);display:block}
+#metro i:first-child{border-color:var(--acc2)} #metro i.on{background:var(--acc2);border-color:var(--acc2);transform:scale(1.15)} #metro.ci i.on{background:var(--mut);border-color:var(--mut)}
+#metro.inline{position:static;transform:none;box-shadow:none;border-width:1px;margin:8px auto 0;max-width:340px} #metro .lbl{margin-top:6px;font-weight:600;font-size:15px} #metro .sub{font-size:12px;color:var(--mut)}
+#setup{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:70px 16px}
+#setup .box{background:var(--card);border-radius:14px;max-width:560px;width:100%;padding:18px 20px;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+#setup h2{margin:0 0 4px;font-size:18px} #setup .steps{font-size:12px;color:var(--mut);margin-bottom:10px} #setup .say{font-size:15px;margin:8px 0}
+#setup .res{min-height:1.4em;margin:8px 0;font-weight:600} #setup .res.bad{color:var(--acc2)} #setup .bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:8px 0} #setup .bar>div{height:100%;width:0;background:var(--acc2)}
 @media (max-width:820px){.layer{grid-template-columns:1fr}}
 </style></head><body>
 <header>
   <h1>Auralize <span>Studio</span></h1>
+  <div class="grp" id="who">
+    <select id="profile" title="whose sounds and settings: yours, or a fresh guest so someone else can try it"><option value="me">👤 me</option><option value="guest">👤 guest</option></select>
+    <button class="b" id="newguest" hidden title="start over with a fresh guest (this guest's recordings are removed)">↺ new guest</button>
+    <button class="b" id="setupbtn" title="the quick voice setup: headphones, timing, your range and voice, your drum sounds">Setup</button>
+    <select id="project" title="songs: each has its own loops and arrangement"></select>
+  </div>
   <div class="grp">
     <button class="tp" id="play" title="play / stop the loop (Space)">▶</button>
     <label>BPM <input type="number" id="bpm" value="90" min="40" max="220"></label>
@@ -61,6 +76,8 @@ canvas{width:100%;height:58px;display:block;border-radius:7px;background:var(--b
 </header>
 <main>
   <div id="status"></div>
+  <div id="metro" hidden><div class="beats"><i></i><i></i><i></i><i></i></div><div class="lbl"></div><div class="sub"></div></div>
+  <div id="setup" hidden><div class="box"></div></div>
   <section class="card" id="loopsbar">
     <div class="row"><b>Loops</b><span id="looptabs" class="row"></span>
       <button class="b" id="newloop" title="start a new, empty loop; this one is kept (N)">＋ New loop <kbd>N</kbd></button>
@@ -90,11 +107,15 @@ canvas{width:100%;height:58px;display:block;border-radius:7px;background:var(--b
 const $ = (s, el = document) => el.querySelector(s);
 // every server call goes through these: if the Lab server isn't answering (e.g. restarting), say so instead of failing silently
 const DOWN = "can't reach the Lab server (it may be restarting). That change wasn't saved: reload the page in a moment.";
-async function req(u, opt) { try { const r = await fetch(u, opt); return await r.json(); } catch (e) { return { error: DOWN, down: true }; } }
+// profiles: "me" (the owner's data) or "guest" (a fresh one for letting other people try it); every API call says which
+let PID = 'me'; try { PID = localStorage.getItem('auralize-profile') || 'me'; } catch (e) {}
+const withP = (u) => PID === 'me' ? u : u + (u.includes('?') ? '&' : '?') + 'p=' + encodeURIComponent(PID);
+async function req(u, opt) { try { const r = await fetch(withP(u), opt); return await r.json(); } catch (e) { return { error: DOWN, down: true }; } }
 const post = (u, b) => req(u, { method: 'POST', body: b === undefined ? '' : JSON.stringify(b) });
 let ctx = null, stream = null, chunks = [], capturing = null, recording = false, sched = [], cancelled = false;
 let track = { bpm: 90, layers: [], code: '' }, takes = {}, sel = 0, loop = null, player = null, playing = false;
 let intent = 'line', lastRec = null, lastRemoved = null, latency = 300, fitting = null, pending = null;   // pending: the take being analysed
+let who = { headphones: null, onboarded: true }, favs = [], projects = null;
 const GL = { off: 'notes', auto: 'glide where I slid', always: 'always glide' };
 
 function status(msg, busy) { $('#status').textContent = msg || ''; $('#status').classList.toggle('busy', !!busy); }
@@ -181,11 +202,12 @@ function optionsOf(l) {
       label: o.adjusted_from ? `${t.mode === 'replicate' ? 'my sound ' + LETTERS[o.adjusted_from - 1] : (t.options[o.adjusted_from - 1]?.label || 'option ' + o.adjusted_from)} · ${(o.label || '').split(' · ').slice(1).join(' · ')}`
         : t.mode === 'replicate' ? `my sound ${LETTERS[i]}${o.articulation ? ' · legato' : ''}` : o.label || o.name }));
   }
+  if (l.kind === 'line' || (!l.kind && l.mode !== 'rhythm')) for (const f of favs) out.push({ fav: f.id, label: '★ ' + f.name });   // starred sounds play any line
   return out;
 }
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const labelOf = (l, i) => l.label || (l.kind === 'beat' || l.mode === 'rhythm' ? 'Drums' : `Line ${i + 1}`);
-const curOpt = (l, opts) => Math.max(0, opts.findIndex((o) => o.take === l.take && o.which === (l.which || '').replace('_mix', '')));
+const curOpt = (l, opts) => Math.max(0, opts.findIndex((o) => o.fav ? l.which === 'fav:' + o.fav : o.take === l.take && o.which === (l.which || '').replace('_mix', '')));
 function renderLayers() {
   const box = $('#layers'); box.innerHTML = '';
   if (!track.layers.length) { box.innerHTML = '<div class="empty">No layers yet. Pick <b>Beat</b> or <b>Line</b>, press <kbd>R</kbd>, and beatbox or hum 2 bars after the count-in. Then record the next layer over it.</div>'; return; }
@@ -197,6 +219,7 @@ function renderLayers() {
         ${line && (l.mode === 'instrument' || l.mode === 'melody') && !(l.line_takes || []).some((id) => takes[id]?.mode === 'replicate') ? `<button class="b fit" title="make a synth patch from your own recording (F)">Fit my sound</button>` : ''}
         ${line && l.artic_ok ? `<select class="art" title="glide (G)">${Object.entries(GL).map(([k, v]) => `<option value="${k}" ${(l.artic || 'off') === k ? 'selected' : ''}>${v}</option>`).join('')}</select>` : ''}
         ${line ? `<span class="oct" title="octave (- / =)"><button data-o="-1">−</button><span>${(l.octave || 0) > 0 ? '+' : ''}${l.octave || 0} oct</span><button data-o="1">+</button></span>` : ''}
+        ${line ? `<button class="star ${isFav(l) ? 'on' : ''}" title="${isFav(l) ? 'in your favorites (click to remove)' : 'save this sound to your favorites (★ in the sound lists)'}">${isFav(l) ? '★' : '☆'}</button>` : ''}
         <button class="b edit" title="edit its notes / beats (E)">Edit</button><button class="b adj" title="needs more / needs less… (J)">Adjust</button>${l.edited ? '<span class="badge">edited</span>' : ''}${(l.adjust || []).map((w) => `<span class="badge">${wordSummary(w)}</span>`).join('')}</div>
       <canvas></canvas>
       <div class="lmix"><input type="range" min="0" max="1.5" step="0.05" value="${l.gain ?? 1}" title="volume"><button class="m ${l.mute ? 'on' : ''}" title="mute (M)">M</button><button class="s ${l.solo ? 'on' : ''}" title="solo (S)">S</button><button class="x" title="remove (Delete)">✕</button></div>`;
@@ -205,6 +228,7 @@ function renderLayers() {
     $('.lname input', d).onchange = (e) => { l.label = e.target.value; post('/api/layer_edit', { id: l.id, label: l.label }); };
     $('.snd', d).onchange = (e) => pickSound(i, +e.target.value);
     if ($('.fit', d)) $('.fit', d).onclick = () => fitSound(i);
+    if ($('.star', d)) $('.star', d).onclick = (e) => { e.stopPropagation(); starLayer(i); };
     $('.adj', d).onclick = (e) => { e.stopPropagation(); sel = i; openAdjust(i, d); };
     $('.edit', d).onclick = (e) => { e.stopPropagation(); sel = i; openEditor(i); };
     if ($('.art', d)) $('.art', d).onchange = (e) => editLayer(i, { artic: e.target.value, porta: 0.08 });
@@ -221,9 +245,26 @@ function renderLayers() {
 async function pickSound(i, k) {
   const l = track.layers[i], o = optionsOf(l)[k]; if (!o) return;
   status(`sound: ${o.label}…`, true);
-  const r = await post('/api/track_add', { id: o.take, which: o.which, replace: l.id, auto_octave: true });
+  const r = o.fav ? await post('/api/layer_favorite', { id: l.id, fav: o.fav })
+    : await post('/api/track_add', { id: o.take, which: o.which, replace: l.id, auto_octave: true, pick: true });   // a kept pick teaches the matcher
   if (r.error) return status('error: ' + r.error);
   await loadTrack(); await renderLoop(); status(`${labelOf(track.layers[i] || l, i)} → ${o.label}`);
+}
+// ------------------------------------------------------------------ favorites: starred sounds, per profile
+const isFav = (l) => !!l.favorite && favs.some((f) => f.id === l.favorite);
+async function loadFavs() { const r = await req('/api/favorites'); favs = r.favorites || []; }
+async function starLayer(i) {
+  const l = track.layers[i]; if (!l) return;
+  if (l.favorite) {
+    const f = favs.find((x) => x.id === l.favorite);
+    if (!confirm(`Remove "${f.name}" from your favorites? (This layer keeps its sound.)`)) return;
+    const r = await post('/api/favorite', { action: 'delete', id: f.id }); if (r.error) return status(r.error);
+    favs = r.favorites; await loadTrack(); return status(`removed "${f.name}" from favorites`);
+  }
+  const o = optionsOf(l)[curOpt(l, optionsOf(l))], def = (o?.label || 'my sound').replace(/^★ /, '').replace(/^\d+\. /, '');
+  const name = prompt('Name this sound (e.g. "squelchy bass"). It joins ★ Favorites in the sound lists.', def); if (!name) return;
+  const r = await post('/api/favorite', { action: 'add', layer: l.id, name }); if (r.error) return status('error: ' + r.error);
+  favs = r.favorites; await loadTrack(); status(`★ saved "${name}": pick it in any line's sound list, or choose ★ Favorites before recording`);
 }
 async function editLayer(i, ch) {
   const l = track.layers[i]; status('updating…', true);
@@ -448,14 +489,24 @@ async function editorApply(close) {
 async function record() {
   if (recording) { if (capturing && capturing.t1 == null) capturing.t1 = ctx.currentTime; return; }
   if (document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName)) document.activeElement.blur();
+  if (!$('#setup').hidden) return;
+  if (intent === 'line' && $('#cat').value === 'favorites' && !favs.length) return status('no favorites yet: star a sound (☆ next to a layer\'s sound) first, or pick another sound category');
   try { await initMic(); } catch (e) { return status('no microphone: ' + e.message); }
   await ctx.resume();
+  const hp = who.headphones !== false && $('#overdub').checked;   // without headphones the mic would hear the loop: it stays silent
+  const tail = hp && $('#countin').checked && !track.layers.length ? await prevLoopTail() : null;
   stopLoopSrc(); playing = false; $('#play').textContent = '▶';
   recording = true; cancelled = false; chunks = []; sched = []; $('#rec').classList.add('on'); $('#cancelrec').hidden = false;
   const bpm = +$('#bpm').value || 90, bars = +$('#bars').value, ci = $('#countin').checked, beat = 60 / bpm, start = ctx.currentTime + 0.4;
   const n = (ci ? 4 : 0) + 4 * bars;
-  for (let k = 0; k < n; k++) if ((k < 4 && ci) || $('#click').checked) click(start + k * beat, k % 4 === 0);
-  if ($('#overdub').checked && loop && Math.abs(loop.L - loop.cycles * 240 / bpm) < 0.01) {   // the loop plays from the count-in, bar 1 on the take's bar 1
+  for (let k = 0; k < n; k++) if ((k < 4 && ci) || ($('#click').checked && who.headphones !== false)) click(start + k * beat, k % 4 === 0);
+  if (tail && Math.abs(tail.bar - 4 * beat) < 0.01) {   // a new loop's first layer: the count-in is the last bar of the loop before it
+    const src = ctx.createBufferSource(); src.buffer = tail.buf; const g = ctx.createGain(); src.connect(g).connect(ctx.destination);
+    const t1 = start + 4 * beat; g.gain.setValueAtTime(0.8, start); g.gain.setValueAtTime(0.8, t1); g.gain.linearRampToValueAtTime(0.0001, t1 + 0.25);
+    src.start(start, Math.max(0, tail.L - 4 * beat)); src.stop(t1 + 0.3); sched.push(src);
+  }
+  metroShow({ start, beat, ci: ci ? 4 : 0, n, bars, muted: !hp && !!loop });
+  if (hp && loop && Math.abs(loop.L - loop.cycles * 240 / bpm) < 0.01) {   // the loop plays from the count-in, bar 1 on the take's bar 1
     const src = ctx.createBufferSource(); src.buffer = loop.buf; src.loop = true; src.loopStart = loop.start; src.loopEnd = loop.start + loop.L;
     const g = ctx.createGain(); g.gain.value = 0.8; src.connect(g).connect(ctx.destination);
     const L = loop.L, off = loop.start + (((L - (ci ? 4 : 0) * beat) % L) + L) % L; src.start(start, off); sched.push(src);
@@ -465,17 +516,17 @@ async function record() {
   status(ci ? 'count-in…' : 'go!', true);
   const go = setTimeout(() => { if (recording && !cancelled) status(`go! ${intent === 'beat' ? 'beatbox' : 'hum / sing'} ${bars} bar${bars > 1 ? 's' : ''}`, true); }, 400 + (ci ? 4 : 0) * beat * 1000);
   await new Promise((res) => { const iv = setInterval(() => { if (ctx.currentTime > capturing.t1 + 0.1 || cancelled) { clearInterval(iv); res(); } }, 50); });
-  clearTimeout(go); for (const s of sched) { try { s.stop(); } catch (e) {} } sched = []; player = null;
+  clearTimeout(go); metroShow(null); for (const s of sched) { try { s.stop(); } catch (e) {} } sched = []; player = null;
   const sr = ctx.sampleRate, N = Math.round((capturing.t1 - start) * sr), x = new Float32Array(Math.max(0, N));
   for (const c of chunks) { const off = Math.round((c.t - start) * sr); for (let i = 0; i < c.d.length; i++) { const j = off + i; if (j >= 0 && j < N) x[j] = c.d[i]; } }
   capturing = null; recording = false; $('#rec').classList.remove('on');
   if (cancelled) { cancelled = false; $('#cancelrec').hidden = true; drawAll(); return status('cancelled, nothing saved · R records again'); }
   const mode = intent === 'beat' ? 'rhythm' : 'instrument', g = $('#glide').value, t0 = Date.now();
   const iv = setInterval(() => status(`${intent === 'beat' ? 'finding your drums' : 'finding your notes and matching sounds'}… ${Math.round((Date.now() - t0) / 1000)} s`, true), 500);
-  const q = new URLSearchParams({ mode, bpm, bars, countin: ci ? 1 : 0, latency_ms: latency, profile: 1, category: $('#cat').value, picks: '',
+  const q = new URLSearchParams({ mode, bpm, bars, countin: ci ? 1 : 0, latency_ms: latency, profile: 1, category: intent === 'beat' ? '' : $('#cat').value, picks: '', studio: 1,
                                   params: JSON.stringify(g === 'off' ? {} : { porta: 0.08, porta_mode: g }) });
   let r; const me = pending = { iv, abandoned: false };
-  try { r = await fetch('/api/analyze?' + q, { method: 'POST', body: wav16(x, sr) }).then((r) => r.json()); }
+  try { r = await fetch(withP('/api/analyze?' + q), { method: 'POST', body: wav16(x, sr) }).then((r) => r.json()); }
   catch (e) { r = { error: DOWN }; }
   finally { clearInterval(iv); if (pending === me) { pending = null; if (!recording) $('#cancelrec').hidden = true; } }
   if (me.abandoned) { if (r.id) await post('/api/delete', { id: r.id }); return; }   // cancelled while analysing: nothing kept
@@ -496,6 +547,36 @@ async function record() {
   playing = true; $('#play').textContent = '■'; startLoop(0); requestAnimationFrame(tick);
   loadSong();
 }
+// the metronome on screen while recording (4 beats; the count-in in grey, the take in colour)
+let metro = null;
+function metroShow(m) {   // m.inline: inside the setup dialog (its timing step) instead of floating over the page
+  metro = m; const el = $('#metro'); el.hidden = !m; el.classList.toggle('inline', !!m?.inline);
+  if (m?.inline) $('#setup .bar')?.after(el); else if (el.parentElement !== $('main')) $('#status').after(el);
+  if (m) requestAnimationFrame(metroTick);
+}
+function metroTick() {
+  if (!metro) return;
+  const b = (ctx.currentTime - metro.start) / metro.beat, k = Math.floor(b), inCi = k < metro.ci;
+  $('#metro').classList.toggle('ci', inCi);
+  document.querySelectorAll('#metro i').forEach((x, j) => x.classList.toggle('on', k >= 0 && k < metro.n && j === k % 4 && b - k < 0.45));
+  $('#metro .lbl').textContent = k < 0 ? 'get ready…' : inCi ? `count-in ${k + 1}` : k < metro.n ? `go! bar ${Math.floor((k - metro.ci) / 4) + 1} of ${metro.bars}` : 'done';
+  $('#metro .sub').textContent = metro.sub || (metro.muted ? 'loop muted while recording (no headphones): keep time with the dots' : '');
+  requestAnimationFrame(metroTick);
+}
+// the end of the loop before this one (in the song, else in loop order), for a new loop's count-in; cached per loop + song state
+let tailCache = {};
+async function prevLoopTail() {
+  if (!song) return null;
+  const cur = song.current, si = song.song.findIndex((x) => x.loop === cur);
+  let prev = si > 0 ? song.song[si - 1].loop : song.order[song.order.indexOf(cur) - 1];
+  if (!prev || prev === cur || !song.loops[prev]?.layers) return null;
+  const key = prev + ':' + JSON.stringify(song.loops[prev]) + ':' + song.bpm;
+  if (tailCache[key]) return tailCache[key];
+  status(`getting the end of loop ${prev} for the count-in…`, true);
+  const r = await post('/api/track_render?loops=1&loop=' + prev); if (r.error) return null;
+  let buf; try { buf = await ctx.decodeAudioData(await (await fetch('/files/renders/' + r.file)).arrayBuffer()); } catch (e) { return null; }
+  return (tailCache = { [key]: { buf, L: r.loop_cycles * 240 / r.bpm, bar: 240 / r.bpm } })[key];
+}
 function cancel() {
   if (!recording && pending) {   // already analysing: drop the result when it arrives
     pending.abandoned = true; clearInterval(pending.iv); pending = null; $('#cancelrec').hidden = true;
@@ -504,7 +585,7 @@ function cancel() {
   if (!recording) return; cancelled = true;
   for (const s of sched) { try { s.stop(); } catch (e) {} } sched = [];
   if (capturing) capturing.t1 = ctx.currentTime - 0.2;
-  status('cancelling…');
+  metroShow(null); status('cancelling…');
 }
 async function discardLast() {
   if (!lastRec) return; const i = track.layers.findIndex((l) => l.id === lastRec.layer || l.take === lastRec.take);
@@ -545,6 +626,130 @@ function draw(cv, l, pos) {
   if (pos != null) { g.fillStyle = css('--acc2'); g.fillRect(pos * W - 1, 0, 2, H); }
 }
 
+// ------------------------------------------------------------------ who: profiles, the first-use setup, songs (projects)
+// The setup measures what makes the analysis personal: the delay of this device (say "ta" on clicks), the voice's range
+// and colour (the references Replicate and the instrument matcher compare against) and the user's own drum sounds.
+const SETUP_STEPS = [
+  { id: 'hp', title: 'Headphones?', say: 'Are you wearing headphones? With them you hear the loop while recording the next layer. Without them the loop stays silent while you record (the mic would hear it), and a metronome on screen keeps time.' },
+  { id: 'timing', title: 'Timing', say: 'After 4 count-in clicks, say <b>"ta"</b> on each of the next 8 clicks. This measures your device\'s delay so your notes land on the beat.', secs: 12 * 60 / 90 + 0.6, clicks: 12 },
+  { id: 'low', title: 'Your low note', say: 'Hum a <b>low</b> note that still feels comfortable, and hold it.', secs: 3 },
+  { id: 'high', title: 'Your high note', say: 'Hum a <b>high</b> note that still feels comfortable, and hold it.', secs: 3 },
+  { id: 'ooh', title: 'Voice: "ooh"', say: 'Sing <b>"ooh"</b> (as in "food") on any comfortable note.', secs: 2.5 },
+  { id: 'eee', title: 'Voice: "eee"', say: 'Sing <b>"eee"</b> (as in "see").', secs: 2.5 },
+  { id: 'mmm', title: 'Voice: "mmm"', say: 'Hum with your mouth closed: <b>"mmm"</b>.', secs: 2.5 },
+  { id: 'hhh', title: 'Voice: breath', say: 'Breathe out a long <b>"hhh"</b>, no note.', secs: 2.5 },
+  { id: 'kick', title: 'Your kick drum', say: 'Make your <b>kick drum</b> sound 5 times, with a short gap between each.', secs: 6, teach: true },
+  { id: 'snare', title: 'Your snare', say: 'Make your <b>snare</b> sound 5 times, with a short gap between each.', secs: 6, teach: true },
+  { id: 'hat', title: 'Your hi-hat', say: 'Make your <b>hi-hat</b> sound 5 times, with a short gap between each.', secs: 6, teach: true },
+];
+let setupAt = 0, setupBusy = false;
+function openSetup(at = 0) {
+  if (recording) return; stopLoop(); stopSong(); setupAt = at; $('#setup').hidden = false; drawSetup();
+}
+function closeSetup() { $('#setup').hidden = true; setupBusy = false; metroShow(null); }
+function drawSetup(res, bad) {
+  const box = $('#setup .box');
+  if (setupAt >= SETUP_STEPS.length) {
+    box.innerHTML = `<h2>All set</h2><p class="say">Auralize now knows your timing, your voice and your drum sounds${PID === 'guest' ? ' (for this guest only)' : ''}. Every sound you keep teaches it more.</p>
+      <p class="help">Start with a beat: <b>Beat</b>, press <kbd>R</kbd>, beatbox 2 bars after the count-in. Then a <b>Line</b> over it. You can run this setup again from the Setup button.</p>
+      <div class="row"><button class="b" id="sudone">Start making music</button></div>`;
+    $('#sudone').onclick = async () => { await post('/api/profile', { onboarded: true }); who.onboarded = true; closeSetup(); await loadWho(); status('ready: B or L, then R to record'); };
+    return;
+  }
+  const st = SETUP_STEPS[setupAt];
+  box.innerHTML = `<div class="steps">Setup · step ${setupAt + 1} of ${SETUP_STEPS.length} · about 2 minutes in all</div><h2>${st.title}</h2><p class="say">${st.say}</p>
+    ${st.id === 'hp' ? `<div class="row"><button class="b" data-hp="1">🎧 Yes, headphones</button><button class="b" data-hp="0">No, speakers</button></div>`
+      : `<div class="bar"><div></div></div><div class="row"><button class="rec" id="surec">● Record <kbd>R</kbd></button></div>`}
+    <div class="res ${bad ? 'bad' : ''}">${res || ''}</div>
+    <div class="row" style="margin-top:6px"><button class="b" id="suback" ${setupAt ? '' : 'disabled'}>← Back</button><button class="b" id="suskip">${res && !bad ? 'Next →' : 'Skip'}</button><span style="flex:1"></span><button class="b" id="suclose" title="finish later (Setup button)">Close</button></div>`;
+  box.querySelectorAll('[data-hp]').forEach((b) => b.onclick = async () => {
+    who.headphones = b.dataset.hp === '1'; await post('/api/profile', { headphones: who.headphones }); if (who.headphones) $('#overdub').checked = true; applyHeadphones(); setupAt++; drawSetup(); });
+  if ($('#surec')) $('#surec').onclick = () => setupRecord();
+  $('#suback').onclick = () => { if (!setupBusy) { setupAt = Math.max(0, setupAt - 1); drawSetup(); } };
+  $('#suskip').onclick = () => { if (!setupBusy) { setupAt++; drawSetup(); } };
+  $('#suclose').onclick = () => { if (!setupBusy) closeSetup(); };
+}
+async function capture(secs, clicks) {   // record secs from now (+ optional clicks at 90 BPM, the first at the start)
+  await initMic(); await ctx.resume(); chunks = []; sched = [];
+  const start = ctx.currentTime + 0.4, beat = 60 / 90;
+  if (clicks) { for (let k = 0; k < clicks; k++) click(start + k * beat, k % 4 === 0); metroShow({ start, beat, ci: 4, n: clicks, bars: 2, sub: 'say "ta" on each click after the count-in', inline: true }); }
+  capturing = { t0: start, t1: start + secs };
+  await new Promise((res) => { const iv = setInterval(() => { const f = (ctx.currentTime - start) / secs;
+    const bar = $('#setup .bar>div'); if (bar) bar.style.width = Math.max(0, Math.min(100, f * 100)) + '%';
+    if (ctx.currentTime > capturing.t1 + 0.1 || $('#setup').hidden) { clearInterval(iv); res(); } }, 50); });
+  metroShow(null);
+  const sr = ctx.sampleRate, N = Math.round((capturing.t1 - start) * sr), x = new Float32Array(Math.max(0, N));
+  for (const c of chunks) { const off = Math.round((c.t - start) * sr); for (let i = 0; i < c.d.length; i++) { const j = off + i; if (j >= 0 && j < N) x[j] = c.d[i]; } }
+  capturing = null; return { x, sr };
+}
+async function setupRecord() {
+  if (setupBusy) return; const st = SETUP_STEPS[setupAt]; setupBusy = true;
+  $('#surec').classList.add('on'); $('#surec').textContent = st.clicks ? '● listening…' : '● recording…';
+  let r;
+  try {
+    const { x, sr } = await capture(st.secs, st.clicks);
+    if ($('#setup').hidden) { setupBusy = false; return; }
+    $('#setup .res').textContent = 'checking…';
+    const u = st.teach ? '/api/teach?cls=' + st.id : '/api/setup?what=' + st.id + (st.clicks ? '&bpm=90&countin=4&clicks=' + st.clicks : '');
+    r = await req(u, { method: 'POST', body: wav16(x, sr) });
+  } catch (e) { r = { error: 'no microphone: ' + e.message }; }
+  setupBusy = false;
+  if (r.error) return drawSetup(r.error, true);
+  const msg = st.id === 'timing' ? `your delay: ${r.latency_ms} ms (heard ${r.heard} "ta"s, spread ±${r.spread_ms} ms)`
+    : st.id === 'low' || st.id === 'high' ? `heard ${r.note}` : st.teach ? `learned ${r.added} ${st.id} sound${r.added === 1 ? '' : 's'}${r.added < 3 ? ': try again a little louder?' : ''}` : 'got it';
+  if (st.id === 'timing') await loadConfig();
+  drawSetup(msg + ' · Record again to redo', st.teach && r.added < 3);
+}
+function applyHeadphones() {
+  if (who.headphones === false) { $('#overdub').checked = false; $('#overdub').parentElement.title = 'No headphones: the loop stays silent while you record (the mic would hear it); a metronome on screen keeps time. Tick it if you put headphones on.'; }
+  else $('#overdub').parentElement.title = 'Plays the layers you already have while you record the next one. Use headphones: without them the mic hears the loop.';
+}
+async function loadConfig() {
+  const c = await req('/api/config'); if (c.error) return; latency = c.latency_ms ?? latency; $('#mic').title = `latency ${latency} ms (${c.latency_from || ''})`;
+}
+async function loadWho() {
+  const w = await req('/api/profile'); if (w.error) return; who = w;
+  $('#profile').value = PID; $('#newguest').hidden = PID !== 'guest'; applyHeadphones();
+}
+async function loadProjects() {
+  const d = await req('/api/projects'); if (d.error) return; projects = d;
+  $('#project').innerHTML = d.order.map((id) => `<option value="${id}">🎵 ${d.projects[id].name.replace(/</g, '&lt;')}</option>`).join('')
+    + '<option value="+new">＋ New song…</option><option value="+rename">✎ Rename this song…</option>' + (d.order.length > 1 ? '<option value="+delete">✕ Delete this song…</option>' : '');
+  $('#project').value = d.current;
+}
+async function reloadAll() {   // after switching who or which song
+  stopLoop(); stopSong(); loop = null; lastRec = null; lastRemoved = null; tailCache = {}; takes = {};
+  await Promise.all([loadWho(), loadConfig(), loadFavs(), loadProjects()]);
+  await loadTrack(); await loadSong(); if (track.layers.length) await renderLoop(); else drawAll();
+}
+$('#project').onchange = async (e) => {
+  const v = e.target.value, cur = projects.current, P = projects.projects[cur]; $('#project').value = cur;
+  if (recording || fitting) return status('wait for the recording / fit to finish');
+  let body = null;
+  if (v === '+new') { const n = prompt('Name of the new song', `Song ${projects.order.length + 1}`); if (!n) return; body = { action: 'new', name: n }; }
+  else if (v === '+rename') { const n = prompt('Song name', P.name); if (!n) return; body = { action: 'rename', id: cur, name: n }; }
+  else if (v === '+delete') { if (!confirm(`Delete the song "${P.name}" with all its loops? (Your recordings stay in the Lab.)`)) return; body = { action: 'delete', id: cur }; }
+  else if (v !== cur) body = { action: 'switch', id: v };
+  if (!body) return;
+  const d = await post('/api/projects', body); if (d.error) return status(d.error);
+  if (body.action === 'rename') { await loadProjects(); return; }
+  await reloadAll(); status(body.action === 'new' ? `new song "${body.name}": record its first layer (R)` : `song: ${projects.projects[projects.current].name}`);
+};
+async function switchWho(p, fresh) {
+  if (recording || fitting || pending) return status('wait for the recording / analysis to finish');
+  PID = p; try { localStorage.setItem('auralize-profile', p); } catch (e) {}
+  if (fresh) await post('/api/profile', { action: 'reset' });
+  await reloadAll();
+  if (!who.onboarded) openSetup(); else status(p === 'me' ? 'back to your own sounds and songs' : 'guest');
+}
+$('#profile').onchange = (e) => {
+  const p = e.target.value;
+  if (p === 'guest' && !confirm('Start a fresh guest? Anything the previous guest made is removed. Your own data is not touched.')) { e.target.value = PID; return; }
+  switchWho(p, p === 'guest');
+};
+$('#newguest').onclick = () => { if (confirm('Start over with a fresh guest? This guest\'s recordings and songs are removed.')) switchWho('guest', true); };
+$('#setupbtn').onclick = () => openSetup(0);
+
 // ------------------------------------------------------------------ controls + keys
 function setIntent(i) { intent = i; document.querySelectorAll('#intent button').forEach((b) => b.classList.toggle('on', b.dataset.i === i)); $('#lineopts').style.opacity = i === 'line' ? 1 : 0.45; }
 document.querySelectorAll('#intent button').forEach((b) => b.onclick = () => setIntent(b.dataset.i));
@@ -558,11 +763,18 @@ function strudelUrl(code) { const b = new TextEncoder().encode(stockCode(code));
 $('#strudel').onclick = () => { $('#strudel').href = strudelUrl(codeText()); };
 $('#copy').onclick = () => { navigator.clipboard?.writeText(codeText()); status(`${$('#codeview').value === 'song' ? 'song' : 'loop'} code copied`); };
 $('#codeview').onchange = () => updateCode();
-$('#midi').onclick = () => { $('#midi').href = '/api/export_midi?scope=' + $('#codeview').value; };
+$('#midi').onclick = () => { $('#midi').href = withP('/api/export_midi?scope=' + $('#codeview').value); };
 for (const id of ['#bars', '#countin', '#click', '#overdub', '#cat', '#glide']) $(id).addEventListener('change', () => {
   try { localStorage.setItem('auralize-studio', JSON.stringify({ bars: $('#bars').value, countin: $('#countin').checked, click: $('#click').checked, overdub: $('#overdub').checked, cat: $('#cat').value, glide: $('#glide').value, intent })); } catch (e) {} });
 document.addEventListener('keydown', (e) => {
   const inField = ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName);
+  if (!$('#setup').hidden) {   // the setup takes the keys: R records the step, Enter / → next, Esc closes
+    if (inField) return;
+    if (e.key === 'Escape' && !setupBusy) closeSetup();
+    else if (e.key.toLowerCase() === 'r' && $('#surec')) { e.preventDefault(); setupRecord(); }
+    else if ((e.key === 'Enter' || e.key === 'ArrowRight') && $('#suskip')) { e.preventDefault(); $('#suskip').click(); }
+    return;
+  }
   if (e.key === 'Escape') { if (recording || pending) cancel(); else if (!$('#adjpop').hidden) closeAdjust(); else if (ed) closeEditor(); else document.activeElement?.blur(); return; }
   if (inField || e.altKey || e.metaKey) return;
   if (ed && editorKey(e)) return;
@@ -589,12 +801,20 @@ document.addEventListener('keydown', (e) => {
   else if (k === 's') { l.solo = !l.solo; saveTrack(); }
   else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeLayer(sel); }
 });
+$('#overdub').addEventListener('change', async () => {   // ticking "hear the loop" after saying "no headphones"
+  if ($('#overdub').checked && who.headphones === false) {
+    if (confirm('Are you wearing headphones now? (Without them the mic hears the loop.)')) { who.headphones = true; await post('/api/profile', { headphones: true }); applyHeadphones(); }
+    else $('#overdub').checked = false;
+  }
+});
 (async () => {
-  try { const c = await fetch('/api/config').then((r) => r.json()); latency = c.latency_ms ?? latency; $('#mic').title = `latency ${latency} ms (${c.latency_from || ''})`; } catch (e) {}
-  try { const r = await fetch('/api/instruments').then((r) => r.json()); for (const c of r.categories || []) { const o = document.createElement('option'); o.value = o.textContent = c.name ?? c; $('#cat').appendChild(o); } } catch (e) {}
+  if (PID !== 'me' && PID !== 'guest') PID = 'me';
+  try { const r = await req('/api/instruments'); const fo = document.createElement('option'); fo.value = 'favorites'; fo.textContent = '★ Favorites'; $('#cat').appendChild(fo);
+    for (const c of r.categories || []) { const o = document.createElement('option'); o.value = o.textContent = c.name ?? c; $('#cat').appendChild(o); } } catch (e) {}
   try { const s = JSON.parse(localStorage.getItem('auralize-studio') || 'null'); if (s) { $('#bars').value = s.bars; $('#countin').checked = s.countin; $('#click').checked = s.click; $('#overdub').checked = s.overdub; $('#cat').value = s.cat; $('#glide').value = s.glide; setIntent(s.intent || 'line'); } } catch (e) {}
   adjWords = (await req('/api/adjectives')).words || null;
-  await loadTrack(); await loadSong(); if (track.layers.length) renderLoop();
+  await reloadAll();
+  if (!who.onboarded) openSetup();
 })();
 addEventListener('resize', drawAll);
 </script>

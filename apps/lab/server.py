@@ -26,7 +26,69 @@ RENDER = None
 SCORE24 = None
 
 
-MAKE_LOCK = threading.Lock()   # never start a render server twice (each is several Chromium pages)
+MAKE_LOCK = threading.Lock()
+# ---- profiles (Studio): "me" is the owner's data (this Lab folder); others (e.g. "guest") live in LAB/profiles/<id>.
+# Each request sets the profile from ?p=; Lab pages never send it, so the Lab is always "me".
+CTX = threading.local()
+
+
+def pid():
+    return getattr(CTX, 'pid', 'me')
+
+
+def pdir(p=None):
+    p = p or pid()
+    if p == 'me': return LAB
+    d = f'{LAB}/profiles/{p}'; os.makedirs(d, exist_ok=True); return d
+
+
+def voice_profile_path():
+    return PROFILE if pid() == 'me' else f'{pdir()}/voice.json'
+
+
+def voice_profile():
+    """The voice calibration used by matching / Replicate, if it has the references they need (a guest's first-use
+    setup may have been partly skipped)."""
+    try: v = json.load(open(voice_profile_path()))
+    except Exception: v = None
+    if pid() == 'me' and os.path.exists(f'{LAB}/voice_studio.json'):   # the owner re-ran the setup: those values win
+        try:
+            st = json.load(open(f'{LAB}/voice_studio.json')); v = json.loads(json.dumps(v or {}))
+            for k, val in st.items():
+                if isinstance(val, dict): v.setdefault(k, {}).update(val)
+                elif k not in ('user', 'created', 'note'): v[k] = val
+        except Exception: pass
+    if not v: return None
+    ok = all(k in (v.get('alpha_db') or {}) for k in ('ooh', 'eee')) and all(k in (v.get('log_flatness') or {}) for k in ('mmm', 'hhh'))
+    return v if ok else None
+
+
+def studio_profile():
+    """pdir/profile.json: name, whether the first-use setup was done, headphones. "me" starts set up (the Lab data)."""
+    try: d = json.load(open(f'{pdir()}/profile.json'))
+    except Exception: d = {}
+    d.setdefault('name', 'me' if pid() == 'me' else pid()); d.setdefault('onboarded', pid() == 'me'); d.setdefault('headphones', None)
+    return d
+
+
+def update_voice(**kw):
+    """Merge first-use measurements into this profile's voice.json (never the owner's calibration file)."""
+    if pid() == 'me': path = f'{LAB}/voice_studio.json'
+    else: path = voice_profile_path()
+    try: v = json.load(open(path))
+    except Exception: v = dict(user=pid(), created=time.strftime('%Y-%m-%d %H:%M'), note='first-use setup in the Studio')
+    for k, val in kw.items():
+        if isinstance(val, dict): v.setdefault(k, {}).update(val)
+        else: v[k] = val
+    json.dump(v, open(path, 'w'), indent=1)
+    return v
+
+
+def set_profile(q):
+    p = q.get('p') or 'me'
+    if p != 'me' and not re.match(r'^[a-z0-9_-]{1,32}$', p): p = 'me'
+    CTX.pid = p; A.CTX.cal = f'{pdir(p)}/rhythm_examples.jsonl' if p != 'me' else None
+    return p   # never start a render server twice (each is several Chromium pages)
 
 
 def scorer():
@@ -49,10 +111,12 @@ def renderer():
 
 
 def profile_latency_ms():
-    try:
-        return int(json.load(open(PROFILE)).get('timing', {}).get('offset_ms') or 0)
-    except Exception:
-        return 0
+    for path in (f'{LAB}/voice_studio.json', PROFILE):   # the Studio setup's "ta" timing, else the calibration profile's
+        try:
+            v = int(json.load(open(path)).get('timing', {}).get('offset_ms') or 0)
+            if v: return v
+        except Exception: pass
+    return 0
 
 
 def timing_calibration(min_takes=3):
@@ -81,6 +145,10 @@ def timing_calibration(min_takes=3):
 
 
 def default_latency_ms():
+    if pid() != 'me':   # measured in the profile's first-use setup (even if its voice steps were skipped); else a typical laptop round trip
+        try: v = json.load(open(voice_profile_path()))
+        except Exception: v = {}
+        return int((v.get('timing') or {}).get('offset_ms') or 200)
     c = timing_calibration()
     return c['latency_ms'] if c else profile_latency_ms()
 
@@ -111,8 +179,8 @@ def run(tid, mode, opts):
         return run_instrument(tid, x, bpm, bars, countin, lat, params, opts, t0)
     if mode == 'replicate':
         prof = None
-        if int(opts.get('profile', 1)) and os.path.exists(PROFILE):
-            prof = json.load(open(PROFILE))
+        if int(opts.get('profile', 1)):
+            prof = voice_profile()
         res, xl = A.replicate(x, bpm, bars, countin, lat, prof, scorer(), renderer(), porta=float(params.get('porta') or 0), porta_mode=params.get('porta_mode', 'always'))
         res['analysis_s'] = round(time.time() - t0, 2)
         files = {'orig': f'{tid}_orig.wav'}; norm_write(f'{LAB}/renders/{tid}_orig.wav', xl)
@@ -121,6 +189,7 @@ def run(tid, mode, opts):
                 norm_write(f'{LAB}/renders/{tid}_opt{i + 1}.wav', o['y']); files[f'opt{i + 1}'] = f'{tid}_opt{i + 1}.wav'
             del o['y']
         res['codes'] = {f'option {i + 1}': o['code'] for i, o in enumerate(res['options'])}
+        if pid() != 'me': res['profile'] = pid()
         res.update(id=tid, mode=mode, files=files, render_s=0.0,
                    opts=dict(bpm=bpm, bars=bars, countin=countin, latency_ms=round(lat * 1000), profile=bool(prof), params=params))
         json.dump(res, open(f'{LAB}/takes/{tid}.json', 'w'), indent=1)
@@ -146,6 +215,7 @@ def run(tid, mode, opts):
                 norm_write(f'{LAB}/renders/{tid}_{name}_mix.wav', mix); files[f'{name}_mix'] = f'{tid}_{name}_mix.wav'
     res['render_s'] = round(time.time() - t1, 2)
     res.update(id=tid, mode=mode, opts=dict(bpm=bpm, bars=bars, countin=countin, latency_ms=round(lat * 1000), params=params, target=opts.get('target')), files=files)
+    if pid() != 'me': res['profile'] = pid()
     tg = opts.get('target')
     if tg and SAFE.match(tg) and os.path.exists(f'{LAB}/targets/{tg}.json'):  # sing-back test: score against the answer key
         t = json.load(open(f'{LAB}/targets/{tg}.json'))
@@ -161,7 +231,7 @@ def run(tid, mode, opts):
 
 def voice_range():
     try:
-        r = json.load(open(PROFILE)).get('range_midi')
+        r = json.load(open(voice_profile_path())).get('range_midi')
         if r: return (float(r[0]), float(r[1]))
     except Exception: pass
     return (45.0, 64.0)
@@ -176,12 +246,15 @@ def run_instrument(tid, x, bpm, bars, countin, lat, params, opts, t0):
     allp = {p['name']: p for p in I.presets()}
     picks = [n for n in (opts.get('picks') or []) if n in allp]
     cat = opts.get('category') or ''
+    if cat == 'favorites':   # the profile's starred sounds, each playing this line
+        return run_favorites(tid, x, bpm, bars, countin, lat, params, opts, t0)
     cands = picks or [n for n, p in allp.items() if not cat or p['category'] == cat]
     vu, units, spread = M.take_units(xw, scorer())
-    prof = json.load(open(PROFILE)) if os.path.exists(PROFILE) else None
+    prof = voice_profile()
     ru = [(sc, name) for sc, name, *_ in M.rank_unit(vu, prof, melodic=False) if name in cands]
-    calibs = I.load_calibrations(LAB)
-    rc = I.rank_calibrated(I.take_note_units(xw, res['notes'], scorer()), calibs, cands) if any(n in calibs for n in cands) else []
+    calibs = I.load_calibrations(pdir())   # this profile's instrument calibrations (own imitations, picks)
+    tu = I.take_note_units(xw, res['notes'], scorer())   # kept with the take: a pick later teaches the matcher (learn_pick)
+    rc = I.rank_calibrated(tu, calibs, cands) if any(n in calibs for n in cands) else []
     if rc:   # voice-to-voice for calibrated candidates; uncalibrated ones keep their sound-unit rank (rank fusion)
         fused = M.fuse(rc, ru) if len(rc) < len(cands) else [(d, n) for d, n in rc]
     else:
@@ -204,6 +277,8 @@ def run_instrument(tid, x, bpm, bars, countin, lat, params, opts, t0):
             norm_write(f'{LAB}/renders/{tid}_opt{i + 1}.wav', y); files[f'opt{i + 1}'] = f'{tid}_opt{i + 1}.wav'
         options.append(dict(name=name, label=allp[name]['label'], category=allp[name]['category'], code=code,
                             how='your calibration' if name in calibs else 'sound match', structure=allp[name]['label']))
+    if pid() != 'me': res['profile'] = pid()
+    res['units'] = [{k: (round(float(v), 5) if isinstance(v, (float, np.floating)) else v) for k, v in u_.items()} for u_ in tu]
     res.update(mode='instrument', id=tid, options=options, files=files, codes={o['label']: o['code'] for o in options},
                candidates=len(cands), category=cat, picks=picks, calibrated=sum(1 for n in cands if n in calibs),
                ranking=[n for n in order[:10]], analysis_s=round(time.time() - t0, 2), render_s=0.0,
@@ -214,12 +289,12 @@ def run_instrument(tid, x, bpm, bars, countin, lat, params, opts, t0):
 
 # ------------------------------------------------------------------ track: layers from any result, played together
 def load_track():
-    try: return json.load(open(f'{LAB}/track.json'))
+    try: return json.load(open(f'{pdir()}/track.json'))
     except Exception: return dict(bpm=90, layers=[])
 
 
 def save_track(t):
-    json.dump(t, open(f'{LAB}/track.json', 'w'), indent=1)
+    json.dump(t, open(f'{pdir()}/track.json', 'w'), indent=1)
 
 
 def layer_from_take(tid, which):
@@ -298,6 +373,9 @@ def edited_line_code(l, notes):
     k = int((l.get('which') or 'opt1')[3:] or 1) if (l.get('which') or '').startswith('opt') else 0
     o = (r.get('options') or [None] * max(1, k))[k - 1] if k and r.get('options') else None
     orig = l.get('base_code') or l['code']
+    if (l.get('which') or '').startswith('fav:'):   # a favorite sound: rebuilt from the favorite for the new notes
+        fav = next((f for f in load_favs() if f['id'] == l['which'][4:]), None)
+        if fav: return fav_code(dict(fav, adjust=[]), notes, bars, bpm)
     if o and o.get('patch') and not o.get('articulation') and r.get('mode') == 'replicate':
         st = A.R.struct_from(o['patch']['struct']); u = st.encode(o['patch']['vals'])
         code = A.R.line_code(st, u, [dict(n, t0=0, t1=0) for n in notes], bars, bpm, 'notes', 0.0, artic=False)
@@ -309,6 +387,117 @@ def edited_line_code(l, notes):
     if o and o.get('articulation') and r.get('mode') == 'replicate':
         raise ValueError('this sound follows your voice\'s pitch line; pick another sound to edit its notes')
     return renote(orig, notes, bars, bpm)
+
+
+# ---- favorites ("save sounds you like"): per profile; a favorite plays any line (patch / preset / code template)
+def load_favs():
+    try: return json.load(open(f'{pdir()}/favorites.json'))
+    except Exception: return []
+
+
+def save_favs(f):
+    json.dump(f, open(f'{pdir()}/favorites.json', 'w'), indent=1)
+
+
+def fav_from_layer(l, name):
+    r = json.load(open(f"{LAB}/takes/{l['take']}.json")); which = (l.get('which') or '')
+    fav = dict(id=f'fav{time.time_ns()}', name=str(name)[:60], created=time.strftime('%Y-%m-%d %H:%M'), adjust=l.get('adjust') or [])
+    if which.startswith('fav:'):
+        old = next((f for f in load_favs() if f['id'] == which[4:]), None)
+        if old: return dict(old, id=fav['id'], name=fav['name'], created=fav['created'], adjust=fav['adjust'] or old.get('adjust', []))
+    o = r['options'][int(which[3:]) - 1] if which.startswith('opt') and r.get('options') else None
+    if r['mode'] == 'replicate' and o and o.get('patch') and not o.get('articulation'):
+        fav.update(kind='patch', patch=o['patch'], post={k: v for k, v in (o.get('words') or {}).items() if k in ADJ.REFIT_POST})
+    elif r['mode'] == 'instrument' and o:
+        fav.update(kind='preset', preset=o['name'], n=int(re.search(r'\.n\((\d+)\)', o['code']).group(1)) if re.search(r'\.n\((\d+)\)', o['code']) else 0)
+    else:
+        fav.update(kind='code', code=l.get('base_code') or l['code'])
+    return fav
+
+
+def fav_code(fav, notes, bars, bpm):
+    """A favorite sound playing notes [{s0, s1, midi}] (a line on the 16th grid)."""
+    ns = sorted(notes, key=lambda n: n['s0'])
+    if fav['kind'] == 'patch':
+        st = A.R.struct_from(fav['patch']['struct']); code = A.R.line_code(st, st.encode(fav['patch']['vals']), [dict(n, t0=0, t1=0) for n in ns], bars, bpm, 'notes', 0.0)
+        code, _ = ADJ.quick(code, fav.get('post') or {})
+    elif fav['kind'] == 'preset':
+        pat = A.R.bar_pattern(ns, bars, 'notes', lambda e: A.note_name(e['midi']))
+        code = f'setcps({bpm}/60/4)\nnote("{pat}"){A.R.bar_clip(ns, bars)}.s("{fav["preset"]}").n({fav.get("n", 0)})'
+    else:
+        code = renote(fav['code'], ns, bars, bpm)
+    for w in fav.get('adjust') or []: code, _ = ADJ.quick(code, w)
+    return code
+
+
+def run_favorites(tid, x, bpm, bars, countin, lat, params, opts, t0):
+    """A Line recorded with the "Favorites" sound category: the line on each of this profile's starred sounds."""
+    res, xw = A.melody(x, bpm, bars, countin, lat, params)
+    favs = load_favs()[:9]; S = renderer(); files = {'orig': f'{tid}_orig.wav'}; norm_write(f'{LAB}/renders/{tid}_orig.wav', xw)
+    ns = [n for n in res['notes'] if n.get('midi') is not None and n.get('s0') is not None]; options = []
+    for i, fv in enumerate(favs):
+        code = fav_code(fv, ns, res['bars'], res['bpm']) if ns else 'silence'
+        y = S.render([code], res['cps'], 1.0, cycles=res['cycles'])[0]
+        if len(y): norm_write(f'{LAB}/renders/{tid}_opt{i + 1}.wav', y); files[f'opt{i + 1}'] = f'{tid}_opt{i + 1}.wav'
+        options.append(dict(name=fv['id'], label='★ ' + fv['name'], category='Favorites', code=code, how='favorite', structure=fv['name'], favorite=fv['id']))
+    if pid() != 'me': res['profile'] = pid()
+    res.update(mode='instrument', id=tid, options=options, files=files, codes={o['label']: o['code'] for o in options}, candidates=len(favs), category='favorites',
+               picks=[], calibrated=0, ranking=[], analysis_s=round(time.time() - t0, 2), render_s=0.0,
+               opts=dict(bpm=bpm, bars=bars, countin=countin, latency_ms=round(lat * 1000), params=params, category='favorites', picks=[]))
+    json.dump(res, open(f'{LAB}/takes/{tid}.json', 'w'), indent=1, default=float)
+    return res
+
+
+# ---- learning instrument matching from picks (per profile): the picked take's notes become imitation examples
+def learn_pick(tid, k):
+    try:
+        r = json.load(open(f'{LAB}/takes/{tid}.json'))
+        o = r['options'][k - 1] if r.get('mode') == 'instrument' and r.get('options') else None
+        if not o or o.get('favorite') or not r.get('units'): return False
+        name = o['name']; d = f'{pdir()}/calib'; os.makedirs(d, exist_ok=True); path = f'{d}/{name}.json'
+        c = json.load(open(path)) if os.path.exists(path) else dict(name=name, label=o.get('label'), category=o.get('category'), units=[], source='picks')
+        if tid in (c.get('pick_takes') or []): return False
+        c['units'] = (c.get('units') or []) + [dict(u, from_pick=tid) for u in r['units'] if u.get('mfcc')]
+        c.setdefault('pick_takes', []).append(tid)
+        json.dump(c, open(path, 'w'), indent=1); return True
+    except Exception:
+        traceback.print_exc(); return False
+
+
+def r_action_settles(body):
+    try: return json.loads(body).get('action') in ('switch', 'new', 'duplicate')
+    except Exception: return False
+
+
+def learn_settled():
+    """Line layers whose instrument the user chose explicitly (and kept until now) become calibration examples."""
+    t = load_track(); ch = False
+    for l in t['layers']:
+        if l.get('picked') and not l.get('learned') and (l.get('which') or '').startswith('opt'):
+            learn_pick(l['take'], int(l['which'][3:])); l['learned'] = True; ch = True
+    if ch: save_track(t)
+
+
+# ---- projects (songs): per profile; the active one's track.json / song.json sit in the profile folder, others in projects/
+def load_projects():
+    try: d = json.load(open(f'{pdir()}/projects.json'))
+    except Exception: d = dict(current='p1', order=['p1'], projects={'p1': dict(name='Song 1', created=time.strftime('%Y-%m-%d %H:%M'))})
+    return d
+
+
+def save_projects(d):
+    json.dump(d, open(f'{pdir()}/projects.json', 'w'), indent=1)
+
+
+def switch_project(d, to):
+    import shutil
+    cur = d['current']; od = f'{pdir()}/projects/{cur}'; os.makedirs(od, exist_ok=True)
+    for f in ('track.json', 'song.json'):
+        if os.path.exists(f'{pdir()}/{f}'): shutil.move(f'{pdir()}/{f}', f'{od}/{f}')
+    nd = f'{pdir()}/projects/{to}'
+    for f in ('track.json', 'song.json'):
+        if os.path.exists(f'{nd}/{f}'): shutil.move(f'{nd}/{f}', f'{pdir()}/{f}')
+    d['current'] = to
 
 
 def carry_edits(old, new):
@@ -372,7 +561,7 @@ def adjust_take(tid, k, words, refit):
     if res['mode'] == 'replicate':
         y, sr = sf.read(f'{LAB}/takes/{tid}.wav', always_2d=True); x = y.mean(1)
         if sr != 48000: x = resample_poly(x, 48000, sr)
-        prof = json.load(open(PROFILE)) if (res.get('opts') or {}).get('profile') and os.path.exists(PROFILE) else None
+        prof = voice_profile() if (res.get('opts') or {}).get('profile') else None
         o = A.adjust_option(x, res, k, words, scorer(), renderer(), prof, refit=refit)
     else:   # instrument (or other) options: the words edit the code
         base = res['options'][k - 1]; code, _ = ADJ.quick(base['code'], words)
@@ -393,7 +582,7 @@ LOOP_IDS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
 def load_song():
     try:
-        g = json.load(open(f'{LAB}/song.json'))
+        g = json.load(open(f'{pdir()}/song.json'))
     except Exception:
         t = load_track(); g = dict(current='A', loops={'A': dict(name='Loop A', layers=t['layers'])}, order=['A'],
                                     song=[dict(loop='A', times=2)], bpm=t.get('bpm', 90))
@@ -403,7 +592,7 @@ def load_song():
 
 
 def save_song(g):
-    json.dump(g, open(f'{LAB}/song.json', 'w'), indent=1)
+    json.dump(g, open(f'{pdir()}/song.json', 'w'), indent=1)
 
 
 def loop_bars(layers):
@@ -459,6 +648,7 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         u = urlparse(self.path); p = u.path
+        set_profile({k: v[0] for k, v in parse_qs(u.query).items()})
         if p in ('/', '/index.html'):
             return self._send(200, open(f'{HERE}/index.html', 'rb').read(), 'text/html; charset=utf-8')
         if p in ('/studio', '/studio.html'):   # the product-interface prototype (docs/INTERFACE.md)
@@ -470,6 +660,16 @@ class H(BaseHTTPRequestHandler):
                 if os.path.exists(f):
                     return self._send(200, open(f, 'rb').read(), 'audio/wav' if f.endswith('.wav') else 'application/json')
             return self._send(404, b'not found', 'text/plain')
+        if p == '/api/config' and pid() != 'me':
+            v = json.load(open(voice_profile_path())) if os.path.exists(voice_profile_path()) else {}
+            off = (v.get('timing') or {}).get('offset_ms')
+            return self._send(200, dict(latency_ms=default_latency_ms(), latency_from='measured in your setup' if off else 'a typical default (run the setup to measure yours)', profile=pid()))
+        if p == '/api/profile':   # Studio: who is using it and what the app knows about them
+            d = studio_profile(); X, yl = A.load_examples()
+            v = json.load(open(voice_profile_path())) if os.path.exists(voice_profile_path()) else {}
+            favs = json.load(open(f'{pdir()}/favorites.json')) if os.path.exists(f'{pdir()}/favorites.json') else []
+            return self._send(200, dict(d, id=pid(), drums={c: yl.count(c) for c in A.CLASSES}, calibrated=len(I.load_calibrations(pdir())),
+                                        range_midi=v.get('range_midi'), latency_ms=default_latency_ms(), voice=bool(voice_profile()), favorites=len(favs)))
         if p == '/api/config':
             c = timing_calibration()
             return self._send(200, dict(latency_ms=c['latency_ms'] if c else profile_latency_ms(), latency_from=f"measured from your {c['takes']} sing-backs" if c else 'from your calibration profile',
@@ -487,6 +687,7 @@ class H(BaseHTTPRequestHandler):
                 if f.endswith('.json'):
                     try:
                         r = json.load(open(f'{LAB}/takes/{f}'))
+                        if r.get('profile', 'me') != 'me': continue   # Studio guests' takes stay out of the owner's History
                         out.append(dict(id=r['id'], mode=r['mode'], cls=r.get('cls'), n=len(r.get('notes', r.get('hits', r.get('options', [])))), opts=r.get('opts'),
                                         feedback=fb.get(r['id'])))
                     except Exception:
@@ -547,6 +748,10 @@ class H(BaseHTTPRequestHandler):
             self.send_header('Content-Disposition', f"attachment; filename=auralize-{scope}-{time.strftime('%Y%m%d-%H%M')}.mid"); self.end_headers(); self.wfile.write(data); return
         if p == '/api/ideas':
             d = load_ideas(); save_ideas(d); return self._send(200, d)
+        if p == '/api/favorites':
+            return self._send(200, dict(favorites=load_favs()))
+        if p == '/api/projects':
+            return self._send(200, load_projects())
         if p == '/api/song':   # Studio: every loop (name, length, layer count) and the arrangement, with the song's code
             g = load_song(); code, cyc, tl = song_code(g)
             return self._send(200, dict(current=g['current'], order=g['order'], song=g['song'], bpm=g['bpm'], code=code, cycles=cyc, timeline=tl,
@@ -554,7 +759,7 @@ class H(BaseHTTPRequestHandler):
         if p == '/api/adjectives':   # "needs more / needs less" words for adjusting a sound (adjust.py)
             return self._send(200, dict(words=[dict(key=k, label=l, less=a, more=b, hint=h) for k, l, a, b, h in ADJ.WORDS]))
         if p == '/api/instruments':
-            calibs = I.load_calibrations(LAB)
+            calibs = I.load_calibrations(pdir())
             ps = [dict(p, calibrated=p['name'] in calibs) for p in I.presets()]
             return self._send(200, dict(categories=[c for c, _ in I.CATEGORIES], presets=ps, calibrated=sum(1 for p in ps if p['calibrated'])))
         if p == '/api/calib_unit':  # a preset's three notes with pauses (rendered once, cached)
@@ -583,12 +788,14 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         u = urlparse(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        set_profile(q)
         n = int(self.headers.get('Content-Length', 0))
         if n > 80_000_000: return self._send(413, b'{"error":"too big"}')
         body = self.rfile.read(n)
         try:
             if u.path == '/api/analyze':
                 mode = q.get('mode', 'melody')
+                if q.get('studio'): learn_settled()   # a new layer: the sounds picked so far are the user's choices
                 tid = time.strftime('%Y%m%d-%H%M%S') + f'-{mode}'
                 y, sr = sf.read(io.BytesIO(body), always_2d=True)
                 sf.write(f'{LAB}/takes/{tid}.wav', y.mean(1).astype(np.float32), sr)
@@ -626,6 +833,43 @@ class H(BaseHTTPRequestHandler):
                 res.setdefault('files', {}).update(files); res.setdefault('codes', {})['corrected piano'] = codes['piano']
                 json.dump(res, open(f'{LAB}/takes/{tid}.json', 'w'), indent=1, default=float)
                 return self._send(200, dict(files=files, code=codes['piano']))
+            if u.path == '/api/favorite':   # star a layer's sound (add), rename or delete a favorite
+                r = json.loads(body); favs = load_favs(); a = r.get('action')
+                if a == 'add':
+                    t = load_track(); l = next((x for x in t['layers'] if x['id'] == r.get('layer')), None)
+                    if not l: return self._send(404, dict(error='no such layer'))
+                    fav = fav_from_layer(l, r.get('name') or 'my sound'); favs.insert(0, fav); save_favs(favs)
+                    l['favorite'] = fav['id']; save_track(t)
+                elif a == 'delete': favs = [f for f in favs if f['id'] != r.get('id')]; save_favs(favs)
+                elif a == 'rename':
+                    for f in favs:
+                        if f['id'] == r.get('id'): f['name'] = str(r.get('name') or f['name'])[:60]
+                    save_favs(favs)
+                return self._send(200, dict(favorites=favs))
+            if u.path == '/api/layer_favorite':   # put a favorite sound on a line layer (its own notes)
+                r = json.loads(body); t = load_track()
+                l = next((x for x in t['layers'] if x['id'] == r.get('id')), None); fav = next((f for f in load_favs() if f['id'] == r.get('fav')), None)
+                if not l or not fav: return self._send(404, dict(error='no such layer or favorite'))
+                tk = json.load(open(f"{LAB}/takes/{l['take']}.json")); bars = int(l.get('bars') or tk.get('bars') or 1)
+                ns = (l.get('edited') or {}).get('notes') or [n for n in tk.get('notes', []) if n.get('midi') is not None and n.get('s0') is not None]
+                if not ns: return self._send(400, dict(error='this layer has no notes to play'))
+                code = fav_code(dict(fav, adjust=[]), ns, bars, float(tk.get('bpm') or 90))
+                l.update(base_code=code, which=f"fav:{fav['id']}", favorite=fav['id'], adjust=list(fav.get('adjust') or []), name=f"★ {fav['name']}",
+                         artic_ok=bool(re.search(r'\.s\("(sine|triangle|square|sawtooth)"\)', code)) and 'penv("<' not in code)
+                l['code'] = apply_layer_edits(dict(l, code=l['base_code'])); save_track(t)
+                return self._send(200, dict(t, code=track_code(t)))
+            if u.path == '/api/projects':   # songs: new / switch / rename / delete (per profile)
+                r = json.loads(body); d = load_projects(); a = r.get('action'); learn_settled()
+                if a == 'new':
+                    nid = f'p{int(time.time())}'; d['projects'][nid] = dict(name=str(r.get('name') or f"Song {len(d['projects']) + 1}")[:60], created=time.strftime('%Y-%m-%d %H:%M'))
+                    d['order'].append(nid); switch_project(d, nid)
+                elif a == 'switch' and r.get('id') in d['projects'] and r['id'] != d['current']: switch_project(d, r['id'])
+                elif a == 'rename' and r.get('id') in d['projects']: d['projects'][r['id']]['name'] = str(r.get('name') or '')[:60] or d['projects'][r['id']]['name']
+                elif a == 'delete' and r.get('id') in d['projects'] and len(d['projects']) > 1:
+                    if r['id'] == d['current']: switch_project(d, next(k for k in d['order'] if k != r['id']))
+                    import shutil; shutil.rmtree(f"{pdir()}/projects/{r['id']}", ignore_errors=True)
+                    del d['projects'][r['id']]; d['order'] = [k for k in d['order'] if k != r['id']]
+                save_projects(d); return self._send(200, d)
             if u.path == '/api/ideas':   # decide an idea, add one, or edit the to-do list
                 r = json.loads(body); d = load_ideas(); a = r.get('action'); now = time.strftime('%Y-%m-%d %H:%M')
                 if a == 'decide':
@@ -645,6 +889,7 @@ class H(BaseHTTPRequestHandler):
                     d['todo'] = [x for x in d['todo'] if x['id'] != r.get('id')]
                 save_ideas(d); return self._send(200, d)
             if u.path == '/api/loop':   # Studio loops: switch / new / duplicate / rename / delete; arrangement edits
+                if r_action_settles(body): learn_settled()
                 r = json.loads(body); g = load_song(); act = r.get('action'); cur = g['current']
                 def switch(to):
                     g['loops'][g['current']]['layers'] = load_track()['layers']
@@ -724,6 +969,7 @@ class H(BaseHTTPRequestHandler):
             if u.path == '/api/track_add':
                 r = json.loads(body); assert SAFE.match(r['id'])
                 t = load_track(); l = layer_from_take(r['id'], r.get('which'))
+                if r.get('pick') and l['mode'] == 'instrument' and (r.get('which') or '').startswith('opt'): l['picked'] = True   # learned once it settles (learn_settled)
                 if not t['layers']: t['bpm'] = json.load(open(f"{LAB}/takes/{r['id']}.json")).get('bpm') or t.get('bpm', 90)
                 old_ = next((x for x in t['layers'] if x['id'] == r.get('replace')), None)
                 if r.get('auto_octave') and l['kind'] == 'line' and not (old_ or {}).get('octave_manual'):
@@ -766,6 +1012,10 @@ class H(BaseHTTPRequestHandler):
                 save_track(t); return self._send(200, dict(t, code=track_code(t)))
             if u.path == '/api/track_render':
                 t = load_track(); loops = max(1, min(8, int(q.get('loops', 2))))
+                if q.get('loop'):   # another loop of the song (the new-loop count-in plays the end of the previous loop)
+                    g = load_song(); lp = g['loops'].get(q['loop'])
+                    if not lp: return self._send(404, dict(error='no such loop'))
+                    t = dict(t, layers=lp['layers'])
                 lay = [l for l in t['layers'] if not l.get('mute')]
                 if not lay: return self._send(200, dict(error='no audible layers'))
                 import math
@@ -793,9 +1043,64 @@ class H(BaseHTTPRequestHandler):
                     units = I.imitation_units(x48, notes, I.LEAD_CLICKS * I.CLICK_S + lat, scorer())
                 rec = dict(name=pr['name'], label=pr['label'], category=pr['category'], notes=notes, units=units, latency_ms=round(lat * 1000),
                            file=fn, recorded_at=time.strftime('%Y-%m-%d %H:%M:%S'))
+                if old_ and old_.get('pick_takes'):   # examples learned from picks stay (only the imitation is redone)
+                    rec['units'] += [u_ for u_ in old_.get('units') or [] if u_ and u_.get('from_pick')]; rec['pick_takes'] = old_['pick_takes']
                 json.dump(rec, open(I.calib_path(LAB, pr['name']), 'w'), indent=1, default=float)
                 heard = [None if not uu else (round(uu['f0_midi'], 1) if uu.get('f0_midi') is not None else None) for uu in units]
                 return self._send(200, dict(ok=True, file=fn, heard_midi=heard, notes=notes, calibrated=len(I.load_calibrations(LAB))))
+            if u.path == '/api/profile':   # Studio: set fields (onboarded, headphones, name) or reset a guest
+                r = json.loads(body or b'{}')
+                if r.get('action') == 'reset':
+                    if pid() == 'me': return self._send(400, dict(error="the owner's profile is never reset"))
+                    import shutil
+                    for f in os.listdir(f'{LAB}/takes'):   # the guest's takes and their renders go too
+                        if f.endswith('.json'):
+                            try: pr = json.load(open(f'{LAB}/takes/{f}')).get('profile')
+                            except Exception: continue
+                            if pr == pid():
+                                t_ = f[:-5]
+                                for sub in ('takes', 'renders'):
+                                    for g_ in os.listdir(f'{LAB}/{sub}'):
+                                        if g_.startswith(t_ + '.') or g_.startswith(t_ + '_'): os.remove(f'{LAB}/{sub}/{g_}')
+                    shutil.rmtree(pdir(), ignore_errors=True); os.makedirs(pdir(), exist_ok=True)
+                else:
+                    d = studio_profile()
+                    for k in ('onboarded', 'headphones', 'name'):
+                        if k in r: d[k] = r[k]
+                    json.dump(d, open(f'{pdir()}/profile.json', 'w'), indent=1)
+                return self._send(200, studio_profile())
+            if u.path == '/api/setup':   # first-use measurements: timing ("ta" on the clicks), range, voice colour
+                what = q.get('what', ''); y, sr = sf.read(io.BytesIO(body), always_2d=True); x = y.mean(1)
+                if what == 'timing':   # recording starts at the first click; the user says "ta" on clicks countin..clicks-1
+                    bpm = float(q.get('bpm', 90)); beat = 60 / bpm; ci = int(q.get('countin', 4)); n = int(q.get('clicks', 12))
+                    on = A.onsets_superflux(resample_poly(x, 22050, sr), wait_s=0.15)
+                    offs = []
+                    for k in range(ci, n):
+                        c = [o - k * beat for o in on if -0.05 < o - k * beat < 0.6]
+                        if c: offs.append(min(c))
+                    if len(offs) < 5: return self._send(200, dict(error=f'heard {len(offs)} "ta"s on the clicks; try again a little louder'))
+                    if np.std(offs) > 0.06: return self._send(200, dict(error=f'the "ta"s were uneven (±{round(float(np.std(offs)) * 1000)} ms); try again, right on each click'))
+                    v = update_voice(timing=dict(offset_ms=round(float(np.median(offs)) * 1000), spread_ms=round(float(np.std(offs)) * 1000), n=len(offs)))
+                    return self._send(200, dict(latency_ms=v['timing']['offset_ms'], spread_ms=v['timing']['spread_ms'], heard=len(offs)))
+                if what in ('low', 'high'):
+                    f0, vv = A.R.pyin_adaptive(resample_poly(x, 16000, sr))
+                    m = 69 + 12 * np.log2(f0[~np.isnan(f0)] / 440) if np.any(~np.isnan(f0)) else np.array([])
+                    if len(m) < 20: return self._send(200, dict(error='no steady note heard; hum a bit louder and longer'))
+                    mid = float(np.median(m))
+                    try: rg = list(json.load(open(voice_profile_path())).get('range_midi') or [None, None])
+                    except Exception: rg = [None, None]
+                    rg[0 if what == 'low' else 1] = round(mid, 2)
+                    kw = dict(range_midi=rg)
+                    if rg[0] is not None and rg[1] is not None: kw['comfort_midi'] = round((rg[0] + rg[1]) / 2, 2)
+                    update_voice(**kw)
+                    return self._send(200, dict(midi=round(mid, 1), note=A.note_name(int(round(mid)))))
+                if what in ('ooh', 'ahh', 'eee', 'mmm', 'hhh'):
+                    f = scorer().features(resample_poly(x, 24000, sr)); keep = f['pw'] > -30
+                    if keep.sum() < 10: return self._send(200, dict(error='too quiet; try again a little louder'))
+                    if what in ('mmm', 'hhh'): update_voice(log_flatness={what: round(float(np.nanmedian(f['lflat'][keep])), 3)})
+                    else: update_voice(alpha_db={what: round(float(np.nanmedian(f['alpha'][keep])), 2)})
+                    return self._send(200, dict(ok=True, what=what))
+                return self._send(400, dict(error='unknown setup step'))
             if u.path == '/api/teach':  # record one drum sound a few times -> stored as labelled examples for the k-NN
                 cls = q.get('cls', 'kick'); assert cls in A.CLASSES
                 y, sr = sf.read(io.BytesIO(body), always_2d=True); x = y.mean(1)
@@ -809,21 +1114,22 @@ class H(BaseHTTPRequestHandler):
                 tid = time.strftime('%Y%m%d-%H%M%S') + f'-teach-{cls}'
                 sf.write(f'{LAB}/takes/{tid}.wav', x.astype(np.float32), sr)
                 hits = [dict(t=round(float(t), 3), cls=cls) for t, k in zip(on, keep) if k]
-                json.dump(dict(id=tid, mode='teach', cls=cls, hits=hits, opts={}, files={'orig': f'{tid}.wav'}), open(f'{LAB}/takes/{tid}.json', 'w'), indent=1)
+                json.dump(dict(id=tid, mode='teach', cls=cls, hits=hits, opts={}, files={'orig': f'{tid}.wav'}, **({'profile': pid()} if pid() != 'me' else {})),
+                          open(f'{LAB}/takes/{tid}.json', 'w'), indent=1)
                 for f, k in zip(fs, keep):
                     if k: A.add_example([round(float(v), 5) for v in f], cls, src=tid)
                 X, yl = A.load_examples()
                 return self._send(200, dict(added=len(hits), cls=cls, id=tid, counts={c: yl.count(c) for c in A.CLASSES}, suspects=len(A.suspect_examples())))
             if u.path == '/api/clear_examples':  # start the drum-sound teaching over (the old file is kept as a backup)
-                if os.path.exists(A.CAL): os.replace(A.CAL, A.CAL + time.strftime('.%Y%m%d-%H%M%S.bak'))
+                if os.path.exists(A.cal_path()): os.replace(A.cal_path(), A.cal_path() + time.strftime('.%Y%m%d-%H%M%S.bak'))
                 return self._send(200, dict(counts={c: 0 for c in A.CLASSES}, suspects=0))
             if u.path == '/api/drop_suspects':  # remove taught sounds that look like another drum (to trash; not undoable per item)
                 bad = {i for i, _, _ in A.suspect_examples()}
-                if bad and os.path.exists(A.CAL):
-                    lines = open(A.CAL).read().splitlines()
+                if bad and os.path.exists(A.cal_path()):
+                    lines = open(A.cal_path()).read().splitlines()
                     os.makedirs(f'{LAB}/trash', exist_ok=True)
                     with open(f'{LAB}/trash/rhythm_examples.jsonl', 'a') as fh: fh.write(''.join(lines[i] + '\n' for i in sorted(bad)))
-                    open(A.CAL, 'w').write(''.join(l + '\n' for i, l in enumerate(lines) if i not in bad))
+                    open(A.cal_path(), 'w').write(''.join(l + '\n' for i, l in enumerate(lines) if i not in bad))
                 X, yl = A.load_examples()
                 return self._send(200, dict(removed=len(bad), counts={c: yl.count(c) for c in A.CLASSES}, suspects=len(A.suspect_examples())))
             if u.path in ('/api/delete', '/api/restore'):  # trash / un-trash a take: files + its feedback lines move to LAB/trash
@@ -835,8 +1141,8 @@ class H(BaseHTTPRequestHandler):
                     for f in os.listdir(f'{src}/{sub}'):
                         if f.startswith(tid + '.') or f.startswith(tid + '_'):
                             os.replace(f'{src}/{sub}/{f}', f'{dst}/{sub}/{f}'); moved += 1
-                ex = A.move_examples(tid, A.CAL, f'{tr}/rhythm_examples.jsonl') if u.path == '/api/delete' else \
-                    A.move_examples(tid, f'{tr}/rhythm_examples.jsonl', A.CAL)   # taught / corrected drum sounds from this take
+                ex = A.move_examples(tid, A.cal_path(), f'{tr}/rhythm_examples.jsonl') if u.path == '/api/delete' else \
+                    A.move_examples(tid, f'{tr}/rhythm_examples.jsonl', A.cal_path())   # taught / corrected drum sounds from this take
                 fa, fb = f'{src}/feedback.jsonl', f'{dst}/feedback.jsonl'
                 if os.path.exists(fa):
                     lines = open(fa).read().splitlines(); keep = [l for l in lines if f'"id": "{tid}"' not in l]
@@ -847,6 +1153,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, dict(ok=True, moved=moved, examples=ex))
             if u.path == '/api/feedback':
                 r = json.loads(body); r['saved_at'] = time.strftime('%Y-%m-%d %H:%M:%S')
+                if r.get('mode') == 'instrument' and str(r.get('verdict') or '').startswith('opt') and SAFE.match(str(r.get('id') or '')):
+                    learn_pick(r['id'], int(r['verdict'][3:]))   # the owner's best-match pick becomes a calibration example
                 with open(f'{LAB}/feedback.jsonl', 'a') as fh:
                     fh.write(json.dumps(r) + '\n')
                 return self._send(200, {'ok': True})

@@ -89,6 +89,12 @@ import drums as D  # noqa: E402
 CLASSES = D.CLASSES
 SOUND = {'kick': 'bd', 'snare': 'sd', 'hat': 'hh'}
 CAL = os.environ.get('AURALIZE_LAB', '/mnt/data/Auralize/lab') + '/rhythm_examples.jsonl'   # user-corrected hits (learn from corrections, L12)
+import threading as _th
+CTX = _th.local()   # per request: the Studio profile's own taught drum sounds (server sets CTX.cal); the Lab uses CAL
+
+
+def cal_path():
+    return getattr(CTX, 'cal', None) or CAL
 
 
 def onsets_superflux(y22, delta=0.1, wait_s=0.07):
@@ -108,8 +114,8 @@ def onsets_superflux(y22, delta=0.1, wait_s=0.07):
 
 def load_examples():
     X, y = [], []
-    if os.path.exists(CAL):
-        for line in open(CAL):
+    if os.path.exists(cal_path()):
+        for line in open(cal_path()):
             try:
                 r = json.loads(line)
                 if len(r['f']) == 56: X.append(r['f']); y.append(r['cls'])   # current feature set only
@@ -193,8 +199,8 @@ def kit_code(hits, bpm, bars):
 def set_example(f, cls, src=None):
     """Like add_example, but a sound already taught from the same take (same features) is re-labelled instead of added
     again, so clicking a hit through kick -> snare -> hat leaves one example labelled hat, not three."""
-    if os.path.exists(CAL):
-        lines = open(CAL).read().splitlines(); hit = False
+    if os.path.exists(cal_path()):
+        lines = open(cal_path()).read().splitlines(); hit = False
         for i, l in enumerate(lines):
             try:
                 r = json.loads(l)
@@ -203,14 +209,14 @@ def set_example(f, cls, src=None):
             except Exception:
                 pass
         if hit:
-            open(CAL, 'w').write(''.join(l + '\n' for l in lines)); return
+            open(cal_path(), 'w').write(''.join(l + '\n' for l in lines)); return
     add_example(f, cls, src)
 
 
 def add_example(f, cls, src=None):
     """src: the teach session or take the example came from, so deleting that session/take (History trash) removes it."""
-    os.makedirs(os.path.dirname(CAL), exist_ok=True)
-    with open(CAL, 'a') as fh:
+    os.makedirs(os.path.dirname(cal_path()), exist_ok=True)
+    with open(cal_path(), 'a') as fh:
         fh.write(json.dumps(dict(f=f, cls=cls, src=src, t=__import__('time').strftime('%Y-%m-%d %H:%M:%S'))) + '\n')
 
 
@@ -231,9 +237,9 @@ def move_examples(src, frm, to):
 def suspect_examples():
     """Taught/corrected sounds whose 3 nearest other examples mostly carry a different drum (leave-one-out).
     Returns [(line index, labelled as, looks like)]."""
-    if not os.path.exists(CAL): return []
+    if not os.path.exists(cal_path()): return []
     rows = []
-    for i, l in enumerate(open(CAL)):
+    for i, l in enumerate(open(cal_path())):
         try:
             r = json.loads(l)
             if len(r['f']) == 56: rows.append((i, r['f'], r['cls']))

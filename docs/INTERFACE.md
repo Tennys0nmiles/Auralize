@@ -225,6 +225,31 @@ Adjust button on a Studio layer.
 - **On a fitted sound, Refit keeps it yours:** the words become limits, and the rest is re-fitted to the recording.
 - **The result is a new option**, so before and after can be compared.
 
+## 8d. Who is recording, first use, favorites, songs (built 2026-10-06)
+
+The owner's decisions on the Ideas tab, built into the Studio:
+- **Profiles:** "me" (the owner's Lab data) or "guest". Choosing guest always starts a fresh one (the previous guest's
+  recordings, songs, favorites and drum examples are removed), so other people can try it. A guest's takes stay out
+  of the Lab's History. Server: every Studio call carries `?p=guest`; guest data lives in `lab/profiles/guest/`.
+- **First-use setup** (opens for a new guest; the Setup button re-runs it; every step skippable):
+  1. Headphones? (no: the loop is silent while recording, and the in-take click too);
+  2. timing: "ta" on 8 clicks after a 4-click count-in (the device delay; rejected if the "ta"s are uneven);
+  3. range: lowest and highest comfortable hum;
+  4. voice colour: "ooh", "eee", "mmm", "hhh" (the references Replicate and the instrument matcher compare against);
+  5. drum sounds: kick, snare, hat, 5 each (D17).
+- **Metronome on screen** whenever recording: four dots (count-in grey, take in colour) and the bar number. Says
+  when the loop is muted for lack of headphones.
+- **A new loop's count-in** plays the last bar of the loop before it (in the song, else in loop order), with
+  headphones, so the new part follows on.
+- **Favorites:** ☆ next to a line layer's sound saves it under a name (a fitted patch, an instrument, or the code).
+  Favorites appear at the end of every line's sound list and as "★ Favorites" in the sound category, where a new
+  line is played on each favorite.
+- **Learning from picks:** choosing an instrument for a line (1–9 / the sound list) is remembered on the layer; once
+  it settles (the next recording, a loop or song switch) that line's notes become calibration examples for the
+  instrument, for this profile only. The Lab's "best option" verdict on an Instrument take does the same at once.
+- **Songs (projects):** the song menu in the header: new, switch, rename, delete. Each song keeps its own loops and
+  arrangement.
+
 ## 9. Decisions this asks of the owner
 
 1. **Merge Instruments and Replicate into one sound picker on Line layers?** Recommended (§2).
