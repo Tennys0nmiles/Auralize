@@ -60,6 +60,7 @@ bash apps/lab/restart.sh            # (re)starts it; then open http://127.0.0.1:
 ## Studio (http://127.0.0.1:8770/studio): the product-interface prototype
 A first cut of the app itself (design: [docs/INTERFACE.md](../../docs/INTERFACE.md)):
 - **Recording:** one loop. Pick **Beat** or **Line**, press **R**, and record 1/2/4 bars over the playing loop (use headphones).
+  **✕ Cancel** (or Esc) stops a take during the count-in, the recording or its analysis; nothing is kept.
 - **Sound:** a Line starts on its 3 best-matching instruments (1–3). **F** "fit my sound" adds three synth patches made from
   your recording (4–6).
 - **Per-layer controls:** glide (G), octave (−/=), volume, mute, solo, and Delete (Ctrl+Z undo). **X** throws away the take you

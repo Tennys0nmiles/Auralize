@@ -14,7 +14,7 @@ button{font:inherit;cursor:pointer;color:var(--fg)} .b{padding:5px 11px;border-r
 .b:disabled{opacity:.45;cursor:default} .tp{font-size:18px;width:44px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
 .rec{font-size:15px;padding:7px 16px;border-radius:10px;border:2px solid var(--acc2);background:var(--card)} .rec.on{background:var(--acc2);color:#fff}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden} .seg button{border:none;background:var(--card);padding:5px 12px;color:var(--mut)}
-.seg button.on{background:var(--fg);color:var(--bg)} kbd{font:11px ui-monospace,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 3px;background:var(--bg);color:var(--mut)}
+.seg button.on{background:var(--fg);color:var(--bg)} .b.cancel{border-color:var(--acc2);color:var(--acc2);font-weight:600} kbd{font:11px ui-monospace,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 3px;background:var(--bg);color:var(--mut)}
 .seg button.on kbd{background:transparent;color:inherit;border-color:currentColor} #meter{height:6px;width:110px;background:var(--line);border-radius:3px;overflow:hidden} #meter>div{height:100%;width:0;background:var(--acc)}
 main{max-width:1240px;margin:0 auto;padding:12px 16px 60px} .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:12px 0}
 #status{min-height:1.5em;color:var(--mut)} #status.busy::before{content:'';display:inline-block;width:9px;height:9px;margin-right:7px;border-radius:50%;background:var(--acc2);animation:pulse 1s infinite}
@@ -37,6 +37,7 @@ canvas{width:100%;height:58px;display:block;border-radius:7px;background:var(--b
   </div>
   <div class="grp">
     <button class="rec" id="rec" title="record a new layer over the loop (R) · Esc cancels">● Record <kbd>R</kbd></button>
+    <button class="b cancel" id="cancelrec" hidden title="stop this take: nothing is kept (Esc)">✕ Cancel <kbd>Esc</kbd></button>
     <div class="seg" id="intent"><button data-i="beat">Beat <kbd>B</kbd></button><button data-i="line" class="on">Line <kbd>L</kbd></button></div>
     <label>bars <select id="bars"><option>1</option><option selected>2</option><option>4</option></select></label>
     <label><input type="checkbox" id="countin" checked> count-in</label>
@@ -58,7 +59,7 @@ canvas{width:100%;height:58px;display:block;border-radius:7px;background:var(--b
     <pre id="code"></pre>
   </section>
   <p class="help">
-    <kbd>Space</kbd> play/stop · <kbd>R</kbd> record a layer · <kbd>B</kbd>/<kbd>L</kbd> Beat or Line · <kbd>Esc</kbd> cancel a recording ·
+    <kbd>Space</kbd> play/stop · <kbd>R</kbd> record a layer · <kbd>B</kbd>/<kbd>L</kbd> Beat or Line · <kbd>Esc</kbd> / ✕ Cancel stops a recording (or its analysis), nothing kept ·
     <kbd>X</kbd> throw away the layer you just recorded · <kbd>↑</kbd><kbd>↓</kbd> select a layer · <kbd>1</kbd>–<kbd>9</kbd> its sound ·
     <kbd>F</kbd> fit my sound (Line) · <kbd>G</kbd> glide · <kbd>-</kbd>/<kbd>=</kbd> octave · <kbd>M</kbd> mute · <kbd>S</kbd> solo ·
     <kbd>Delete</kbd> remove (<kbd>Ctrl</kbd>+<kbd>Z</kbd> undo) · <kbd>C</kbd> copy code.
@@ -68,10 +69,13 @@ canvas{width:100%;height:58px;display:block;border-radius:7px;background:var(--b
 </main>
 <script>
 const $ = (s, el = document) => el.querySelector(s);
-const post = (u, b) => fetch(u, { method: 'POST', body: b === undefined ? '' : JSON.stringify(b) }).then((r) => r.json());
+// every server call goes through these: if the Lab server isn't answering (e.g. restarting), say so instead of failing silently
+const DOWN = "can't reach the Lab server (it may be restarting). That change wasn't saved: reload the page in a moment.";
+async function req(u, opt) { try { const r = await fetch(u, opt); return await r.json(); } catch (e) { return { error: DOWN, down: true }; } }
+const post = (u, b) => req(u, { method: 'POST', body: b === undefined ? '' : JSON.stringify(b) });
 let ctx = null, stream = null, chunks = [], capturing = null, recording = false, sched = [], cancelled = false;
 let track = { bpm: 90, layers: [], code: '' }, takes = {}, sel = 0, loop = null, player = null, playing = false;
-let intent = 'line', lastRec = null, lastRemoved = null, latency = 300, fitting = null;
+let intent = 'line', lastRec = null, lastRemoved = null, latency = 300, fitting = null, pending = null;   // pending: the take being analysed
 const GL = { off: 'notes', auto: 'glide where I slid', always: 'always glide' };
 
 function status(msg, busy) { $('#status').textContent = msg || ''; $('#status').classList.toggle('busy', !!busy); }
@@ -107,7 +111,7 @@ async function renderLoop() {
   if (my !== renderSeq) return;
   if (r.error) { status('render: ' + r.error); return; }
   ensureCtx();
-  const buf = await ctx.decodeAudioData(await (await fetch('/files/renders/' + r.file)).arrayBuffer());
+  let buf; try { buf = await ctx.decodeAudioData(await (await fetch('/files/renders/' + r.file)).arrayBuffer()); } catch (e) { return status(DOWN); }
   if (my !== renderSeq) return;
   const L = r.loop_cycles * 240 / r.bpm, pos = player && loop ? ((ctx.currentTime - player.t0) % loop.L) / loop.L : 0;
   loop = { buf, L, start: L, cycles: r.loop_cycles };   // pass 2 of 2 is the loop: it already carries the tails of pass 1
@@ -135,7 +139,7 @@ function tick() { if (!playing && !recording) return drawAll(); drawAll(); reque
 
 // ------------------------------------------------------------------ track + takes
 async function loadTrack() {
-  track = await fetch('/api/track').then((r) => r.json());
+  const t = await req('/api/track'); if (t.error) return status(t.error); track = t;
   $('#bpm').value = track.bpm || 90;
   await Promise.all([...new Set(track.layers.flatMap((l) => l.line_takes || [l.take]))].filter((id) => !takes[id]).map(async (id) => {
     try { takes[id] = await fetch('/api/take?id=' + encodeURIComponent(id)).then((r) => r.json()); } catch (e) {} }));
@@ -144,7 +148,8 @@ async function loadTrack() {
 }
 async function saveTrack() {
   const r = await post('/api/track', { bpm: +$('#bpm').value || 90, layers: track.layers });
-  track = r; renderLayers(); $('#code').textContent = track.code || ''; renderLoop();
+  if (r.error) { renderLayers(); status(r.error); return false; }
+  track = r; renderLayers(); $('#code').textContent = track.code || ''; renderLoop(); return true;
 }
 function optionsOf(l) {
   const out = [];
@@ -201,7 +206,8 @@ async function editLayer(i, ch) {
 }
 async function removeLayer(i) {
   const [l] = track.layers.splice(i, 1); lastRemoved = { l, i }; sel = Math.max(0, Math.min(sel, track.layers.length - 1));
-  await saveTrack(); status(`removed "${labelOf(l, i)}" · Ctrl+Z brings it back`);
+  if (!track.layers.some((x) => !x.mute)) { loop = null; stopLoop(); }   // nothing left to hear: silence now, not after the server answers
+  if (await saveTrack()) status(`removed "${labelOf(l, i)}" · Ctrl+Z brings it back`);
 }
 async function undoRemove() {
   if (!lastRemoved) return; track.layers.splice(lastRemoved.i, 0, lastRemoved.l); sel = lastRemoved.i; lastRemoved = null; await saveTrack(); status('restored');
@@ -230,7 +236,7 @@ async function record() {
   try { await initMic(); } catch (e) { return status('no microphone: ' + e.message); }
   await ctx.resume();
   stopLoopSrc(); playing = false; $('#play').textContent = '▶';
-  recording = true; cancelled = false; chunks = []; sched = []; $('#rec').classList.add('on');
+  recording = true; cancelled = false; chunks = []; sched = []; $('#rec').classList.add('on'); $('#cancelrec').hidden = false;
   const bpm = +$('#bpm').value || 90, bars = +$('#bars').value, ci = $('#countin').checked, beat = 60 / bpm, start = ctx.currentTime + 0.4;
   const n = (ci ? 4 : 0) + 4 * bars;
   for (let k = 0; k < n; k++) if ((k < 4 && ci) || $('#click').checked) click(start + k * beat, k % 4 === 0);
@@ -248,13 +254,16 @@ async function record() {
   const sr = ctx.sampleRate, N = Math.round((capturing.t1 - start) * sr), x = new Float32Array(Math.max(0, N));
   for (const c of chunks) { const off = Math.round((c.t - start) * sr); for (let i = 0; i < c.d.length; i++) { const j = off + i; if (j >= 0 && j < N) x[j] = c.d[i]; } }
   capturing = null; recording = false; $('#rec').classList.remove('on');
-  if (cancelled) { cancelled = false; drawAll(); return status('cancelled, nothing saved · R records again'); }
+  if (cancelled) { cancelled = false; $('#cancelrec').hidden = true; drawAll(); return status('cancelled, nothing saved · R records again'); }
   const mode = intent === 'beat' ? 'rhythm' : 'instrument', g = $('#glide').value, t0 = Date.now();
   const iv = setInterval(() => status(`${intent === 'beat' ? 'finding your drums' : 'finding your notes and matching sounds'}… ${Math.round((Date.now() - t0) / 1000)} s`, true), 500);
   const q = new URLSearchParams({ mode, bpm, bars, countin: ci ? 1 : 0, latency_ms: latency, profile: 1, category: $('#cat').value, picks: '',
                                   params: JSON.stringify(g === 'off' ? {} : { porta: 0.08, porta_mode: g }) });
-  let r;
-  try { r = await fetch('/api/analyze?' + q, { method: 'POST', body: wav16(x, sr) }).then((r) => r.json()); } finally { clearInterval(iv); }
+  let r; const me = pending = { iv, abandoned: false };
+  try { r = await fetch('/api/analyze?' + q, { method: 'POST', body: wav16(x, sr) }).then((r) => r.json()); }
+  catch (e) { r = { error: DOWN }; }
+  finally { clearInterval(iv); if (pending === me) { pending = null; if (!recording) $('#cancelrec').hidden = true; } }
+  if (me.abandoned) { if (r.id) await post('/api/delete', { id: r.id }); return; }   // cancelled while analysing: nothing kept
   if (r.error) return status('error: ' + r.error);
   takes[r.id] = r;
   const empty = intent === 'beat' ? !(r.hits || []).length : !(r.notes || []).length;
@@ -272,6 +281,10 @@ async function record() {
   playing = true; $('#play').textContent = '■'; startLoop(0); requestAnimationFrame(tick);
 }
 function cancel() {
+  if (!recording && pending) {   // already analysing: drop the result when it arrives
+    pending.abandoned = true; clearInterval(pending.iv); pending = null; $('#cancelrec').hidden = true;
+    return status('cancelled, nothing kept · R records again');
+  }
   if (!recording) return; cancelled = true;
   for (const s of sched) { try { s.stop(); } catch (e) {} } sched = [];
   if (capturing) capturing.t1 = ctx.currentTime - 0.2;
@@ -280,8 +293,10 @@ function cancel() {
 async function discardLast() {
   if (!lastRec) return; const i = track.layers.findIndex((l) => l.id === lastRec.layer || l.take === lastRec.take);
   if (i >= 0) track.layers.splice(i, 1);
-  await post('/api/delete', { id: lastRec.take }); lastRec = null; sel = Math.max(0, Math.min(sel, track.layers.length - 1));
-  await saveTrack(); status('thrown away (moved to the Lab\'s trash) · R records again');
+  if (!track.layers.some((x) => !x.mute)) { loop = null; stopLoop(); }
+  const d = await post('/api/delete', { id: lastRec.take }); if (d.error) return status(d.error);
+  lastRec = null; sel = Math.max(0, Math.min(sel, track.layers.length - 1));
+  if (await saveTrack()) status('thrown away (moved to the Lab\'s trash) · R records again');
 }
 
 // ------------------------------------------------------------------ drawing: each layer over the loop, with a playhead
@@ -317,7 +332,7 @@ function draw(cv, l, pos) {
 // ------------------------------------------------------------------ controls + keys
 function setIntent(i) { intent = i; document.querySelectorAll('#intent button').forEach((b) => b.classList.toggle('on', b.dataset.i === i)); $('#lineopts').style.opacity = i === 'line' ? 1 : 0.45; }
 document.querySelectorAll('#intent button').forEach((b) => b.onclick = () => setIntent(b.dataset.i));
-$('#rec').onclick = () => record(); $('#play').onclick = () => togglePlay();
+$('#rec').onclick = () => record(); $('#play').onclick = () => togglePlay(); $('#cancelrec').onclick = () => cancel();
 $('#bpm').onchange = () => saveTrack();
 // strudel.cc: the code travels in the URL fragment (never sent to a server); Auralize-only .portamento() is left out
 function stockCode(code) { if (!/\.portamento\(/.test(code)) return code;
@@ -330,7 +345,7 @@ for (const id of ['#bars', '#countin', '#click', '#overdub', '#cat', '#glide']) 
   try { localStorage.setItem('auralize-studio', JSON.stringify({ bars: $('#bars').value, countin: $('#countin').checked, click: $('#click').checked, overdub: $('#overdub').checked, cat: $('#cat').value, glide: $('#glide').value, intent })); } catch (e) {} });
 document.addEventListener('keydown', (e) => {
   const inField = ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName);
-  if (e.key === 'Escape') { if (recording) cancel(); else document.activeElement?.blur(); return; }
+  if (e.key === 'Escape') { if (recording || pending) cancel(); else document.activeElement?.blur(); return; }
   if (inField || e.altKey || e.metaKey) return;
   if (e.ctrlKey) { if (e.key === 'z') { e.preventDefault(); undoRemove(); } return; }
   const l = track.layers[sel], k = e.key.toLowerCase();
