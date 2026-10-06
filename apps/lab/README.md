@@ -71,6 +71,21 @@ A first cut of the app itself (design: [docs/INTERFACE.md](../../docs/INTERFACE.
   there; the Lab's Track tab has the same button) and a WAV download.
 - **Shared data:** it shares the Track, takes and trash with this Lab. Rating and correcting stay in the Lab.
 
+## Showcase video of the loop
+`MEM=2G scripts/capped.sh /mnt/data/Auralize/venv/bin/python apps/lab/showcase/make_showcase.py` makes an MP4 (1080p, ~1 min)
+of how the current Studio loop was made, layer by layer:
+- your voice take (with the loop so far underneath);
+- a time-lapsed "thinking" step;
+- what you did to the layer (picked another suggestion, fit my sound, octave, glide);
+- the loop so far playing;
+- at the end, the whole loop and its code.
+
+How it works and options:
+- It only reads the saved track and takes. Output goes to `/mnt/data/Auralize/showcase/<time>/`.
+- `--stills` writes one PNG per step instead, to check the layout. `--final-s` sets how long the finished loop plays.
+- The audio is rendered by the Lab's engine. The pictures come from `showcase/showcase.html`, which is filmed frame by frame
+  (`capture.mjs` → ffmpeg), so the picture and sound are in exact sync.
+
 ## Keys
 - R record/stop · Esc cancel a recording / sing-back / teach (nothing saved) · X discard the take on screen (Undo offered) · T sing-back test · G target · O your take · P piano/kit · M mix (take + transcription) · B / V transcriber B piano / mix · S plain synth · Space replay · Esc stop
 - 1/2/3 verdict · 4/5/6 A-vs-B · tag keys as shown · N note · Enter save

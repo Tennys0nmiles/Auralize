@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Auralize Studio: showcase</title>
+<!-- A time-lapse replay of how a Studio loop was made (make_showcase.py fills in the data and films it frame by frame:
+     window.setT(seconds) draws the state at that moment; no audio here, the soundtrack is mixed separately). -->
+<style>
+:root{--bg:#141413;--fg:#ecebe6;--mut:#a3a19b;--line:#33322f;--card:#1d1d1b;--acc:#6fc2a8;--acc2:#e08a5e;--note:#7aa7ea;--kick:#e08a5e;--snare:#6fc2a8;--hat:#e2c35a;--rec:#e5484d}
+*{box-sizing:border-box} html,body{margin:0;width:1280px;height:720px;overflow:hidden;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif}
+header{height:56px;display:flex;align-items:center;gap:16px;padding:0 18px;border-bottom:1px solid var(--line);background:var(--card)}
+h1{font-size:18px;margin:0;white-space:nowrap} h1 span{font-weight:400;color:var(--mut)}
+.tp{width:42px;height:34px;border-radius:10px;border:1px solid var(--line);display:grid;place-items:center;font-size:16px}
+.bpm{color:var(--mut);font-size:13px} .bpm b{display:inline-block;min-width:44px;padding:3px 6px;border:1px solid var(--line);border-radius:6px;color:var(--fg);font-weight:500;text-align:center;transition:background .2s}
+.bpm b.hl{background:color-mix(in srgb,var(--acc2) 45%,var(--card))}
+.rec{padding:6px 14px;border-radius:10px;border:2px solid var(--acc2);font-size:14px} .rec.on{background:var(--rec);border-color:var(--rec);color:#fff}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden} .seg span{padding:5px 12px;color:var(--mut);font-size:13px} .seg span.on{background:var(--fg);color:var(--bg)}
+#status{flex:1;text-align:right;color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden} #status.busy::before{content:'';display:inline-block;width:9px;height:9px;margin-right:8px;border-radius:50%;background:var(--acc2);opacity:var(--pulse,1)}
+main{position:absolute;top:56px;left:0;right:0;bottom:86px;display:grid;grid-template-columns:780px 1fr;grid-template-rows:minmax(0,1fr);gap:14px;padding:14px 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.layer{display:grid;grid-template-columns:118px 190px 1fr;gap:10px;align-items:center;height:62px;padding:4px 8px;border-radius:10px;border:2px solid transparent;margin-bottom:4px}
+.layer.new{border-color:var(--acc)} .layer .nm{font-weight:600} .layer .k{font-size:12px;color:var(--mut)}
+.snd{font-size:12.5px;border:1px solid var(--line);border-radius:6px;padding:3px 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .25s}
+.snd.hl{background:color-mix(in srgb,var(--acc) 35%,var(--card))} .badges{margin-top:3px;display:flex;gap:5px} .badge{font-size:11px;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:0 7px}
+.badge.hl{color:var(--fg);border-color:var(--acc);background:color-mix(in srgb,var(--acc) 25%,var(--card))}
+canvas{width:100%;height:54px;display:block;border-radius:7px;background:var(--bg)}
+.empty{color:var(--mut);padding:14px 8px}
+#mic{margin-top:12px} #mic .t{display:flex;justify-content:space-between;color:var(--mut);font-size:12.5px;margin-bottom:6px} #mic .t b{color:var(--rec)} #mic canvas{height:96px}
+#code{height:100%;min-height:0;overflow:hidden;display:flex;flex-direction:column} #code .t{color:var(--mut);font-size:12.5px;margin-bottom:6px} #code .t b{color:var(--fg)}
+#code pre{flex:1 1 0;min-height:0;margin:0;overflow:hidden;font:10.5px/1.45 ui-monospace,monospace;white-space:pre-wrap;word-break:break-all;color:#cfcdc6}
+#code pre .blk.new{background:color-mix(in srgb,var(--acc) 22%,transparent);color:var(--fg)}
+#cap{position:absolute;left:0;right:0;bottom:0;height:86px;display:flex;align-items:center;gap:16px;padding:0 26px;border-top:1px solid var(--line);background:#0e0e0d}
+#cap .n{font-size:13px;color:var(--bg);background:var(--acc);border-radius:999px;padding:3px 11px;font-weight:700;white-space:nowrap} #cap .n:empty{display:none}
+#cap .txt{font-size:25px;font-weight:600;letter-spacing:.2px} #cap .sub{font-size:15px;color:var(--mut);margin-left:auto;white-space:nowrap} #cap .ff{color:var(--acc2)}
+#title{position:absolute;inset:0;display:grid;place-items:center;background:var(--bg);z-index:9;text-align:center}
+#title h2{font-size:54px;margin:0 0 10px} #title p{font-size:21px;color:var(--mut);margin:4px} #title .w{display:inline-block;width:280px;height:6px;border-radius:3px;background:linear-gradient(90deg,var(--kick),var(--acc),var(--note));margin:18px 0}
+</style></head><body>
+<header>
+  <h1>Auralize <span>Studio</span></h1>
+  <div class="tp" id="play">▶</div>
+  <div class="bpm">BPM <b id="bpm">90</b></div>
+  <div class="rec" id="rec">● Record</div>
+  <div class="seg"><span id="i-beat">Beat</span><span id="i-line">Line</span></div>
+  <div id="status"></div>
+</header>
+<main>
+  <div>
+    <div class="card" id="layers"></div>
+    <div class="card" id="mic"><div class="t"><span><b>●</b> your voice</span><span id="mict"></span></div><canvas id="miccv"></canvas></div>
+  </div>
+  <div class="card" id="code"><div class="t"><b>Code</b> · the loop as Strudel</div><pre id="codepre"></pre></div>
+</main>
+<div id="cap"><span class="n" id="capn"></span><span class="txt" id="capt"></span><span class="sub" id="caps"></span></div>
+<div id="title"><div><h2 id="tt"></h2><div class="w"></div><p id="ts"></p><p id="ts2" style="font-size:16px"></p></div></div>
+<script>
+const SHOW = /*DATA*/null;
+const $ = (s) => document.querySelector(s);
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+function drawLayer(cv, L, prog, pos) {   // prog: how much of the layer is revealed (0..1); pos: playhead (0..1) or null
+  const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const LB = SHOW.loop_bars, X = (bar) => (bar / LB) * W;
+  g.strokeStyle = css('--line'); g.lineWidth = 1; for (let b = 1; b < LB; b++) { g.beginPath(); g.moveTo(X(b), 0); g.lineTo(X(b), H); g.stroke(); }
+  if (L) for (let rep = 0; rep * L.bars < LB; rep++) {
+    if (L.kind === 'beat') { const rows = { hat: 0.22, snare: 0.5, kick: 0.78 };
+      for (const h of L.hits) { if (h.step / 16 / L.bars > prog) continue; g.fillStyle = css('--' + (h.cls in rows ? h.cls : 'note')); g.beginPath();
+        g.arc(X(rep * L.bars + h.step / 16) + 4, (rows[h.cls] ?? 0.5) * H, 3 + 2.2 * (h.vel ?? 0.8), 0, 7); g.fill(); }
+    } else { const ns = L.notes; if (!ns.length) continue;
+      const lo = Math.min(...ns.map((n) => n.midi)) - 2, hi = Math.max(...ns.map((n) => n.midi)) + 2; g.fillStyle = css('--note');
+      for (const n of ns) { if (n.s0 / 16 / L.bars > prog) continue; const y = H - 6 - ((n.midi - lo) / Math.max(1, hi - lo)) * (H - 12);
+        g.fillRect(X(rep * L.bars + n.s0 / 16) + 1, y - 3, Math.max(2, X((n.s1 - n.s0) / 16) - 2), 6); }
+      if (L.glide && prog >= 1) { g.strokeStyle = css('--note'); g.lineWidth = 2;   // glides drawn as joins into slid notes
+        const sorted = [...ns].sort((a, b) => a.s0 - b.s0);
+        sorted.forEach((n, i) => { if (!i || !n.slide) return; const p = sorted[i - 1], y0 = H - 6 - ((p.midi - lo) / Math.max(1, hi - lo)) * (H - 12), y1 = H - 6 - ((n.midi - lo) / Math.max(1, hi - lo)) * (H - 12);
+          g.beginPath(); g.moveTo(X(rep * L.bars + n.s0 / 16) - 3, y0); g.lineTo(X(rep * L.bars + n.s0 / 16) + 6, y1); g.stroke(); }); }
+    }
+  }
+  if (pos != null) { g.fillStyle = css('--acc2'); g.fillRect(pos * W - 1, 0, 2, H); }
+}
+function drawMic(peaks, prog) {
+  const cv = $('#miccv'), dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  g.strokeStyle = css('--line'); for (let b = 1; b < SHOW.loop_bars * 4; b++) { g.lineWidth = b % 4 ? 0.5 : 1.2; g.beginPath(); g.moveTo(b / (SHOW.loop_bars * 4) * W, 0); g.lineTo(b / (SHOW.loop_bars * 4) * W, H); g.stroke(); }
+  const n = peaks.length, shown = Math.floor(n * Math.min(1, prog)); g.fillStyle = css('--rec');
+  for (let i = 0; i < shown; i++) { const a = peaks[i] * (H / 2 - 4); g.fillRect((i / n) * W, H / 2 - a, Math.max(1, W / n - 0.6), Math.max(1, 2 * a)); }
+  if (prog < 1) { g.fillStyle = css('--fg'); g.fillRect(prog * W - 1, 0, 2, H); }
+}
+
+let built = null;
+function build(n) {   // rows for the first n layers (re-built only when n changes)
+  if (built === n) return; built = n;
+  const box = $('#layers'); box.innerHTML = '';
+  if (!n) { box.innerHTML = '<div class="empty">No layers yet. Everything below is made with a voice.</div>'; return; }
+  for (let i = 0; i < n; i++) { const L = SHOW.layers[i], d = document.createElement('div'); d.className = 'layer'; d.dataset.i = i;
+    d.innerHTML = `<div><div class="nm">${esc(L.label)}</div><div class="k">${L.kind} · ${L.bars} bars</div></div>
+      <div><div class="snd"></div><div class="badges"></div></div><canvas></canvas>`; box.appendChild(d); }
+}
+
+window.setT = function (t) {
+  const segs = SHOW.segments, s = segs.find((x) => t >= x.t0 && t < x.t1) || segs[segs.length - 1], u = (t - s.t0) / (s.t1 - s.t0), el = t - s.t0;
+  $('#title').style.display = s.type === 'intro' || s.type === 'outro' ? 'grid' : 'none';
+  if (s.type === 'intro' || s.type === 'outro') {
+    $('#tt').textContent = s.title; $('#ts').textContent = s.sub || ''; $('#ts2').textContent = s.sub2 || '';
+    $('#title').style.opacity = s.type === 'intro' ? Math.min(1, (s.t1 - t) / 0.4) : Math.min(1, el / 0.4);
+    if (s.type === 'intro') return;
+  }
+  const i = s.layer ?? SHOW.layers.length, L = SHOW.layers[i];
+  const phase = s.type, done = phase === 'play' || phase === 'bpm' || phase === 'final' || phase === 'outro';
+  // rows: earlier layers complete; the current one appears from 'think' on
+  const n = phase === 'rec' ? i : Math.min(SHOW.layers.length, i + 1);
+  build(n + (phase === 'rec' ? 1 : 0));
+  const rows = [...document.querySelectorAll('.layer')];
+  const loopPos = (t0, bars, bpm) => { const len = bars * 240 / bpm; return ((t - t0) % len) / len; };
+  rows.forEach((d, k) => {
+    const LL = SHOW.layers[k], cur = k === i && phase !== 'final' && phase !== 'bpm' && phase !== 'outro';
+    d.classList.toggle('new', cur);
+    let prog = 1, snd = LL.sound_final, badges = [];
+    if (cur) {
+      if (phase === 'rec') { prog = 0; snd = '● recording…'; }
+      else if (phase === 'think') { prog = Math.min(1, Math.max(0, (u - 0.25) / 0.6)); snd = u < 0.8 ? '…' : LL.sound_first; }
+      else if (phase === 'pick') { snd = u < 0.5 ? LL.sound_first : LL.sound_picked; }
+      else if (phase === 'fit') { snd = u < 0.85 ? (LL.sound_picked || LL.sound_first) : LL.sound_final; }
+    }
+    const editsOn = !cur || phase === 'play' || (phase === 'edit');
+    if (LL.octave && (editsOn)) badges.push(`<span class="badge ${cur && phase === 'edit' ? 'hl' : ''}">${LL.octave > 0 ? '+' : ''}${LL.octave} oct</span>`);
+    if (LL.glide && (editsOn)) badges.push(`<span class="badge ${cur && phase === 'edit' ? 'hl' : ''}">glide where I slid</span>`);
+    const sd = d.querySelector('.snd'); sd.textContent = snd; sd.classList.toggle('hl', cur && (phase === 'pick' || phase === 'fit') && u > 0.5);
+    d.querySelector('.badges').innerHTML = badges.join('');
+    let pos = null;
+    if (phase === 'play' || phase === 'final') pos = loopPos(s.t0, SHOW.loop_bars, s.bpm);
+    if (phase === 'rec' && k < i) pos = loopPos(s.t0, SHOW.loop_bars, s.bpm);   // the loop plays under the take
+    drawLayer(d.querySelector('canvas'), LL, phase === 'rec' && cur ? 0 : prog, pos);
+  });
+  if (phase === 'rec' && rows[i]) drawLayer(rows[i].querySelector('canvas'), null, 0, loopPos(s.t0, SHOW.loop_bars, s.bpm));
+  // header
+  $('#rec').classList.toggle('on', phase === 'rec');
+  $('#play').textContent = phase === 'play' || phase === 'final' ? '■' : '▶';
+  $('#i-beat').classList.toggle('on', !!L && L.kind === 'beat'); $('#i-line').classList.toggle('on', !L || L.kind === 'line');
+  const bpm = phase === 'bpm' ? Math.round(SHOW.bpm_rec + (SHOW.bpm_final - SHOW.bpm_rec) * Math.min(1, u * 1.4)) : s.bpm;
+  $('#bpm').textContent = bpm; $('#bpm').classList.toggle('hl', phase === 'bpm');
+  const st = $('#status'); st.classList.toggle('busy', phase === 'think' || phase === 'fit' || phase === 'rec');
+  st.style.setProperty('--pulse', 0.35 + 0.65 * Math.abs(Math.sin(t * 4)));
+  st.textContent = phase === 'rec' ? `go! ${L.kind === 'beat' ? 'beatbox' : 'hum'} ${L.bars} bars${i ? ' over the loop' : ''}`
+    : phase === 'think' ? `${L.kind === 'beat' ? 'finding your drums' : 'finding your notes and matching sounds'}… ${Math.max(1, Math.round(u * L.think_s))} s`
+    : phase === 'fit' ? `fitting a synth patch to your recording… ${Math.round(u * L.fit_s)} s`
+    : phase === 'pick' ? `sound: ${L.sound_picked}` : phase === 'edit' ? L.edit_text
+    : phase === 'play' ? `${L.label} → ${L.sound_final}` : phase === 'bpm' ? `tempo → ${SHOW.bpm_final} BPM` : phase === 'final' ? 'the whole loop' : '';
+  // the voice panel: during the take and while it's being analysed
+  const mic = phase === 'rec' || phase === 'think';
+  $('#mic').style.visibility = mic ? 'visible' : 'hidden';
+  if (mic) { drawMic(L.peaks, phase === 'rec' ? u * (s.t1 - s.t0) / L.take_s : 1); $('#mict').textContent = `${L.label} · ${L.bars} bars at ${SHOW.bpm_rec} BPM`; }
+  // code: the layers that exist so far, the newest highlighted
+  const shown = done || phase === 'edit' || phase === 'fit' || phase === 'pick' ? Math.min(SHOW.layers.length, i + 1) : (phase === 'think' && u > 0.85 ? i + 1 : i);
+  const head = `setcps(${phase === 'final' || phase === 'outro' || (phase === 'bpm' && u > 0.5) ? SHOW.bpm_final : SHOW.bpm_rec}/60/4)\nstack(\n`;
+  const blocks = SHOW.layers.slice(0, shown).map((LL, k) => `<span class="blk ${k === i && !['final', 'bpm', 'outro'].includes(phase) ? 'new' : ''}">${esc(LL.code_block)}</span>`);
+  const html = shown ? esc(head) + blocks.join(',\n') + '\n)' : '// record a layer to start', pre = $('#codepre');
+  if (pre.dataset.k !== html) {   // shrink the code to fit the panel as layers are added
+    pre.dataset.k = html; pre.innerHTML = html; let fs = 10.5; pre.style.fontSize = fs + 'px';
+    while (pre.scrollHeight > pre.clientHeight && fs > 6.5) { fs -= 0.25; pre.style.fontSize = fs + 'px'; }
+  }
+  // caption
+  $('#capn').textContent = s.step || ''; $('#capt').innerHTML = s.cap || ''; $('#caps').innerHTML = s.sub || '';
+};
+window.ready = true;
+</script>
+</body></html>
