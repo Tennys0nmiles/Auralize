@@ -14,12 +14,19 @@ code you can read, edit and play anywhere Strudel runs. Typing or speaking a des
 that becomes code is a secondary feature. Auralize is a desktop app, runs locally on a
 modest laptop, and needs no AI subscription.
 
-> **Status (2026-10-05):** research done; first prototype specified, not built.
-> Start with [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md) (plain-language guide), then
-> [docs/RESEARCH.md](docs/RESEARCH.md) (what exists, what we measured) and
-> [docs/PROTOTYPE.md](docs/PROTOTYPE.md) (what to build first and how to judge it).
-> The code under `packages/` and `apps/` is a pre-pivot skeleton (interfaces only) and
-> will be reworked around Strudel.
+> **Status (2026-10-06):** a working prototype runs locally.
+> - **Studio** (`http://127.0.0.1:8770/studio`): record Beat and Line layers over a loop, pick a sound for each
+>   (matched instruments, a synth patch fitted to your own voice, or your ★ favorites), edit notes and beats, adjust
+>   a sound with words ("needs more punch"), build loops into a song, and export Strudel code, WAV or MIDI. A
+>   first-use setup (about 2 minutes) personalises timing, voice and drum sounds; a fresh guest profile lets other
+>   people try it.
+> - **Lab** (`http://127.0.0.1:8770`): the testing and labelling tool: each stage on its own (melody, rhythm,
+>   Replicate, instruments), ratings and answer keys, a review queue, the Ideas / to-do tab and a Progress tab.
+>
+> Start the Lab with `apps/lab/restart.sh` (port 8770, inside a 4 GB memory cap). Read
+> [docs/TECHNICAL.md](docs/TECHNICAL.md) (how each part works), [docs/INTERFACE.md](docs/INTERFACE.md) (the
+> product interface and what the Studio does) and [docs/HANDOFF.md](docs/HANDOFF.md) (latest state, top section
+> first). Background: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md), [docs/RESEARCH.md](docs/RESEARCH.md).
 
 ## Key facts from the research
 - Headless Strudel (superdough in Chromium) renders a 1 s candidate in ~6 ms, ~190
@@ -47,8 +54,9 @@ docs/
   ROADMAP.md         milestones
   research/          detailed notes: 01 vocal percussion … 08 verification
   archive/           superseded pre-pivot docs (LANGUAGE.md)
-spikes/              research scripts and small results (renderer PoC, CMA-ES fits, benchmarks)
-packages/, apps/     pre-pivot TypeScript skeleton (to be reworked)
+apps/lab/            the Lab and the Studio (Python server + two pages), adjust words, MIDI export, benchmarks
+spikes/              research scripts and small results (renderer PoC + engine copy, benchmarks, note segmenter)
+packages/            pre-pivot TypeScript skeleton (interfaces only)
 ```
 
 Large files (datasets, models, renders, Node/Chromium installs) live on the external SSD at
