@@ -1,6 +1,39 @@
 # Session handoff
 
-## Session 3, part 2 (2026-10-05, owner away) — read this first
+## Session 3, part 3 (2026-10-06): owner's review round 2 — read this first
+The owner reviewed the 19-item queue (feedback in `/mnt/data/Auralize/lab/feedback.jsonl`; many notes apply across items):
+- melody endings clipped;
+- whistle octave drops;
+- a held note split into copies;
+- wanted legato slides;
+- in Replicate: static/buzz across all notes, harmonics louder than the main note, overlapping notes ("a voice can't
+  do that"), too dry, and "krrr" should be a machine gun.
+
+The owner also said their recordings were sloppy, so new ones go through the Lab's sing-back test.
+
+**Built:**
+- **Lab:**
+  - **Sing-back test** (T): a target melody/beat, an answer key and per-transcriber scores.
+  - **Trash/Undo** in History.
+  - `restart.sh` uses setsid.
+- **Transcription:**
+  - Adaptive pitch ceiling: 1050 Hz, rising to 2.1 kHz only for whistles. The fixed 1000 Hz cap had caused the whistle's octave drops; a fixed 2.1 kHz made breath read as pitch.
+  - Late last note kept on the last step; end fall-off folded.
+  - Held-note merge (no dip ≥ 6 dB).
+  - Slides (`mark_slides`) and flutter (`mark_trills`) marked on notes, shown in the Lab and written as Strudel `penv` glides / `tremolo`.
+  - Benchmarks: held-out HumTrans step 0.877 / step+pitch 0.716 / sequence 0.765 (was 0.860 / 0.707 / 0.727); Molina COnP 0.757 → 0.708 (the price of merging held notes).
+- **Static:** `static_audit.py` (harmonicity per option, one feature off at a time).
+  - The pitch envelope and non-integer FM were the static sources; noise layers came next.
+  - Fixes: in-tune sustain, whole-number FM ratios, `harmonic_clean()`, noise beds dropped when the fit allows (else ≤ −30 dB).
+  - lines_v4 median HNR is 14.4 dB vs the take's 10.2 (lines_v3: 6.4).
+- **Monophonic lines:** per-note release patterns.
+- **Open from this review:**
+  - "too dry / should be wetter" (imit_04): a wet option variant is not built yet;
+  - "more wow-wow / vowel shape change as the note sustains" (imit_03, imit_07): a filter-movement template;
+  - "options too similar" (imit_07);
+  - "low bass should be caught better" (krrr).
+
+## Session 3, part 2 (2026-10-05, owner away)
 The owner asked, then left for a long time:
 - make note detection and melody transcription work, with a tool that shows the transcription on a plain piano;
 - the same for rhythm, separately;

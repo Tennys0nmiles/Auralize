@@ -697,7 +697,7 @@ def fit_excerpt(S, S48, xw, events, kind, bpm, profile, nopt, clock, hint=None):
             o.lm(B.R3)
         else:
             o.lm(B.R3 // 3)
-        f_s, u_s, applied = B.simplify(o, protect=protect)
+        f_s, u_s, applied = B.simplify(o, protect=protect + (['no room', 'no delay'] if getattr(o, 'wet', False) else []))
         res.append(dict(search=o, u=u_s, loss_excerpt=f_s, simplified=applied, descriptor=D.get(id(o)) or B.describe(o)))
     return res, pl, dict(t_start=t_start, dur=dur, n_events=len(ex_ev), breath_silenced=round(breath_frac, 3))
 
@@ -730,7 +730,18 @@ def diverse_options(S, tid, pool, pl, midi, cps, tail, clock, n=3, min_d=0.8):
             if not rest: rest = [x for x in allp if x not in ok]
             if not rest: break
             ok.append(max(rest, key=lambda x: mind(x, ok)))
-    return ok[:n], D
+    ok = ok[:n]
+    # one wet option (owner: "too dry / should be wetter"; earlier "some of the effects were good"): the best patch
+    # with reverb + echo held at a clearly audible minimum (the dry take would otherwise fit them away)
+    if os.environ.get('WET_OPTION', '0') == '1' and len(ok) == n and n >= 3 and ok[0].st.tone and not any(o.st.fx for o in ok):
+        best = ok[0]; v = best.st.decode(best.best[1])
+        wst = best.st.variant(fx=True, ranges=dict(best.st.ranges, dist=(0.0, 0.02), crush=(15.5, 16.0), room=(0.3, 0.9), delay=(0.08, 0.45)))
+        w = B.Search(S, tid, wst, wst.encode(dict(pl['vals'], **v, room=0.5, delay=0.2, dtime=0.18, dfb=0.3, dist=0.0, crush=16.0)),
+                     midi, cps, tail, 0.12, 900, clock)
+        B.cma_lockstep([w], max(120, B.R2 // 4))
+        w.wet = True; D[id(w)] = B.describe(w)
+        ok = ok[:n - 1] + [w]
+    return ok, D
 
 
 def profile_for(S, x24, prof):
@@ -756,7 +767,7 @@ def main():
     hints_all = json.load(open(a.hints)) if a.hints else {}
     lat_prof = json.load(open(f'{a.session}/profile.json')) if os.path.exists(f'{a.session}/profile.json') else {}
     latency = (lat_prof.get('timing', {}).get('offset_ms') or 0) / 1000.0  # device latency: both conditions
-    K = int(os.environ.get('K', 4))
+    K = int(os.environ.get('K', 2))   # 2 render pages per server (4+4 pages per run helped fill the 16 GB machine)
     S = F.ScoreServer(k=K, sr=24000, nice=int(os.environ.get('NICE', 10)))
     S48 = F.ScoreServer(k=int(os.environ.get('K48', K)), sr=48000, nice=int(os.environ.get('NICE', 10)))
     rows = []
