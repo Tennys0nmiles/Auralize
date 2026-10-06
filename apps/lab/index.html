@@ -502,6 +502,7 @@ function renderIdeas() {
     d.innerHTML = `<div class="row" style="justify-content:space-between"><span><span class="area">${esc(x.area)}</span><strong>${esc(x.title)}</strong></span>
         <span class="st">${{ pending: '', approved: '✓ approved', rejected: '✕ rejected', later: '⏸ later' }[x.status]}</span></div>
       <div style="margin-top:4px">${esc(x.body)}</div>${x.rec ? `<div class="rec"><em>My recommendation:</em> ${esc(x.rec)}</div>` : ''}
+      ${x.built ? `<div class="rec" style="border-left-color:var(--ok)"><b style="color:var(--ok)">✓ Built:</b> ${esc(x.built)}</div>` : ''}
       <div class="row" style="margin-top:6px"><button class="b" data-s="approved">✓ Approve</button><button class="b" data-s="rejected">✕ Reject</button><button class="b" data-s="later">⏸ Later</button>
         <input class="inote" placeholder="note (optional)" value="${esc(x.note).replace(/"/g, '&quot;')}" style="flex:1;min-width:200px;font:inherit;padding:4px"></div>`;
     d.querySelectorAll('button[data-s]').forEach((b) => b.onclick = () => ideasPost({ action: 'decide', id: x.id, status: b.dataset.s === x.status ? 'pending' : b.dataset.s, note: d.querySelector('.inote').value }));

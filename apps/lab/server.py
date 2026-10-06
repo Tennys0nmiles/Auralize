@@ -539,6 +539,7 @@ def load_ideas():
         if x['id'] not in have: d['ideas'].append(dict(x, status='pending', note='', added=now))
         elif have[x['id']].get('status') == 'pending' and not have[x['id']].get('note'):   # undecided: the text may be updated
             have[x['id']].update(title=x['title'], body=x['body'], rec=x['rec'], area=x['area'])
+    for x in d['ideas']: x['built'] = getattr(SEED, 'BUILT', {}).get(x['id'])   # what was built for it (not an owner field)
     have = {x['id'] for x in d['todo']}
     for x in SEED.TODO:
         if x['id'] not in have: d['todo'].append(dict(x, done=False, added=now))

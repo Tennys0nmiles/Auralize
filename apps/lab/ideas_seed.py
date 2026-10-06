@@ -86,3 +86,21 @@ TODO = [
     dict(id='t-me-read', who='me', text='Next session: read your decisions and notes here and build the approved ideas.'),
     dict(id='t-me-refit-eval', who='me', text='Measure refits on more takes (do the words move the sound as intended while staying close to the voice?).'),
 ]
+
+# What has been built for an idea (shown under it in the Ideas tab; the owner's decision and note are untouched)
+BUILT = {
+    'merge-sound-picker': 'the Studio\'s sound list: matched instruments, "fit my sound" options, and your ★ favorites in one list.',
+    'overdub-headphones': 'Setup asks once; without headphones the loop and the in-take click stay silent while recording. A metronome on screen (four dots, bar number) shows whenever you record.',
+    'song-form': 'loops + the song strip (Studio).',
+    'fit-determinism': 'in since part 7.',
+    'adjective-words': 'measured on 8 of your takes (bench_words.py); fixed "grittier", "more breath", "drier" and "more vibrato", which could do nothing on some fits.',
+    'studio-editors': 'piano roll and step grid (E).',
+    'midi-export': 'MIDI button in the Studio\'s code panel.',
+    'new-loop-countin': 'a new loop\'s count-in plays the last bar of the loop before it (with headphones and count-in on).',
+    'projects': 'the 🎵 song menu, top left of the Studio: new, switch, rename, delete.',
+    'calib-from-picks': 'per profile. A sound you choose for a line (and keep until your next recording or a loop switch) teaches the matcher; so does your "best option" verdict on an Instrument take in the Lab.',
+    'progress-tab': 'the Lab\'s Progress tab.',
+    'sound-gallery': '☆ next to a line\'s sound saves it with a name; ★ favorites are at the end of every line\'s sound list and are a sound category ("★ Favorites") for new lines.',
+    'd17-teach-first': 'first-use Setup (about 2 minutes, every step skippable): headphones, timing ("ta" on clicks), low and high hum, ooh / eee / mmm / hhh, kick / snare / hat. Profiles: "me" or a fresh "guest" (top left of the Studio).',
+    'd16-segmenter': 'training on Runpod (synthetic hums + N20EM singing, licence-clean). When it checks out it becomes the Lab\'s transcriber B, for A/B against SOME (A); SOME stays the default.',
+}

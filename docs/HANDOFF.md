@@ -1,6 +1,28 @@
 # Session handoff
 
-## Session 3, part 7 (2026-10-06 evening, owner away): speed-ups, adjust words, loops/song, Ideas tab. Read this first
+## Session 3, part 8 (2026-10-06 night, owner away): the owner's approved ideas built; D16 trained. Read this first
+- **Start with** the Lab's Ideas tab: the owner approved most ideas (notes quoted in the tab). Built this part:
+  - **Studio profiles** (`?p=`; `pdir()`, `CTX` thread-local in server.py, `analysis.CTX.cal`): "me" = the owner's
+    Lab data, "guest" = `lab/profiles/guest/`, wiped whenever a new guest starts. Per profile: voice.json, drum
+    examples, calibrations, favorites, songs, Studio settings. Guests' takes are tagged and hidden from History.
+  - **First-use setup** (`/api/setup?what=timing|low|high|ooh|eee|mmm|hhh`, `/api/teach`): opens for a new guest,
+    Setup button re-runs it. "me" writes `lab/voice_studio.json`, which overrides the calibration profile's values.
+  - **Headphones / metronome:** no headphones → loop and in-take click muted while recording; on-screen metronome
+    always while recording (and inside the setup's timing step).
+  - **New-loop count-in:** `/api/track_render?loop=X` renders another loop; its last bar is the count-in.
+  - **Favorites** (`favorites.json`, `/api/favorite`, `/api/layer_favorite`, `fav_code`): patch / preset / code kinds.
+  - **Learning from picks** (`learn_pick`, `learn_settled`): explicit Studio picks are learned once settled; the Lab's
+    best-option verdict at once. Instrument takes now store per-note `units`.
+  - **Songs** (`projects.json`, `/api/projects`): active song's files in the profile folder, others in `projects/`.
+  - **Progress tab** (Lab, `/api/progress`).
+  - Tested on a scratch Lab (8779) with Playwright + fake mic (`ui_who.mjs`, `ui_tail.mjs`, `ui_metro.mjs` in the
+    session scratchpad); Node 22 is `/mnt/data/Auralize/ext/node22/bin/node`, browsers
+    `PLAYWRIGHT_BROWSERS_PATH=/mnt/data/Auralize/ext/pw-browsers`.
+- **Instrument recognition from other people's imitations:** tested on VocalSketch (supervised, unseen people):
+  instrument top-3 0.39 vs 0.08 untaught matcher, family level barely above majority; licence unclear. Logged as
+  idea `instrument-prior` (recommend later/reject).
+
+## Session 3, part 7 (2026-10-06 evening, owner away): speed-ups, adjust words, loops/song, Ideas tab
 - **Start with** the Lab's Ideas tab (`/mnt/data/Auralize/lab/ideas.json`): the owner's approve / reject decisions and
   notes on 18 ideas, and the shared to-do list. Seed: `apps/lab/ideas_seed.py`; append new ideas with new ids.
 - **Fitting speed** (`apps/lab/bench_fit.py run/compare/refit`): the Lab's own `replicate()` on 5 owner takes, with
