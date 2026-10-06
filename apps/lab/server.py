@@ -32,7 +32,7 @@ def scorer():
     global SCORE24
     with MAKE_LOCK:
         if SCORE24 is None:
-            SCORE24 = F.ScoreServer(k=int(os.environ.get('LAB_PAGES', 4)), sr=24000, nice=5)
+            SCORE24 = F.ScoreServer(k=int(os.environ.get('LAB_PAGES', 3)), sr=24000, nice=5)
     return SCORE24
 
 

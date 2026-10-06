@@ -11,8 +11,11 @@ import { BrowserRenderer } from './browser-renderer.mjs';
 const K = Number(process.argv[2] ?? 4);
 const SR = Number(process.argv[3] ?? 24000);
 const { chromium } = await import('playwright');
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, args: ['--js-flags=--expose-gc'] });   // pages run a periodic GC (browser-renderer maybeGc)
 const pages = await Promise.all(Array.from({ length: K }, () => new BrowserRenderer({ browser, sampleRate: SR }).start()));
+// stagger page recycling: work is split evenly, so without this every page reloads in the same call and the memory of
+// all K pages briefly doubles (measured: +1.3 GB with 4 pages); rendered results don't depend on it
+pages.forEach((p, k) => { p.renders = -Math.round((k * (p.recycleEvery || 0)) / K); });
 process.stderr.write(`score-server ready: ${K} pages at ${SR} Hz\n`);
 
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });

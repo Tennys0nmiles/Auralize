@@ -244,6 +244,10 @@ export function scoreSamples(id, x, { residual = false, mode } = {}) {
 export function hasTarget(id) {
   return targets.has(id);
 }
+// forget a target (the renderer keeps only the most recent few; every fit makes new ones)
+export function dropTarget(id) {
+  return targets.delete(id);
+}
 export function targetLength(id) {
   return targets.get(id)?.L;
 }

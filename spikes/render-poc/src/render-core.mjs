@@ -356,6 +356,7 @@ export function featuresB64(b64, sr = 24000) {
   const arr = (a) => Array.from(a, (v) => (Number.isNaN(v) ? null : +v.toFixed(5)));
   return { attack: F.attack, loud: arr(F.loud), cent: arr(F.cent), lflat: arr(F.lflat), pw: arr(F.pw), f0c: arr(F.f0c), alpha: arr(F.alpha) };
 }
+export { dropTarget } from './score.mjs';
 export function setTargetB64(id, b64, opts) {
   return setTarget(id, Float64Array.from(b64ToF32(b64)), opts);
 }

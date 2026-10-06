@@ -69,14 +69,31 @@ class Search:
             U = self.es.ask(); f, _ = self.evaluate(U); self.es.tell(U, f)
 
     def lm(self, budget, h=0.02):
+        """Levenberg-Marquardt polish on the residual. Jacobian columns of parameters whose step does not change the
+        generated code are exactly zero, so they are not rendered (but still count against the budget, so the iteration
+        schedule is unchanged); columns that change only at float-noise level are zeroed too. Before (2026-10-06) such
+        columns held Chromium's 1-ulp mixing noise divided by the step, which sent those parameters on random jumps and
+        made fits differ between identical runs."""
         u = self.best[1]; end = self.used + budget
         f_u, res = self.evaluate(np.array([u]), residual=True); f_u = f_u[0]; r_u = res[0]['residual'].astype(float)
         n = len(u); lam = 1e-2; fails = 0; iters = 0
         while self.used + n + 4 <= end:
             steps = np.where(u + h <= 1, h, -h)
-            _, res = self.evaluate(np.array([u + np.eye(n)[j] * steps[j] for j in range(n)]), residual=True)
-            J = np.stack([(x['residual'].astype(float) - r_u) / steps[j] for j, x in enumerate(res)], 1)
-            A = J.T @ J; g = J.T @ r_u; D = np.diag(A) + 1e-9
+            base = self.st.code(u, self.midi)
+            Us = [u + np.eye(n)[j] * steps[j] for j in range(n)]
+            moved = [j for j in range(n) if self.st.code(Us[j], self.midi) != base]
+            J = np.zeros((len(r_u), n))
+            if moved:
+                _, res = self.evaluate(np.array([Us[j] for j in moved]), residual=True)
+                noise = 1e-7 * max(1.0, float(np.max(np.abs(r_u))))
+                for j, x in zip(moved, res):
+                    d = x['residual'].astype(float) - r_u
+                    if np.max(np.abs(d)) > noise: J[:, j] = d / steps[j]
+            self.used += n - len(moved)   # skipped columns count as spent: same iterations as rendering them
+            A = J.T @ J; g = J.T @ r_u
+            # Marquardt scaling with a floor: a parameter with a tiny (but real) effect would otherwise get a step of
+            # ~1/its effect, i.e. a jump to a bound that only float noise decides
+            dA = np.diag(A); D = np.maximum(dA, 1e-3 * float(np.mean(dA[dA > 0])) if np.any(dA > 0) else 1.0) + 1e-9
             lams = lam * np.array([0.1, 1, 10, 100])
             Tr = np.array([np.clip(u - np.linalg.solve(A + l * np.diag(D), g), 0, 1) for l in lams])
             f, res = self.evaluate(Tr, residual=True); i = int(np.argmin(f)); iters += 1

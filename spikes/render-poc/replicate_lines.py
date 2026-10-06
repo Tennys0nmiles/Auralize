@@ -84,7 +84,21 @@ def some_segments(xw, sr=48000):
         os.unlink(path)
 
 
+_PYIN_MEMO = {}
+
+
 def pyin_adaptive(y16, hop=256):
+    """Memoised by the audio's bytes (a take's pitch is tracked several times: line, contour, sound units)."""
+    import hashlib
+    key = (hashlib.sha1(np.ascontiguousarray(y16, dtype=np.float64).tobytes()).hexdigest(), hop, PITCH_FMAX)
+    if key not in _PYIN_MEMO:
+        if len(_PYIN_MEMO) > 8: _PYIN_MEMO.pop(next(iter(_PYIN_MEMO)))
+        _PYIN_MEMO[key] = _pyin_adaptive(y16, hop)
+    f0, v = _PYIN_MEMO[key]
+    return f0.copy(), v.copy()
+
+
+def _pyin_adaptive(y16, hop=256):
     """pYIN up to ~1050 Hz; if a quarter of the voiced frames sit near that ceiling (a whistle), again up to
     PITCH_FMAX (2.1 kHz). A fixed 2.1 kHz ceiling made breath noise ("krrr") read as a high pitched note."""
     import librosa
@@ -859,15 +873,25 @@ def fit_excerpt(S, S48, xw, events, kind, bpm, profile, nopt, clock, hint=None):
     options, D = diverse_options(S, tid, pool, pl, midi, cps, tail, clock, nopt)
     S48.set_target(tid, x24, opts)
     protect = (['no pitch env'] if pl['bend'] >= 0.7 else []) + (['no vibrato'] if pl['vib_depth'] > 0 else [])
-    res = []
-    for oi, o in enumerate(options):
+    def polish(oi, o):
         if oi == 0:
             o.S = S48; o.best = (np.inf, o.best[1], None)
             o.lm(B.R3)
         else:
             o.lm(B.R3 // 3)
         f_s, u_s, applied = B.simplify(o, protect=protect + (['no room', 'no delay'] if getattr(o, 'wet', False) else []))
-        res.append(dict(search=o, u=u_s, loss_excerpt=f_s, simplified=applied, descriptor=D.get(id(o)) or B.describe(o)))
+        return dict(search=o, u=u_s, loss_excerpt=f_s, simplified=applied, descriptor=D.get(id(o)) or B.describe(o))
+    # option 1 is polished on the 48 kHz server while options 2-3 use the 24 kHz one: independent searches on separate
+    # servers, so running them at the same time gives the same results (2026-10-06 speed-up)
+    import threading
+    res = [None] * len(options); err = []
+    def first():
+        try: res[0] = polish(0, options[0])
+        except Exception as ex: err.append(ex)
+    th = threading.Thread(target=first); th.start()
+    for oi, o in enumerate(options[1:], 1): res[oi] = polish(oi, o)
+    th.join()
+    if err: raise err[0]
     return res, pl, dict(t_start=t_start, dur=dur, n_events=len(ex_ev), breath_silenced=round(breath_frac, 3))
 
 

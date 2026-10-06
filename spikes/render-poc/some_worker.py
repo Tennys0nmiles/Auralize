@@ -10,10 +10,18 @@ with contextlib.redirect_stdout(io.StringIO()):
     import inference
     from utils.slicer2 import Slicer
     torch.set_num_threads(int(os.environ.get('SOME_THREADS', 4)))
+    if os.environ.get('SOME_MMAP', '1') == '1':
+        # weights memory-mapped from the checkpoint and used in place (same bytes, identical results): they count as
+        # reclaimable file cache instead of ~0.5 GB of private memory inside the Lab's memory cap
+        _load, _lsd = torch.load, torch.nn.Module.load_state_dict
+        torch.load = lambda *a, **k: _load(*a, **dict(k, mmap=True))
+        torch.nn.Module.load_state_dict = lambda self, sd, strict=True, assign=False: _lsd(self, sd, strict=strict, assign=True)
     CK = pathlib.Path(f'{ROOT}/ckpt/0119_continuous256_5spk/model_ckpt_steps_100000_simplified.ckpt')
     config = yaml.safe_load(open(CK.with_name('config.yaml')))
     ic = inference.task_inference_mapping[config['task_cls']]
     inf = getattr(importlib.import_module('.'.join(ic.split('.')[:-1])), ic.split('.')[-1])(config=config, model_path=CK)
+    if os.environ.get('SOME_MMAP', '1') == '1':
+        torch.load, torch.nn.Module.load_state_dict = _load, _lsd
 SR = config['audio_sample_rate']
 
 

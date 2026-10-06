@@ -269,10 +269,9 @@ def replicate(x, bpm=None, bars=None, countin=True, latency=0.0, profile=None, S
     if profile: opts['profile'] = RL.profile_for(S24, resample_poly(xl, 1, 2), profile)
     tid = f'line{__import__("time").time_ns()}'
     S24.set_target(tid, resample_poly(RL.clean_breath(xl)[0] if kind == 'notes' else xl, 1, 2), opts)
-    out = []
     art = RL.articulation_of(events)
     contour = RL.voice_contour(xw, SR, bpm, bars, offset if grid else 0.0, tuning) if any(e.get('slide') for e in events) else None
-    for ri, r in enumerate(res):
+    def finish(ri, r):
         artic = bool(art) and ri == len(res) - 1   # option 3 = the legato / flutter version (owner 2026-10-06)
         if artic and contour:   # legato = the voice's continuous pitch line, not notes with glides
             code = RL.contour_code(r['search'].st, r['u'], contour, bars, bpm, events)
@@ -283,7 +282,11 @@ def replicate(x, bpm=None, bars=None, countin=True, latency=0.0, profile=None, S
             code, *_ = RL.harmonic_clean(code, S24, bpm / 240, bars, tid, events)
         y = S48.render([code], bpm / 240, 0.3, cycles=bars)[0]
         f = S24.score_audio(tid, resample_poly(y, 1, 2)) if len(y) else {'loss': 9.9}
-        out.append(dict(code=code, y=y, loss=round(f['loss'], 3), structure=r['search'].st.name, simplified=r['simplified'], articulation=art if artic else ''))
+        return dict(code=code, y=y, loss=round(f['loss'], 3), structure=r['search'].st.name, simplified=r['simplified'], articulation=art if artic else '')
+    # the options are finished at the same time (independent; the render servers take one request at a time each)
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=max(1, len(res))) as pool_:   # (not `ex`: that's the excerpt info, saved below)
+        out = list(pool_.map(lambda a: finish(*a), list(enumerate(res))))
     out.sort(key=lambda o: (bool(o.get('articulation')), o['loss']))   # the articulated version stays option 3
     pat = RL.bar_pattern(events, bars, kind, (lambda e: note_name(e['midi'])) if kind == 'notes' else (lambda e: 'x'))
     notes = [dict(midi=e.get('midi'), s0=e.get('s0'), s1=e.get('s1'), t0=round(e['t0'], 3), t1=round(e['t1'], 3),

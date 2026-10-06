@@ -13,14 +13,18 @@ const { chromium } = await import('playwright');
 // AudioWorklet is only exposed in secure contexts; http://localhost counts as one (requests are
 // intercepted by page.route, no server is listening).
 const ORIGIN = 'http://localhost:7357';
+const MAX_TARGETS = 6;
+// reverb / echo renders allocate large convolution and delay buffers: collect right after them
+const heavy = (code) => /\.(room|size|delay|roomsize)\(/.test(code);
 const MIME = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.flac': 'audio/flac', '.html': 'text/html' };
 
 export class BrowserRenderer {
-  constructor({ root = here, browser, sampleRate = 48000, log = false, deterministic = true, recycleEvery = 100 } = {}) {
+  constructor({ root = here, browser, sampleRate = 48000, log = false, deterministic = true, recycleEvery = 1000, gcEvery = 40 } = {}) {
     this.deterministic = deterministic;
     // Each render leaves ~2 MB behind in the page (OfflineAudioContexts + worklet scopes are not
     // reclaimed): 600 renders grow a page from 127 MB to 1.4 GB. Recycle the page every N renders.
-    this.recycleEvery = recycleEvery;
+    this.recycleEvery = recycleEvery;   // a safety net now: the growth was lazy GC, handled by gcEvery (2026-10-06)
+    this.gcEvery = gcEvery; this.sinceGc = 0;   // forced GC every N renders (needs --js-flags=--expose-gc): page memory stays flat
     this.renders = 0;
     this.sampleCalls = [];
     this.targets = new Map(); // id -> [b64, opts], re-sent after page recycling
@@ -84,14 +88,30 @@ export class BrowserRenderer {
   }
   // Cache a target (float32 PCM as base64) in the page for in-page scoring.
   async setTarget(id, b64, opts = {}) {
-    this.targets.set(id, [b64, opts]);
+    this.targets.delete(id); this.targets.set(id, [b64, opts]);
+    // keep only the most recent targets (every fit sets new ones; without a cap a long session grows the pages'
+    // memory and every recycle re-sends all of them). A fit uses at most 3 at a time.
+    while (this.targets.size > MAX_TARGETS) {
+      const old = this.targets.keys().next().value; this.targets.delete(old);
+      await this.page.evaluate((i) => window.auralize.dropTarget?.(i), old);
+    }
     return this.page.evaluate(([i, d, oo]) => window.auralize.setTargetB64(i, d, oo), [id, b64, opts]);
   }
   // Render + score a batch in the page (pipelined). Counts towards page recycling.
   async scoreBatch(id, codes, opts = {}) {
     if (this.recycleEvery && this.renders + codes.length > this.recycleEvery) await this.recycle();
     this.renders += codes.length;
-    return this.page.evaluate(([i, c, o]) => window.auralize.scoreCodes(i, c, o), [id, codes, { sampleRate: this.sampleRate, ...opts }]);
+    const r = await this.page.evaluate(([i, c, o]) => window.auralize.scoreCodes(i, c, o), [id, codes, { sampleRate: this.sampleRate, ...opts }]);
+    await this.maybeGc(codes.length, codes.some(heavy));
+    return r;
+  }
+  // Rendering garbage (audio buffers, contexts) is collected lazily, so a page grew ~0.6 MB per render until it was
+  // recycled (~0.2 s each). A forced GC (~15 ms) keeps it flat; results don't depend on it.
+  async maybeGc(n, now = false) {
+    this.sinceGc += n;
+    if (!this.gcEvery || (this.sinceGc < this.gcEvery && !now)) return;
+    this.sinceGc = 0;
+    await this.page.evaluate(() => globalThis.gc?.());
   }
   async render(code, opts = {}) {
     if (this.recycleEvery && ++this.renders > this.recycleEvery) await this.recycle();
@@ -113,6 +133,7 @@ export class BrowserRenderer {
       const buf = Buffer.from(b64, 'base64');
       return new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
     });
+    await this.maybeGc(1, heavy(code));
     return res;
   }
   async close() {
