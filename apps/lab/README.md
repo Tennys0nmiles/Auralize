@@ -26,8 +26,13 @@ bash apps/lab/restart.sh            # (re)starts it; then open http://127.0.0.1:
   (they become an exact answer key for that recording). "＋ Track" after L adds the corrected version.
 - **Track:** "＋ Track" (**A**) on any result adds the option you last played; the Track tab plays all layers together
   (Space), with per-layer volume / mute / solo and the whole track's Strudel code.
-- **Portamento** (header switch + glide ms, set before recording): touching notes glide on one voice in Replicate and the
-  Melody tab's plain synth (an Auralize engine extension: `.portamento()`).
+- **Portamento** (header switch, set before recording), for Replicate and the Melody tab's plain synth:
+  - **off**: every note re-attacks (as before).
+  - **where I slid**: glides only into notes your voice slid into, at your own slide speed; the other notes re-attack.
+  - **always**: all touching notes glide, over the *glide ms* you set.
+  - A phrase plays on one continuous voice, like a mono synth in legato mode. It glides over bar lines (and held notes) and starts fresh at the loop point.
+  - It's an Auralize engine extension, `.portamento(glide, bars)` (+ optional per-note `.glide("...")`). It works on the basic synth
+    waves, not on sampled instruments.
 - **Sing-back test** (Melody and Rhythm tabs, key **T**): recordings with an answer key.
   - The Lab plays a 1-bar count-in and a 2-bar target (a melody in your range, or a kick/snare/hat beat).
   - Then you copy it over the click; by default the target plays quietly in your headphones as a guide.

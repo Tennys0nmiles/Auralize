@@ -33,8 +33,8 @@ tr.click{cursor:pointer} button.trash{padding:2px 8px;font-size:13px} tr.click:h
     <label><input type="checkbox" id="clicktake" checked> click during take</label>
     <label>Latency <input type="number" id="lat" value="0" min="0" max="600"> ms</label>
     <label title="Replicate: use your voice calibration profile"><input type="checkbox" id="useprof" checked> profile</label>
-    <label title="True portamento: notes that touch glide into each other on one voice (no re-attack). Applies to Replicate and the Melody tab's plain synth (not to piano/instrument samples)."><input type="checkbox" id="porta"> portamento</label>
-    <label title="glide time">glide <input type="number" id="glide" value="80" min="10" max="500" step="10"> ms</label>
+    <label title="True portamento on one voice (no re-attack), for Replicate and the Melody tab's plain synth (not piano/instrument samples). 'where I slid' glides only into notes your voice slid into, at your speed; 'always' glides between all touching notes.">portamento <select id="porta"><option value="off">off</option><option value="auto">where I slid</option><option value="always">always</option></select></label>
+    <label id="glidebox" title="glide time between touching notes ('always'); 'where I slid' uses the speed of each of your slides">glide <input type="number" id="glide" value="80" min="10" max="500" step="10"> ms</label>
     <span id="mic" class="mut">mic off</span><div id="meter"><div></div></div>
   </div>
 </header>
@@ -554,11 +554,14 @@ function buildFeedback() {
     const l = document.createElement('label'); l.title = help; l.innerHTML = `${k} <input data-p="${k}" value="${cur}" style="width:5em">`; p.appendChild(l); }
 }
 function paramValues() { const o = {}; document.querySelectorAll('#params input').forEach((i) => { const v = i.value.trim(); o[i.dataset.p] = isNaN(+v) ? v : +v; });
-  if ($('#porta').checked) o.porta = (+$('#glide').value || 80) / 1000;   // true portamento, chosen before recording
+  if ($('#porta').value !== 'off') { o.porta = (+$('#glide').value || 80) / 1000; o.porta_mode = $('#porta').value; }   // true portamento, chosen before recording
   return o; }
 // remember the portamento switch per browser (a convenience; takes store what was used)
-try { const pv = JSON.parse(localStorage.getItem('auralize-porta') || 'null'); if (pv) { $('#porta').checked = pv.on; $('#glide').value = pv.ms; } } catch (e) {}
-for (const id of ['#porta', '#glide']) $(id).addEventListener('change', () => { try { localStorage.setItem('auralize-porta', JSON.stringify({ on: $('#porta').checked, ms: +$('#glide').value })); } catch (e) {} });
+try { const pv = JSON.parse(localStorage.getItem('auralize-porta') || 'null'); if (pv) { $('#porta').value = pv.mode || (pv.on ? 'always' : 'off'); $('#glide').value = pv.ms; } } catch (e) {}
+for (const id of ['#porta', '#glide']) $(id).addEventListener('change', () => { try { localStorage.setItem('auralize-porta', JSON.stringify({ mode: $('#porta').value, ms: +$('#glide').value })); } catch (e) {} });
+// the glide time only applies to 'always' ('where I slid' glides at each slide's own speed)
+const glideBox = () => { $('#glide').disabled = $('#porta').value !== 'always'; $('#glidebox').style.opacity = $('#porta').value === 'always' ? 1 : 0.45; };
+$('#porta').addEventListener('change', glideBox); glideBox();
 function toggleTag(label) { tags.has(label) ? tags.delete(label) : tags.add(label); buildFeedback(); saved = false; }
 document.querySelectorAll('.verdict button').forEach((b) => b.onclick = () => { verdict = b.dataset.v; saved = false; buildFeedback(); });
 async function save() {

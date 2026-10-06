@@ -626,7 +626,18 @@ def articulation_of(events):
     return ' + '.join(out)
 
 
-def line_code(st, u, events, bars, bpm, kind, tuning, artic=False, porta=0.0):
+def glide_pattern(events, bars, porta, mode='always'):
+    """Portamento code for a note line: .portamento(g), plus in 'auto' mode a per-note .glide pattern: glide only into
+    notes the voice slid into (mark_slides), at that slide's speed; re-attack elsewhere."""
+    if not porta or porta <= 0: return ''
+    nb = f', {int(bars)}' if bars and int(bars) > 1 else ''   # phrases glide across the take's bar lines, not its loop point
+    if mode != 'auto' or not events or 's0' not in events[0]: return f'.portamento({porta:.3g}{nb})'
+    ev = sorted(events, key=lambda e: e['s0'])
+    gp = bar_pattern(ev, bars, 'notes', lambda e: f"{min(0.4, max(0.03, e['slide'])):.3g}" if e.get('slide') else '0')
+    return f'.glide("{gp}").portamento({porta:.3g}{nb})'
+
+
+def line_code(st, u, events, bars, bpm, kind, tuning, artic=False, porta=0.0, porta_mode='always'):
     """Whole-line Strudel: the option's patch with the line's notes/hits as bar patterns.
     artic: also play the detected legato slides (pitch glides) and flutter (tremolo). Owner 2026-10-06: by default the
     notes stay discrete; the slides/flutter version is offered as one of the options."""
@@ -651,8 +662,9 @@ def line_code(st, u, events, bars, bpm, kind, tuning, artic=False, porta=0.0):
                     lines[li] = re.sub(r'(note\("[^"]*"\)(?:\.add\(note\([^)]*\)\))?)', lambda m: m.group(1) + sl, l, count=1)
             base = '\n'.join(lines)
         base = add_trills(base)
-        if porta and porta > 0:   # true portamento (src/porta.mjs): touching notes glide on one voice, no re-attack
-            base = '\n'.join((re.sub(r'(note\("[^"]*"\))', lambda m: m.group(1) + f'.portamento({porta:.3g})', l, count=1)
+        pg = glide_pattern(events, bars, porta, porta_mode)
+        if pg:   # true portamento (src/porta.mjs): touching notes glide on one voice, no re-attack
+            base = '\n'.join((re.sub(r'(note\("[^"]*"\))', lambda m: m.group(1) + pg, l, count=1)
                                if re.search(r'note\(', l) else l) for l in base.split('\n'))
         # a voice is monophonic: each note's release ends as the next note starts (tails only ring into rests)
         if os.environ.get('MONO', '1') == '1' and events and 's0' in events[0]:

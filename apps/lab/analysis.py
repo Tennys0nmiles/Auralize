@@ -32,7 +32,7 @@ def window(x, bpm, bars, countin, latency):
 
 
 # ------------------------------------------------------------------------------------------- melody
-def melody_code(notes, grid, bpm, bars, dur, synth=True, porta=0.0):
+def melody_code(notes, grid, bpm, bars, dur, synth=True, porta=0.0, porta_mode='always'):
     """Strudel code for a note list on a plain piano (and a plain synth): bar-based on the grid, else @ weights."""
     if grid:
         pat = R.bar_pattern(notes, bars, 'notes', lambda e: note_name(e['midi']))
@@ -51,7 +51,7 @@ def melody_code(notes, grid, bpm, bars, dur, synth=True, porta=0.0):
     codes = {'piano': head + f'note("{pat}"){cl}.s("gm_piano").n(1)'}
     sl = R.slide_controls(notes, bars) if grid and notes and 's0' in notes[0] else ''   # legato slides (a piano can't)
     tr = R.trill_controls(notes, bars) if grid and notes and 's0' in notes[0] else ''   # flutter ("krrr") as tremolo
-    pt = f'.portamento({porta:.3g})' if porta and porta > 0 and grid else ''   # true portamento (render-poc/src/porta.mjs)
+    pt = R.glide_pattern(notes, bars, porta, porta_mode) if porta and porta > 0 and grid else ''   # true portamento (render-poc/src/porta.mjs)
     if synth: codes['synth'] = head + f'note("{pat}"){cl}{pt}.s("triangle"){sl if not pt else ""}{tr}.attack(0.005).decay(0.1).sustain(0.8).release(0.05)'
     return codes, pat, cps, cycles
 
@@ -69,7 +69,7 @@ def melody(x, bpm=None, bars=None, countin=True, latency=0.0, params=None):
     notes = [e for e in events if e.get('midi') is not None]
     tuning = float(notes[0].get('tune', 0.0)) if notes else 0.0   # line_events spells the notes (tuning + key, R.spell)
     dur = len(xw) / SR - offset
-    codes, pat, cps, cycles = melody_code(notes, grid, bpm, bars, dur, porta=float(p.get('porta') or 0))
+    codes, pat, cps, cycles = melody_code(notes, grid, bpm, bars, dur, porta=float(p.get('porta') or 0), porta_mode=p.get('porta_mode', 'always'))
     clean = lambda ns: [{k: (round(v, 3) if isinstance(v, float) else v) for k, v in e.items()} for e in ns]
     res = dict(kind='melody', notes=clean(notes), transcriber='SOME segments + Auralize pitch' if segs else 'Auralize onset-first',
                some_raw=[[round(a - offset, 3), round(b - offset, 3), round(m, 2)] for a, b, m in segs] if segs else None,   # for debugging A
@@ -218,7 +218,7 @@ def suspect_examples():
 
 
 # ------------------------------------------------------------------------------------------- replicate
-def replicate(x, bpm=None, bars=None, countin=True, latency=0.0, profile=None, S24=None, S48=None, nopt=3, porta=0.0):
+def replicate(x, bpm=None, bars=None, countin=True, latency=0.0, profile=None, S24=None, S48=None, nopt=3, porta=0.0, porta_mode='always'):
     """Synth-target Replicate (L8) for one take: line transcription (as in the Melody tab) + 3 diverse synth patches
     fitted on a short excerpt (breath removed, noise capped for pitched takes), each rendered playing the whole line."""
     import replicate_lines as RL
@@ -247,7 +247,7 @@ def replicate(x, bpm=None, bars=None, countin=True, latency=0.0, profile=None, S
         if artic and contour:   # legato = the voice's continuous pitch line, not notes with glides
             code = RL.contour_code(r['search'].st, r['u'], contour, bars, bpm, events)
         else:
-            code = RL.line_code(r['search'].st, r['u'], events, bars, bpm, kind, tuning, artic=artic, porta=porta)
+            code = RL.line_code(r['search'].st, r['u'], events, bars, bpm, kind, tuning, artic=artic, porta=porta, porta_mode=porta_mode)
         if kind == 'notes':  # keep any sustained noise bed >= 24 dB below the sound (no background static), then the
             code, *_ = RL.tame_noise(code, S24, bpm / 240, bars)   # most harmonic variant that still fits (pitch env / FM off)
             code, *_ = RL.harmonic_clean(code, S24, bpm / 240, bars, tid, events)

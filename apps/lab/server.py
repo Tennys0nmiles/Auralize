@@ -105,7 +105,7 @@ def run(tid, mode, opts):
         prof = None
         if int(opts.get('profile', 1)) and os.path.exists(PROFILE):
             prof = json.load(open(PROFILE))
-        res, xl = A.replicate(x, bpm, bars, countin, lat, prof, scorer(), renderer(), porta=float(params.get('porta') or 0))
+        res, xl = A.replicate(x, bpm, bars, countin, lat, prof, scorer(), renderer(), porta=float(params.get('porta') or 0), porta_mode=params.get('porta_mode', 'always'))
         res['analysis_s'] = round(time.time() - t0, 2)
         files = {'orig': f'{tid}_orig.wav'}; norm_write(f'{LAB}/renders/{tid}_orig.wav', xl)
         for i, o in enumerate(res['options']):

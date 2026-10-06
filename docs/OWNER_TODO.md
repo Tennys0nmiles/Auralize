@@ -4,9 +4,12 @@ The Lab is at **http://127.0.0.1:8770**. If it's down, run `bash apps/lab/restar
 Everything you rate or record is saved automatically. You never need to copy anything out.
 
 ## 1. Try the new things (~15 min)
-- [ ] **Portamento** (header switch + glide ms, set before recording). Turn it on and record a Replicate line with
-      connected notes. Notes that touch now glide into each other on one continuous voice, like a mono synth. Try
-      glide 50–150 ms. Rate as usual. Tags/notes: is the glide too slow or fast, and does it glide where you didn't want it?
+- [ ] **Portamento** (header, set before recording). There are three modes:
+      - **off**: as before.
+      - **where I slid**: glides only into notes you slid into, at your speed.
+      - **always**: every touching note glides, over the glide ms you set; try 50–150.
+      Record a Replicate line with connected notes in each mode. Phrases now glide over bar lines too. Rate as usual.
+      In tags/notes, say whether the glide is too slow or fast, and whether it glides where you didn't want it or misses where you did.
 - [ ] **Replicate option 3 "legato: follows your pitch line"** appears when slides are detected. It traces your actual
       pitch. Is it what you meant by fluid?
 - [ ] **The wet option** (reverb + echo) is now one of the three Replicate options.
