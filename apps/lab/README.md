@@ -55,6 +55,11 @@ bash apps/lab/restart.sh            # (re)starts it; then open http://127.0.0.1:
 - **Review:** a queue of items prepared for you (e.g. your earlier takes re-run with new code).
   - Same keys as above. Enter saves and opens the next item; `]` skips.
   - This replaces the separate listening pages.
+- **Adjust** (Replicate and Instruments results, key **J**): tick what the sound "needs less" / "needs more" of
+  (brighter, punchier, more reverb, …), pick the option, Refit. Replicate options are refitted to your take inside
+  those limits; otherwise the words edit the code. The result is added as a new option (keys 1–9).
+- **Ideas:** my recommendations to approve / reject / postpone (with a note), your own ideas, and a shared to-do list.
+  Saved in the Lab data folder and read at the start of the next session.
 - **History:** every take with its verdict. Click one to reopen it; 🗑 deletes a take and its feedback (kept in `trash/`, with Undo).
 
 ## Studio (http://127.0.0.1:8770/studio): the product-interface prototype
@@ -67,6 +72,11 @@ A first cut of the app itself (design: [docs/INTERFACE.md](../../docs/INTERFACE.
   just recorded.
 - **Octave:** a Line on an instrument starts in that instrument's playing range (a hummed bass line drops to the bass register).
   Your own −/= choice wins, even after you swap sounds.
+- **Loops and song:** N new loop (the current one is kept), D duplicate (to vary it), [ / ] switch, double-click a loop
+  to rename it. The **Song** strip plays the loops in order with repeats (− / +, ◂ ▸, ✕, "+ add a loop"); P plays the
+  whole song; the code panel shows "this loop" or "whole song".
+- **Adjust** (J, or a layer's Adjust button): "needs less / needs more" words. "My sound" layers are refitted to your
+  recording (a new option in the sound list); instrument and drum layers get the words as code edits (Reset removes them).
 - **Code and export:** the whole loop's Strudel code is live underneath, with Copy, **Open in strudel.cc** (glides are left out
   there; the Lab's Track tab has the same button) and a WAV download.
 - **Shared data:** it shares the Track, takes and trash with this Lab. Rating and correcting stay in the Lab.

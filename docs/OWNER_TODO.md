@@ -1,5 +1,22 @@
 # For the owner: what to do when you're back
 
+> **The live list is now the Lab's Ideas tab** (http://127.0.0.1:8770, "Ideas"). It has my recommendations to approve
+> or reject, plus a to-do list we both tick off. This file is the snapshot from 2026-10-06.
+
+## 0. New since you left (2026-10-06, evening)
+- [ ] **Studio loops and song:**
+      1. Press **N** for a new loop, or **D** to duplicate this one as a variation. Double-click a loop to name it.
+      2. The **Song** strip plays the loops in order with repeats. Press **P** to play the whole song.
+- [ ] **Adjust with words:**
+      - **Lab:** press **J** on a Replicate or Instruments result.
+      - **Studio:** use a layer's **Adjust** button.
+
+      Tick "needs less / needs more" (brighter, punchier, more reverb…), then **Refit**. A fitted sound is re-fitted to your
+      recording inside those limits, and the result is added as a new option. Tell me if the words do what you expect.
+- [ ] **Fitting is about a third faster and now repeatable.** Same take, same result. The measured fits are unchanged.
+      Listen to 2–3 new Replicate takes and flag anything that sounds worse.
+- [ ] **The Ideas tab:** approve, reject or postpone my 18 suggestions.
+
 The Lab is at **http://127.0.0.1:8770**. If it's down, run `bash apps/lab/restart.sh`; it runs inside a memory cap. Refresh the page first.
 Everything you rate or record is saved automatically. You never need to copy anything out.
 

@@ -1,5 +1,42 @@
 # Session handoff
 
+## Session 3, part 7 (2026-10-06 evening, owner away): speed-ups, adjust words, loops/song, Ideas tab. Read this first
+- **Start with** the Lab's Ideas tab (`/mnt/data/Auralize/lab/ideas.json`): the owner's approve / reject decisions and
+  notes on 18 ideas, and the shared to-do list. Seed: `apps/lab/ideas_seed.py`; append new ideas with new ids.
+- **Fitting speed** (`apps/lab/bench_fit.py run/compare/refit`): the Lab's own `replicate()` on 5 owner takes, with
+  exact codes compared.
+  - **Result:** 147 s → 94 s, identical fits, peak memory 3.75 → 2.0 GB.
+  - **Determinism:** identical runs used to differ (Chromium's 1-ulp mixing noise turned into random LM jumps). Now:
+    - LM Jacobian columns with an unchanged code are exactly zero and aren't rendered;
+    - noise-level columns are zeroed;
+    - Marquardt scaling has a floor.
+  - **Render pages:**
+    - forced GC (`--expose-gc`) instead of reloads every 100 renders (the "leak" was lazy GC);
+    - reload after 48 worklet / reverb / echo renders (those contexts only free on reload);
+    - staggered reloads;
+    - at most 6 targets per page, restored lazily.
+  - **Also:**
+    - SOME weights memory-mapped (identical output, about 0.4 GB less private memory);
+    - the scorer uses 3 pages;
+    - option 1's 48 kHz polish runs alongside options 2–3, and the options' final stage runs in parallel;
+    - pYIN memo.
+  - **Not done:** a shared 24/48 kHz page pool (noise buffers and reverb IRs are per sample rate); reverb IR caching
+    (it depends on the RNG position).
+- **Adjust words** (`apps/lab/adjust.py`): 13 words.
+  - **Quick:** code edits.
+  - **Refit:** limits on the saved patch, then `replicate_lines.refit_excerpt`.
+  - **Storage:** options store `patch` (struct spec + values). Endpoints: `/api/adjust` (new option),
+    `/api/layer_adjust` (Studio).
+  - **Measured refits** (8–20 s): reverb + grit peaked over the 4 GB cap until the worklet reloads; now 3.3 GB.
+- **Studio loops/song:**
+  - `song.json` (loops + arrangement); the edited loop stays in `track.json`.
+  - Endpoints: `/api/song`, `/api/loop`, `/api/song_render`.
+  - Export: `arrange([bars × repeats, stack(...)], …)`.
+- **Next:** build the approved ideas. Likely first:
+  - Studio note and beat editors (the patch is saved, so lines can be regenerated from edited notes);
+  - learning from instrument picks;
+  - new-loop count-in.
+
 ## Session 3, part 6 (2026-10-06): true portamento, the Studio, interface design — read this first
 - **Portamento** (owner: "we need true portamento as an option"), in `render-poc/src/porta.mjs`, bundled:
   - `.portamento(glide, bars)`: touching notes become one voice per phrase, gliding exponentially in frequency;

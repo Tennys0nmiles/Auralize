@@ -1,6 +1,6 @@
 # Auralize: technical reference
 
-_2026-10-06. How each part works, at the level of methods. For the plain-language version, see [HOW_IT_WORKS.md](HOW_IT_WORKS.md);
+_2026-10-06 (updated the same day: speed-ups, adjust words, loops and song). How each part works, at the level of methods. For the plain-language version, see [HOW_IT_WORKS.md](HOW_IT_WORKS.md);
 for measured results, see [HANDOFF.md](HANDOFF.md), [DECISIONS.md](DECISIONS.md) and [research/](research/)._
 
 Code locations: the engine and analysis library are in `/mnt/data/Auralize/ext/render-poc/` (copied to `spikes/render-poc/`),
@@ -61,8 +61,12 @@ same when it's played back.
 **Assets and memory:**
 - **Sample packs and soundfonts:** loaded from disk by intercepting requests to a fake `localhost` origin. That origin
   also gives the page the secure context that AudioWorklets require.
-- **Memory:** each render leaks a little, so pages are recycled every N renders. Their sample loads and score targets
-  are replayed afterwards.
+- **Memory:**
+  - Ordinary render garbage is only collected lazily, so a page runs a forced GC every 40 renders, and right after
+    batches with reverb, echo or worklets. Pages stay flat at about 200 MB.
+  - Worklet contexts (distort, crush, …) and reverb/echo contexts are only freed by a page reload. A page reloads
+    after 48 such renders, or after 1000 renders as a safety net. Reloads are staggered across pages.
+  - Score targets are kept per page (the 6 most recent) and restored lazily when next used after a reload.
 
 **Render servers** (`fastfit.ScoreServer`):
 - One headless Chromium with K pages, driven over a JSON-lines pipe.
@@ -508,16 +512,27 @@ latency and the quantiser's phase search.
 - **Fewer, smarter structures:** waves chosen from the voice's brightness; effects only on request or for the wet
   option.
 - **LM polish:** a few Jacobian-guided steps instead of more random search; full resolution only for option 1.
+  - Jacobian columns whose step doesn't change the generated code are exact zeros and aren't rendered.
+  - Noise-level columns are zeroed, and the Marquardt scaling has a floor.
+  - This also made fits deterministic: the browser's 1-ulp mixing noise had been turning into random jumps.
 - **Integer `@` weights in mini-notation:** they render much faster than fractional ones.
 
 **Analysis:**
 - Vectorised YIN in numpy for analysis.
-- SOME is loaded once in a persistent worker.
+- SOME is loaded once in a persistent worker. Its weights are memory-mapped from the checkpoint (identical results,
+  about 0.4 GB less private memory).
+- pYIN pitch tracks are memoised per audio. A take is tracked several times: line, contour, units.
 - Preset units are rendered once and cached.
 
 **Lab and Studio:**
 - Per-server locks let Track and Studio loop renders run during a fit.
+- Option 1's polish on the 48 kHz server runs at the same time as options 2–3 on the 24 kHz server. The three
+  options' whole-line clean-up and render run in parallel.
+- The Lab scorer uses 3 pages.
 - Studio layer edits (octave, glide, sound swap) are code rewrites: nothing is re-analysed.
+
+**Measured** (`apps/lab/bench_fit.py`: the Lab's own `replicate()` on 5 takes, exact option codes compared):
+147 s → 94 s in total, with identical fits apart from one noise-level case, and peak memory 2.0 GB (was 3.75 GB).
 
 ---
 
@@ -537,6 +552,30 @@ latency and the quantiser's phase search.
 - **Sound swap:** the layer is replaced in place and its settings are carried over.
 
 **Fit my sound:** Replicate runs on the line's own recording as a new take, and its options join the sound list.
+
+**Adjusting a sound with words** (`adjust.py`, "needs more / needs less"):
+- **The words:** 13 of them (brightness, warmth, punch, sustain, squelch, grit, buzz, wobble, space, echo, swoop,
+  air, glide). Each one moves fixed controls in a fixed direction.
+- **Quick:** a deterministic code edit.
+  1. Scale the numbers in a control's argument. Patterns are scaled per number, with weights after `@` left alone.
+  2. Insert the control if it's missing.
+  3. Clamp to sane ranges.
+  It works on any layer, including instrument presets, drums and older takes.
+- **Refit** (Replicate options, which now save their patch: structure spec + values):
+  1. The words become limits on the patch's parameters, e.g. brighter means cutoff ≥ 1.6× the fitted value.
+  2. A request beyond the range end pins the parameter to that end.
+  3. If effects are switched on for one word, the effects nobody asked for are held off.
+  4. `refit_excerpt` rebuilds the same excerpt and target (`prepare_excerpt`, shared with `fit_excerpt`).
+  5. It runs two short CMA-ES searches from the saved patch (narrow and wide), then LM on the better one, then
+     simplification with the asked-for parts protected.
+  6. Glide and swoop are applied as code edits afterwards.
+- **Result:** a new option of the take, so it can be compared, rated and put on the Track.
+
+**Loops and song** (`song.json`; the loop being edited stays in `track.json`, so every Track feature keeps working):
+- **Loops:** each loop is a set of layers. New, duplicate (to make a variation), rename and delete.
+- **Song:** an ordered list of (loop, repeats). The song code is `arrange([loop bars × repeats, stack(...)], …)`:
+  each section starts its loop at bar 1.
+- **Playback:** the whole song is rendered once and played, with the current section highlighted.
 
 **Export:**
 - Copy the code.

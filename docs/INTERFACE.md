@@ -184,6 +184,47 @@ Roadmap fit:
   notes / no hits found", and analysing a new take while a fit runs. Loop renders and sound swaps already work during a
   fit, because the render servers are thread-safe per request.
 
+## 8b. From loops to a song (built 2026-10-06)
+
+People already think in parts ("the verse", "the chorus"), so the most approachable model is **loops as named parts,
+and a song as those parts in order**:
+
+- **A loop is a part:** a set of layers, its own length (bars), and a name (Intro, Verse, Chorus…).
+  - **New loop** (N) keeps the current one and starts empty.
+  - **Duplicate** (D) starts from a copy. That is how variations are made: the chorus is the verse plus a lead layer,
+    the drop is the verse with the drums muted.
+- **The song is a strip of sections**, each with its repeats: Intro ×1 → Verse ×4 → Chorus ×4 → Verse ×4 → Chorus ×4.
+  - A new loop joins the strip automatically (×2), so "Play song" (P) works straight away.
+  - Sections are reordered with ◂ ▸ and their repeats changed with − / +.
+- **Every section starts its loop at bar 1.** Bar lines line up because all loops share the song's tempo.
+- **Export:** the song exports as plain Strudel, `arrange([bars, loop], …)`. "Whole song" in the code panel shows it.
+- **Next steps** (in the Lab's Ideas tab for approval):
+  - fills at section changes (a drum fill or a riser in the last bar);
+  - the count-in of a new loop playing the end of the previous one, so the new part follows on naturally;
+  - projects, for several songs.
+
+## 8c. Adjusting a sound with words (built 2026-10-06)
+
+"Needs more / needs less" is how people describe sound. So every result has an **Adjust** table, opened with J or the
+Adjust button on a Studio layer.
+- **The words:** 13 everyday ones, each with a "less" and a "more" side:
+  - darker / brighter;
+  - colder / warmer;
+  - softer attack / punchier;
+  - shorter / longer notes;
+  - less / more resonant;
+  - cleaner / grittier;
+  - smoother / buzzier;
+  - steadier / more vibrato;
+  - drier / more reverb;
+  - less / more echo;
+  - less / more scoop;
+  - less / more breath;
+  - no / more glide.
+- **Each word moves fixed settings in a fixed direction**, so the same request always does the same thing.
+- **On a fitted sound, Refit keeps it yours:** the words become limits, and the rest is re-fitted to the recording.
+- **The result is a new option**, so before and after can be compared.
+
 ## 9. Decisions this asks of the owner
 
 1. **Merge Instruments and Replicate into one sound picker on Line layers?** Recommended (§2).
