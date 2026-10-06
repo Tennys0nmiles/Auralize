@@ -177,12 +177,12 @@ class H(BaseHTTPRequestHandler):
                 tgt = A.melody_target(seed, level, lo, hi)
             else:
                 tgt = A.rhythm_target(seed, level, bars)
-            tid = f'target-{kind}-L{level}-{seed}-{int(bpm)}'
+            tid = f'target-{kind}-v2L{level}-{seed}-{int(bpm)}'
             code = A.target_code(kind, tgt, bpm, bars)
             with LOCK:
                 y = renderer().render([code], bpm / 240, 0.6, cycles=bars)[0]
             norm_write(f'{LAB}/renders/{tid}.wav', y)
-            t = dict(id=tid, mode=kind, level=level, seed=seed, bpm=bpm, bars=bars, target=tgt, code=code, file=f'{tid}.wav')
+            t = dict(id=tid, mode=kind, level=level, levels='v2', seed=seed, bpm=bpm, bars=bars, target=tgt, code=code, file=f'{tid}.wav')   # v2: level 1 = easy, old 1-3 -> 2-4
             os.makedirs(f'{LAB}/targets', exist_ok=True); json.dump(t, open(f'{LAB}/targets/{tid}.json', 'w'), indent=1)
             return self._send(200, t)
         if p == '/api/examples':

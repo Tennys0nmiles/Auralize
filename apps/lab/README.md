@@ -25,7 +25,7 @@ bash apps/lab/restart.sh            # (re)starts it; then open http://127.0.0.1:
   - The Lab plays a 1-bar count-in and a 2-bar target (a melody in your range, or a kick/snare/hat beat).
   - Then you copy it over the click; by default the target plays quietly in your headphones as a guide.
   - The result shows the target as dashed boxes plus a score for each transcriber. "Did you sing it right?" (1/2/3) marks takes where you slipped, so they don't count against the transcriber.
-  - Levels 1–3 control difficulty; G plays the target again.
+  - Levels 1–4 control difficulty (1 = easy: quarter/half notes, stepwise, 5-note range; quarter-note beats); G plays the target again.
 - **Review:** a queue of items prepared for you (e.g. your earlier takes re-run with new code).
   - Same keys as above. Enter saves and opens the next item; `]` skips.
   - This replaces the separate listening pages.

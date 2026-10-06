@@ -255,16 +255,20 @@ def replicate(x, bpm=None, bars=None, countin=True, latency=0.0, profile=None, S
 # ------------------------------------------------------------------------------------------- sing-back tests
 # Guided recordings with an answer key (owner, 2026-10-05: "my recordings were sloppy"): the Lab plays a short target
 # melody or beat, the user sings/beatboxes it back over the click, and both transcribers are scored against the target.
-MEL_RHYTHMS = {  # 2-bar rhythm templates in 16th steps: (start, length); levels 1-3
-    1: [[(0, 4), (4, 4), (8, 4), (12, 4), (16, 4), (20, 4), (24, 8)],
+MEL_RHYTHMS = {  # 2-bar rhythm templates in 16th steps: (start, length); levels 1-4 (1 = easy: quarters and halves only)
+    1: [[(0, 4), (4, 4), (8, 8), (16, 4), (20, 4), (24, 8)],
+        [(0, 8), (8, 8), (16, 4), (20, 4), (24, 8)],
+        [(0, 4), (4, 4), (8, 4), (12, 4), (16, 8), (24, 8)],
+        [(0, 8), (8, 4), (12, 4), (16, 8), (24, 8)]],
+    2: [[(0, 4), (4, 4), (8, 4), (12, 4), (16, 4), (20, 4), (24, 8)],
         [(0, 4), (4, 2), (6, 2), (8, 4), (12, 4), (16, 8), (24, 8)],
         [(0, 8), (8, 4), (12, 4), (16, 4), (20, 4), (24, 8)],
         [(0, 2), (2, 2), (4, 4), (8, 2), (10, 2), (12, 4), (16, 4), (20, 4), (24, 8)]],
-    2: [[(0, 6), (6, 2), (8, 4), (12, 4), (16, 2), (18, 2), (20, 4), (24, 8)],
+    3: [[(0, 6), (6, 2), (8, 4), (12, 4), (16, 2), (18, 2), (20, 4), (24, 8)],
         [(0, 4), (4, 4), (8, 8), (20, 2), (22, 2), (24, 8)],
         [(0, 2), (2, 2), (4, 2), (6, 2), (8, 8), (16, 4), (20, 2), (22, 2), (24, 4), (28, 4)],
         [(2, 2), (4, 4), (8, 2), (10, 6), (16, 4), (20, 4), (24, 6), (30, 2)]],
-    3: [[(0, 3), (3, 3), (6, 2), (8, 2), (10, 2), (12, 4), (16, 1), (17, 1), (18, 2), (20, 4), (24, 8)],
+    4: [[(0, 3), (3, 3), (6, 2), (8, 2), (10, 2), (12, 4), (16, 1), (17, 1), (18, 2), (20, 4), (24, 8)],
         [(0, 2), (3, 1), (4, 2), (6, 2), (8, 4), (12, 2), (14, 2), (16, 6), (22, 2), (24, 3), (27, 5)],
         [(1, 2), (3, 3), (6, 2), (8, 4), (12, 1), (13, 1), (14, 2), (16, 4), (20, 2), (22, 2), (24, 8)]],
 }
@@ -273,10 +277,27 @@ MINOR_STEPS = [0, 2, 3, 5, 7, 8, 10]
 
 
 def melody_target(seed, level, lo, hi):
-    """A singable 2-bar melody in [lo, hi] (MIDI): mostly steps, some leaps (up to an octave at level 3), repeated
-    notes, a held last note. Returns [{s0, s1, midi}]."""
+    """A singable 2-bar melody in [lo, hi] (MIDI). Level 1 (easy, owner 2026-10-06 "the easier ones need to be easier"):
+    quarters and halves, major key, steps of one scale note or repeats inside the first 5 scale notes, starting and
+    ending on the home note. Levels 2-4: mostly steps, some leaps (up to an octave at level 4), repeated notes, a held
+    last note. Returns [{s0, s1, midi}]."""
     rng = np.random.default_rng(seed)
     rhythm = MEL_RHYTHMS[level][rng.integers(len(MEL_RHYTHMS[level]))]
+    if level == 1:
+        tonic = int(round((lo + hi) / 2 - 3)) + int(rng.integers(-2, 3))   # degrees 1-5 around the middle of the range, varied key
+        five = [tonic + st for st in MAJOR_STEPS[:5]]
+        for _ in range(50):   # at least 3 different notes (a one-note "melody" tests nothing about pitch)
+            i = 0; out = []
+            for k, (s0, ln) in enumerate(rhythm):
+                if 0 < k < len(rhythm) - 1:
+                    i = int(np.clip(i + int(rng.choice([-1, 0, 1, 1])), 0, 4))
+                    if k == len(rhythm) - 2: i = min(i, 2)           # no big jump back to the home note
+                elif k == len(rhythm) - 1:
+                    i = 0                                             # end on the home note
+                out.append(dict(s0=s0, s1=s0 + ln, midi=int(five[i])))
+            if len({e['midi'] for e in out}) >= 3: break
+        return out
+    level -= 1   # levels 2-4 are the original levels 1-3
     scale = MAJOR_STEPS if rng.random() < 0.6 else MINOR_STEPS
     tonic = int(rng.integers(int(lo), int(lo) + 5))
     pitches = sorted({tonic + 12 * o + st for o in range(-1, 3) for st in scale if lo <= tonic + 12 * o + st <= hi})
@@ -294,9 +315,10 @@ def melody_target(seed, level, lo, hi):
 
 
 BEATS = {  # 16-step bars: K kick, S snare, H hat, . rest (one sound at a time: a voice can't do two)
-    1: ['K.H.S.H.K.H.S.H.', 'K...S...K...S...', 'K.H.S.H.K.K.S.H.', 'K..HS.H.K..HS.H.'],
-    2: ['K.H.S.HKK.H.S.H.', 'K..KS.H.K.H.S..H', 'K.HHS.H.K.HHS.HH', 'K..H..S.K.K...S.'],
-    3: ['K.HKS.HHK.HKS.HS', 'KH.HS.HKH.KHS.H.', 'K.H.SHH.KHK.S.HH', 'K..KS..H.KK.S.HK'],
+    1: ['K...S...K...S...', 'K...H...S...H...', 'K...S...K.K.S...', 'K...K...S.......', 'H...H...H...H...'],   # easy: quarters
+    2: ['K.H.S.H.K.H.S.H.', 'K...S...K...S...', 'K.H.S.H.K.K.S.H.', 'K..HS.H.K..HS.H.'],
+    3: ['K.H.S.HKK.H.S.H.', 'K..KS.H.K.H.S..H', 'K.HHS.H.K.HHS.HH', 'K..H..S.K.K...S.'],
+    4: ['K.HKS.HHK.HKS.HS', 'KH.HS.HKH.KHS.H.', 'K.H.SHH.KHK.S.HH', 'K..KS..H.KK.S.HK'],
 }
 
 
