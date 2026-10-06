@@ -25,7 +25,7 @@ tr.click{cursor:pointer} button.trash{padding:2px 8px;font-size:13px} tr.click:h
 </style></head><body>
 <header>
   <h1>Auralize Lab</h1>
-  <div class="tabs"><button data-tab="melody" class="on">Melody</button><button data-tab="rhythm">Rhythm</button><button data-tab="replicate">Replicate</button><button data-tab="review">Review</button><button data-tab="history">History</button></div>
+  <div class="tabs"><button data-tab="melody" class="on">Melody</button><button data-tab="rhythm">Rhythm</button><button data-tab="replicate">Replicate</button><button data-tab="instrument">Instruments</button><button data-tab="review">Review</button><button data-tab="history">History</button></div>
   <div class="set">
     <label>BPM <input type="number" id="bpm" value="90" min="40" max="220"></label>
     <label>Bars <input type="number" id="bars" value="2" min="0" max="8" title="0 = free timing (no grid, press R to stop)"></label>
@@ -48,6 +48,26 @@ tr.click{cursor:pointer} button.trash{padding:2px 8px;font-size:13px} tr.click:h
       <span id="status" class="mut">Enable the mic with the first recording. Bars = 0 means free timing.</span>
     </div>
     <p class="help" id="modehelp"></p>
+    <div id="instpanel" hidden>
+      <div class="row" style="margin-bottom:8px"><span class="mut">Mode:</span><button class="b on" data-im="match">Match</button><button class="b" data-im="calibrate">Calibrate</button>
+        <span class="mut" id="calcount"></span></div>
+      <div id="imatch">
+        <div class="row"><label>Category <select id="icat"><option value="">none (all instruments)</option></select></label>
+          <span class="help">Optional: tick specific instruments to narrow further.</span></div>
+        <div class="row" id="ipicks" style="margin-top:6px"></div>
+      </div>
+      <div id="icalib" hidden>
+        <div class="row"><label>Category <select id="ccat"><option value="">all</option></select></label>
+          <label class="mut"><input type="checkbox" id="conly" checked> only ones I haven't done</label></div>
+        <div class="card" style="margin:10px 0 0">
+          <div class="row" style="justify-content:space-between"><strong id="cname" style="font-size:18px"></strong><span class="mut" id="cmeta"></span></div>
+          <p class="help" id="chelp">Press Play to hear its three notes (as often as you like). Then Record: 3 clicks, then the instrument plays again under you while you imitate it.</p>
+          <div class="row"><button class="b" id="cplay">▶ Play <kbd>P</kbd></button><button class="big" id="crec">● Record my impression <kbd>R</kbd></button>
+            <button class="b" id="cmine" hidden>▶ My take <kbd>O</kbd></button><button class="b" id="cprev">⏮ Previous</button><button class="b" id="cnext">Next ⏭ <kbd>N</kbd></button></div>
+          <div class="row" style="margin-top:6px"><span id="cstatus" class="mut"></span></div>
+        </div>
+      </div>
+    </div>
     <div class="row" id="testrow"><button class="b" id="testbtn">🎯 Sing-back test <kbd>T</kbd></button>
       <label class="mut">level <select id="level"><option value="1" selected>1 easy</option><option value="2">2</option><option value="3">3</option><option value="4">4 hard</option></select></label>
       <label class="mut"><input type="checkbox" id="guide" checked> target quietly in your headphones during the take</label>
@@ -90,6 +110,7 @@ let target = null, tab = 'melody', ctx, node, stream, chunks = [], capturing = n
 const TAGS = {
   melody: [['q', 'missed notes'], ['w', 'extra notes'], ['e', 'wrong pitches'], ['y', 'octave off'], ['u', 'notes split/merged'], ['f', 'rhythm/timing off']],
   rhythm: [['q', 'missed hits'], ['w', 'extra hits'], ['e', 'wrong drum'], ['f', 'timing/grid off']],
+  instrument: [['q', 'wrong category'], ['w', 'right category, wrong instrument'], ['e', 'notes/rhythm wrong']],
   replicate: [['q', 'too noisy / static'], ['w', 'wrong sound character'], ['e', 'notes/rhythm wrong'], ['t', 'too harsh'], ['y', 'too dull'], ['u', 'attack wrong'], ['i', 'options too similar']],
 };
 const PARAMS = {
@@ -98,6 +119,7 @@ const PARAMS = {
 };
 const HELP = {
   melody: 'Hum, sing or whistle a melody. A (filled boxes) = the new default: note boundaries from SOME, a pretrained singing model, with Auralize\'s pitch and key spelling. B (outlined) = the previous onset-first transcriber. Both are drawn over your pitch line (orange) and played on a plain piano. Rate A with 1 / 2 / 3, then say which is closer with 4 / 5 / 6. Judge only the notes and rhythm.',
+  instrument: 'Sing or hum a line imitating an instrument. Pick a category first if you like (and specific instruments), or leave it on none. You get the 3 best-matching presets playing your notes: 1 / 2 / 3 play and pick, 0 = none fits. Calibrate (button above) teaches it how YOU imitate each instrument.',
   replicate: 'Imitate a synth sound or a synth line. Auralize transcribes the notes (as in the Melody tab) and fits three different synth patches to how you voiced it (breath and background noise are ignored). Keys 1 / 2 / 3 play and pick an option, 0 = none fits, tags for what is off, Enter saves. Fitting takes ~20-60 s.',
   rhythm: 'Beatbox or clap a rhythm. You get the hits on a grid (kick / snare / hat), played on a plain drum kit. Click a hit to change its drum: corrections are remembered and used for your next takes.',
 };
@@ -108,6 +130,8 @@ function setTab(t) {
   if (t === 'history') return loadHistory();
   if (t === 'review') return startReview();
   $('#modehelp').textContent = HELP[t]; $('#teach').hidden = t !== 'rhythm'; $('#testrow').hidden = !(t === 'melody' || t === 'rhythm');
+  $('#instpanel').hidden = t !== 'instrument'; $('#recbtn').hidden = t === 'instrument' && imode === 'calibrate';
+  if (t === 'instrument') loadInstruments();
   if (t === 'rhythm') refreshCounts();
   if (!result || result.mode !== t) { $('#result').hidden = true; $('#fb').hidden = true; }
   buildFeedback();
@@ -190,9 +214,10 @@ async function record(test) {
   for (const c of chunks) { const off = Math.round((c.t - start) * sr); for (let i = 0; i < c.d.length; i++) { const j = off + i; if (j >= 0 && j < N) x[j] = c.d[i]; } }
   capturing = null; recording = false; $('#recbtn').classList.remove('rec'); setBusy(null); sched = [];
   if (cancelled) { cancelled = false; $('#status').textContent = 'recording cancelled, nothing saved · R records again'; return; }
-  $('#status').textContent = tab === 'replicate' ? 'fitting three synth options… (~20-60 s)' : 'analysing…';
+  $('#status').textContent = tab === 'replicate' ? 'fitting three synth options… (~20-60 s)' : tab === 'instrument' ? 'transcribing and matching instruments…' : 'analysing…';
   const q = new URLSearchParams({ mode: tab, bpm: bars ? bpm : 0, bars, countin: ci ? 1 : 0, latency_ms: +$('#lat').value || 0, params: JSON.stringify(paramValues()), profile: $('#useprof').checked ? 1 : 0 });
   if (test) q.set('target', test.id);
+  if (tab === 'instrument') { q.set('category', $('#icat').value); q.set('picks', [...document.querySelectorAll('#ipicks input:checked')].map((i) => i.value).join(',')); }
   const r = await fetch('/api/analyze?' + q, { method: 'POST', body: wav16(x, sr) }).then((r) => r.json());
   if (r.error) { $('#status').textContent = 'error: ' + r.error; return; }
   show(r);
@@ -219,6 +244,64 @@ async function singBack() {
   record({ id: t.id, buf });
 }
 $('#testbtn').onclick = singBack;
+
+// ------------------------------------------------------------------ instruments: match + calibrate
+let imode = 'match', inst = null, cal = null, calBuf = null, calList = [], calIdx = 0;
+async function loadInstruments() {
+  inst = await fetch('/api/instruments').then((r) => r.json());
+  $('#calcount').textContent = `· calibrated ${inst.calibrated} of ${inst.presets.length}`;
+  for (const sel of ['#icat', '#ccat']) { const el = $(sel), keep = el.value; el.querySelectorAll('option:not(:first-child)').forEach((o) => o.remove());
+    for (const c of inst.categories) { const o = document.createElement('option'); o.value = c; o.textContent = `${c} (${inst.presets.filter((p) => p.category === c).length})`; el.appendChild(o); } el.value = keep; }
+  buildPicks(); if (imode === 'calibrate' && !cal) calGo(0);
+}
+function buildPicks() {
+  const c = $('#icat').value, box = $('#ipicks'); box.innerHTML = '';
+  if (!c || !inst) return;
+  for (const p of inst.presets.filter((p) => p.category === c)) { const l = document.createElement('label'); l.className = 'chip';
+    l.innerHTML = `<input type="checkbox" value="${p.name}"> ${p.label}${p.calibrated ? ' ✓' : ''}`; box.appendChild(l); }
+}
+$('#icat').onchange = buildPicks;
+document.querySelectorAll('#instpanel [data-im]').forEach((b) => b.onclick = () => { imode = b.dataset.im;
+  document.querySelectorAll('#instpanel [data-im]').forEach((x) => x.classList.toggle('on', x.dataset.im === imode));
+  $('#imatch').hidden = imode !== 'match'; $('#icalib').hidden = imode !== 'calibrate'; $('#recbtn').hidden = imode === 'calibrate';
+  if (imode === 'calibrate') calGo(calIdx); });
+function calFilter() { const c = $('#ccat').value, only = $('#conly').checked;
+  return inst.presets.filter((p) => (!c || p.category === c) && (!only || !p.calibrated || (cal && p.name === cal.name))); }
+async function calGo(i) {
+  if (!inst) return; calList = calFilter();
+  if (!calList.length) { $('#cname').textContent = 'All done in this category 🎉'; $('#cmeta').textContent = ''; cal = null; return; }
+  calIdx = (i + calList.length) % calList.length; const p = calList[calIdx];
+  $('#cname').textContent = p.label; $('#cmeta').textContent = `${p.category} · ${calIdx + 1} of ${calList.length}`; $('#cstatus').textContent = 'loading its sound…'; $('#cmine').hidden = true;
+  cal = await fetch('/api/calib_unit?name=' + p.name).then((r) => r.json()); calBuf = null;
+  $('#cmeta').textContent = `${p.category} · notes ${cal.note_names.join(' · ')} · ${calIdx + 1} of ${calList.length}`;
+  $('#cstatus').textContent = cal.recorded ? `you recorded this one (${cal.recorded_at}) · R to redo` : 'P to listen, R to record';
+  $('#cmine').hidden = !cal.recorded;
+}
+async function calBuffer() { await initMic(); if (!calBuf) calBuf = await ctx.decodeAudioData(await (await fetch('/files/renders/' + cal.file)).arrayBuffer()); return calBuf; }
+async function calPlay() { if (!cal || busy) return; stopAudio(); const b = await calBuffer(); const src = ctx.createBufferSource(); src.buffer = b; src.connect(ctx.destination); src.start(); sched.push(src); }
+async function calRecord() {
+  if (!cal || busy) return; stopAudio(); const b = await calBuffer(); cancelled = false; sched = []; setBusy('record'); chunks = [];
+  const start = ctx.currentTime + 0.4, lead = cal.lead_clicks * cal.click_s;
+  for (let k = 0; k < cal.lead_clicks; k++) click(start + k * cal.click_s, k === 0);
+  const src = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = 0.6; src.buffer = b; src.connect(g).connect(ctx.destination); src.start(start + lead); sched.push(src);
+  capturing = { t0: start, t1: start + lead + b.duration + 0.3 }; $('#crec').classList.add('rec'); $('#cstatus').textContent = 'click, click, click… then imitate it with the instrument';
+  await new Promise((res) => { const iv = setInterval(() => { if (ctx.currentTime > capturing.t1 + 0.1) { clearInterval(iv); res(); } }, 50); });
+  const sr = ctx.sampleRate, N = Math.round((capturing.t1 - start) * sr), x = new Float32Array(N);
+  for (const c of chunks) { const off = Math.round((c.t - start) * sr); for (let i = 0; i < c.d.length; i++) { const j = off + i; if (j >= 0 && j < N) x[j] = c.d[i]; } }
+  capturing = null; $('#crec').classList.remove('rec'); setBusy(null); sched = [];
+  if (cancelled) { cancelled = false; $('#cstatus').textContent = 'recording cancelled · R to try again'; return; }
+  $('#cstatus').textContent = 'saving…';
+  const r = await fetch(`/api/calib_record?name=${cal.name}&latency_ms=${+$('#lat').value || 0}`, { method: 'POST', body: wav16(x, sr) }).then((x) => x.json());
+  if (r.error) { $('#cstatus').textContent = 'error: ' + r.error; return; }
+  const heard = (r.heard_midi || []).map((m) => (m == null ? '?' : NAMES[((Math.round(m) % 12) + 12) % 12] + (Math.floor(Math.round(m) / 12) - 1)));
+  cal.recorded = r.file; $('#cmine').hidden = false; $('#calcount').textContent = `· calibrated ${r.calibrated} of ${inst.presets.length}`;
+  const p = inst.presets.find((q) => q.name === cal.name); if (p) p.calibrated = true;
+  $('#cstatus').textContent = `saved ✓ (heard you at ${heard.join(' · ')}) · O to listen · R to redo · N for the next instrument`;
+}
+function calMine() { if (!cal || !cal.recorded) return; stopAudio(); audio = new Audio('/files/calib/' + cal.recorded); audio.play(); }
+$('#cplay').onclick = calPlay; $('#crec').onclick = calRecord; $('#cmine').onclick = calMine;
+$('#cnext').onclick = () => calGo(calIdx + 1); $('#cprev').onclick = () => calGo(calIdx - 1);
+$('#ccat').onchange = () => calGo(0); $('#conly').onchange = () => calGo(0);
 // taught-sound counts, the last teach session (with Undo) and sounds that look like another drum (with Remove)
 let lastTeach = null;
 function showCounts(c, suspects, added) { const low = ['kick', 'snare', 'hat'].filter((k) => (c[k] || 0) < 3);
@@ -258,7 +341,8 @@ function show(r) {
   result = r; verdict = null; closer = null; tags = new Set(); saved = false; $('#note').value = ''; $('#savedmsg').textContent = '';
   if (r.mode !== tab) setTab(r.mode);
   const n = r.mode === 'melody' ? r.notes.length : r.mode === 'rhythm' ? r.hits.length : r.options.length;
-  $('#rtitle').textContent = r.mode === 'replicate' ? `${r.events} ${r.line_kind} · 3 synth options` + (r.opts && r.opts.profile ? ' · with your profile' : '') : r.mode === 'melody' ? `A: ${n} notes` + (r.alt ? ` · B (${r.alt.name}): ${r.alt.notes.length} notes` : (r.transcriber ? ` (${r.transcriber})` : '')) + (r.tuning ? ` · your tuning ${r.tuning > 0 ? '+' : ''}${Math.round(r.tuning * 100)} cents` : '') : `${n} hits` + (r.n_examples ? ` · learned from ${r.n_examples} of your corrections` : '');
+  $('#rtitle').textContent = r.mode === 'instrument' ? `${r.notes.length} notes · best 3 of ${r.candidates} ${r.picks && r.picks.length ? 'picked' : r.category || 'all'} instruments` + (r.calibrated ? ` (${r.calibrated} calibrated)` : '')
+    : r.mode === 'replicate' ? `${r.events} ${r.line_kind} · 3 synth options` + (r.opts && r.opts.profile ? ' · with your profile' : '') : r.mode === 'melody' ? `A: ${n} notes` + (r.alt ? ` · B (${r.alt.name}): ${r.alt.notes.length} notes` : (r.transcriber ? ` (${r.transcriber})` : '')) + (r.tuning ? ` · your tuning ${r.tuning > 0 ? '+' : ''}${Math.round(r.tuning * 100)} cents` : '') : `${n} hits` + (r.n_examples ? ` · learned from ${r.n_examples} of your corrections` : '');
   if (r.test) { const sc = (x) => x ? (r.mode === 'melody' ? `${Math.round(x.stepP_F * 100)}% notes right (rhythm ${Math.round(x.step_F * 100)}%)` : `${Math.round(x.exact_F * 100)}% hits right (timing ${Math.round(x.hit_F * 100)}%, drum ${Math.round(x.drum_acc * 100)}%)`) : '—';
     $('#rtitle').textContent = `Sing-back test · A: ${sc(r.test.A)}` + (r.test.B ? ` · B: ${sc(r.test.B)}` : ''); }
   $('#rmeta').textContent = `${r.grid ? `${r.bpm} BPM · ${r.bars} bar${r.bars > 1 ? 's' : ''}` : 'free timing'} · analysis ${r.analysis_s}s · render ${r.render_s}s · ${r.id}`;
@@ -266,6 +350,7 @@ function show(r) {
   const pr = $('#playrow'); pr.innerHTML = '';
   const btns = r.mode === 'melody' ? [['target', 'Target', 'g'], ['orig', 'Your take', 'o'], ['piano', 'A piano', 'p'], ['piano_mix', 'A + take', 'm'], ['piano_b', 'B piano', 'b'], ['piano_b_mix', 'B + take', 'v'], ['synth', 'A plain synth (with slides)', 's']]
     : r.mode === 'rhythm' ? [['target', 'Target', 'g'], ['orig', 'Your take', 'o'], ['kit', 'Drum kit', 'p'], ['kit_mix', 'Mix (take + kit)', 'm']]
+    : r.mode === 'instrument' ? [['orig', 'Your take', 'o'], ...r.options.map((o, i) => ['opt' + (i + 1), `${i + 1}: ${o.label} (${o.how})`, String(i + 1)])]
     : [['orig', 'Your take', 'o'], ...[1, 2, 3].map((i) => { const a = r.options && r.options[i - 1] && r.options[i - 1].articulation; return ['opt' + i, `Option ${i}` + (a ? ` (${a})` : ''), String(i)]; })];
   for (const [f, label, k] of btns) if (r.files[f]) { const b = document.createElement('button'); b.className = 'b'; b.dataset.f = f; b.innerHTML = `▶ ${label} <kbd>${k.toUpperCase()}</kbd>`; b.onclick = () => play(f); pr.appendChild(b); }
   const st = document.createElement('span'); st.className = 'mut'; st.innerHTML = '<kbd>Esc</kbd> stop · <kbd>Space</kbd> replay'; pr.appendChild(st);
@@ -275,7 +360,7 @@ function show(r) {
   $('#status').textContent = r.test ? 'Did you sing/beatbox the target right? 1 yes · 2 mostly · 3 I messed up (saves right away) · then T for the next test'
     : 'Listen, then rate: 1 / 2 / 3, tags, Enter to save. R records the next take.';
   play(r.mode === 'melody' ? 'piano_mix' : r.mode === 'rhythm' ? 'kit_mix' : 'orig');
-  if (r.mode === 'replicate') $('#status').textContent = 'Play options with 1 / 2 / 3 (the last one you play is your pick), 0 = none fits, tags, Enter to save.';
+  if (r.mode === 'replicate' || r.mode === 'instrument') $('#status').textContent = 'Play options with 1 / 2 / 3 (the last one you play is your pick), 0 = none fits, tags, Enter to save.';
 }
 function play(f) { stopAudio(); if (!result || !result.files[f]) return; audio = new Audio('/files/renders/' + result.files[f]); audio.play(); lastPlay = f;
   document.querySelectorAll('#playrow button').forEach((b) => b.classList.toggle('on', b.dataset.f === f)); audio.onended = () => document.querySelectorAll('#playrow button').forEach((b) => b.classList.remove('on')); }
@@ -299,7 +384,7 @@ function draw() {
   const dur = r.grid ? r.bars * 240 / r.bpm : Math.max(r.duration, 0.5), X = (t) => pad + (t / dur) * (W - pad - 8);
   // beat / bar grid
   if (r.grid) for (let b = 0; b <= r.bars * 16; b++) { const t = b * 60 / r.bpm / 4; g.strokeStyle = css('--line'); g.lineWidth = b % 16 === 0 ? 2 : b % 4 === 0 ? 1 : 0.4; g.beginPath(); g.moveTo(X(t), 0); g.lineTo(X(t), H); g.stroke(); }
-  if (r.mode === 'melody' || (r.mode === 'replicate' && r.line_kind === 'notes')) {
+  if (r.mode === 'melody' || r.mode === 'instrument' || (r.mode === 'replicate' && r.line_kind === 'notes')) {
     const f0 = r.f0 || [];
     const ms = r.notes.map((n) => n.midi).concat(f0.map((p) => p[1])).concat(r.alt ? r.alt.notes.map((n) => n.midi) : []).concat(r.test ? r.test.target.map((n) => n.midi - (r.test.A ? r.test.A.octave : 0)) : []);
     let lo = Math.floor(Math.min(...ms, 60)) - 2, hi = Math.ceil(Math.max(...ms, 60)) + 2; if (hi - lo < 12) { lo -= 3; hi += 3; }
@@ -358,7 +443,7 @@ function buildFeedback() {
   for (const [k, label] of TAGS[tab] || []) { const c = document.createElement('button'); c.className = 'chip' + (tags.has(label) ? ' on' : ''); c.innerHTML = `${label} <kbd>${k.toUpperCase()}</kbd>`;
     c.onclick = () => toggleTag(label); t.appendChild(c); }
   const vr = document.querySelector('.verdict');
-  if (tab === 'replicate') { vr.innerHTML = '<strong>Best option:</strong>' + ['opt1', 'opt2', 'opt3', 'none'].map((v, i) => `<button data-v="${v}" class="${v === 'none' ? 'wrong' : 'right'}">${v === 'none' ? 'None fits <kbd>0</kbd>' : `Option ${i + 1} <kbd>${i + 1}</kbd>`}</button>`).join(''); }
+  if (tab === 'replicate' || tab === 'instrument') { vr.innerHTML = '<strong>Best option:</strong>' + ['opt1', 'opt2', 'opt3', 'none'].map((v, i) => `<button data-v="${v}" class="${v === 'none' ? 'wrong' : 'right'}">${v === 'none' ? 'None fits <kbd>0</kbd>' : `Option ${i + 1} <kbd>${i + 1}</kbd>`}</button>`).join(''); }
   else if (result && result.test) vr.innerHTML = '<strong>Did <em>you</em> sing/beatbox the target right?</strong><button data-v="right" class="right">Yes <kbd>1</kbd></button><button data-v="mostly" class="mostly">Mostly <kbd>2</kbd></button><button data-v="wrong" class="wrong">I messed up <kbd>3</kbd></button>';
   else vr.innerHTML = '<strong>Transcription is…</strong><button data-v="right" class="right">Right <kbd>1</kbd></button><button data-v="mostly" class="mostly">Mostly <kbd>2</kbd></button><button data-v="wrong" class="wrong">Wrong <kbd>3</kbd></button>';
   document.querySelectorAll('.verdict button').forEach((b) => { b.classList.toggle('on', b.dataset.v === verdict); b.onclick = () => { verdict = b.dataset.v; saved = false; if (verdict.startsWith('opt')) play(verdict); buildFeedback(); if (result && result.test) save(); }; });
@@ -376,7 +461,7 @@ async function save() {
   if (!result) return; if (!verdict) { $('#savedmsg').textContent = result.mode === 'replicate' ? 'play/pick 1 / 2 / 3 or 0 first' : 'pick 1 / 2 / 3 first'; return; }
   const body = { id: result.id, mode: result.mode, verdict, closer, test: result.test ? { A: result.test.A, B: result.test.B || null, target: result.opts.target } : null, tags: [...tags], note: $('#note').value, opts: result.opts, pattern_b: result.alt ? result.alt.pattern : null,
     n: result.mode === 'melody' ? result.notes.length : result.mode === 'rhythm' ? result.hits.length : result.options.length, pattern: result.pattern || null,
-    picked: result.mode === 'replicate' && verdict && verdict.startsWith('opt') ? result.options[+verdict.slice(3) - 1] : null };
+    picked: (result.mode === 'replicate' || result.mode === 'instrument') && verdict && verdict.startsWith('opt') ? result.options[+verdict.slice(3) - 1] : null };
   await fetch('/api/feedback', { method: 'POST', body: JSON.stringify(body) }); saved = true;
   $('#savedmsg').innerHTML = `<span class="saved">Saved ✓</span> <span class="mut">${result.test ? 'T = next test' : 'R = next take'}</span>`; $('#note').blur();
   if (review) { const it = review.items.find((x) => x.id === result.id); if (it) it.done = true; setTimeout(() => nextReview(), 450); }
@@ -409,6 +494,11 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') e.target.blur(); return; }  // number fields keep digits; letters still work as shortcuts
   const k = e.key.toLowerCase();
   if (k === 'escape' && busy) { e.preventDefault(); return cancelTake(); }
+  if (tab === 'instrument' && imode === 'calibrate') {
+    if (k === 'p') { e.preventDefault(); return calPlay(); } if (k === 'r') { e.preventDefault(); return calRecord(); }
+    if (k === 'o') { e.preventDefault(); return calMine(); } if (k === 'n') { e.preventDefault(); return calGo(calIdx + 1); }
+    if (k === 'arrowleft') { e.preventDefault(); return calGo(calIdx - 1); } if (k === 'arrowright') { e.preventDefault(); return calGo(calIdx + 1); }
+    return; }
   if (k === 'r' && !review) { e.preventDefault(); record(); return; }
   if (k === 't' && !review && !recording && (tab === 'melody' || tab === 'rhythm')) { e.preventDefault(); singBack(); return; }
   if (k === ']' && review) { e.preventDefault(); return nextReview(true); }
@@ -424,7 +514,7 @@ document.addEventListener('keydown', (e) => {
   if (result.mode === 'melody' && k === 'b') return play('piano_b');
   if (result.mode === 'melody' && k === 'v') return play('piano_b_mix');
   if (result.mode === 'melody' && result.alt && !result.test && ['4', '5', '6'].includes(k)) { closer = { 4: 'A', 5: 'same', 6: 'B' }[k]; saved = false; return buildFeedback(); }
-  if (result.mode === 'replicate' && ['1', '2', '3', '0'].includes(k)) { verdict = k === '0' ? 'none' : 'opt' + k; saved = false; if (k !== '0') play('opt' + k); else stopAudio(); return buildFeedback(); }
+  if ((result.mode === 'replicate' || result.mode === 'instrument') && ['1', '2', '3', '0'].includes(k)) { verdict = k === '0' ? 'none' : 'opt' + k; saved = false; if (k !== '0') play('opt' + k); else stopAudio(); return buildFeedback(); }
   if (k === '1' || k === '2' || k === '3') { verdict = ['right', 'mostly', 'wrong'][+k - 1]; saved = false; buildFeedback();
     if (result.test) save();   // sing-back: the self-check is all that's needed, so one key saves
     return; }

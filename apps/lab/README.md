@@ -26,6 +26,13 @@ bash apps/lab/restart.sh            # (re)starts it; then open http://127.0.0.1:
   - Then you copy it over the click; by default the target plays quietly in your headphones as a guide.
   - The result shows the target as dashed boxes plus a score for each transcriber. "Did you sing it right?" (1/2/3) marks takes where you slipped, so they don't count against the transcriber.
   - Levels 1–4 control difficulty (1 = easy: quarter/half notes, stepwise, 5-note range; quarter-note beats); G plays the target again.
+- **Instruments** (the instrument matcher):
+  - **Match:** pick a category (Brass, Woodwind, Strings, Guitar, …), optionally tick specific instruments, or leave it on "none".
+    Record a line (R) and get the 3 best-matching presets playing your notes: 1/2/3 play and pick, 0 = none fits.
+  - **Calibrate:** one preset at a time. **P** plays its three notes (replay as often as you like). **R** gives 3 clicks, then the
+    instrument plays again underneath while you imitate it. **O** plays your take, R again redoes it, **N** / → next, ← previous.
+    Filter by category; "only ones I haven't done" skips finished ones.
+  - Calibrated instruments are matched voice-to-voice (your new take vs your own imitations); the rest use the sound-unit matcher.
 - **Review:** a queue of items prepared for you (e.g. your earlier takes re-run with new code).
   - Same keys as above. Enter saves and opens the next item; `]` skips.
   - This replaces the separate listening pages.

@@ -13,6 +13,7 @@ from scipy.signal import resample_poly
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, '/mnt/data/Auralize/ext/render-poc')
 import analysis as A          # noqa: E402
+import instruments as I       # noqa: E402
 import fastfit as F           # noqa: E402
 
 LAB = os.environ.get('AURALIZE_LAB', '/mnt/data/Auralize/lab')
@@ -98,6 +99,8 @@ def run(tid, mode, opts):
     countin = bool(int(opts.get('countin', 1))); lat = float(opts.get('latency_ms', default_latency_ms())) / 1000.0
     params = opts.get('params') or {}
     t0 = time.time()
+    if mode == 'instrument':
+        return run_instrument(tid, x, bpm, bars, countin, lat, params, opts, t0)
     if mode == 'replicate':
         prof = None
         if int(opts.get('profile', 1)) and os.path.exists(PROFILE):
@@ -148,6 +151,53 @@ def run(tid, mode, opts):
     return res
 
 
+def voice_range():
+    try:
+        r = json.load(open(PROFILE)).get('range_midi')
+        if r: return (float(r[0]), float(r[1]))
+    except Exception: pass
+    return (45.0, 64.0)
+
+
+def run_instrument(tid, x, bpm, bars, countin, lat, params, opts, t0):
+    """Instrument matcher: transcribe the line (Melody tab's A), rank the candidate presets (category / specific picks /
+    all) by this user's calibrated imitations where they exist and by the sound-unit matcher otherwise, then play the
+    top 3 on the line."""
+    import match as M
+    res, xw = A.melody(x, bpm, bars, countin, lat, params)
+    allp = {p['name']: p for p in I.presets()}
+    picks = [n for n in (opts.get('picks') or []) if n in allp]
+    cat = opts.get('category') or ''
+    cands = picks or [n for n, p in allp.items() if not cat or p['category'] == cat]
+    vu, units, spread = M.take_units(xw, scorer())
+    prof = json.load(open(PROFILE)) if os.path.exists(PROFILE) else None
+    ru = [(sc, name) for sc, name, *_ in M.rank_unit(vu, prof, melodic=False) if name in cands]
+    calibs = I.load_calibrations(LAB)
+    rc = I.rank_calibrated(vu, calibs, cands)
+    if rc:   # voice-to-voice for calibrated candidates; uncalibrated ones keep their sound-unit rank (rank fusion)
+        fused = M.fuse(rc, ru) if len(rc) < len(cands) else [(d, n) for d, n in rc]
+    else:
+        fused = ru
+    order = [n for _, n in fused]
+    seen = set(); order = [n for n in order if not (n in seen or seen.add(n))]
+    top = order[:3]
+    S = renderer(); files = {'orig': f'{tid}_orig.wav'}; norm_write(f'{LAB}/renders/{tid}_orig.wav', xw)
+    head = res['codes']['piano'].split('\n')[0]; pat = res['pattern']; options = []
+    for i, name in enumerate(top):
+        code = f'{head}\nnote("{pat}").s("{name}").n({allp[name]["n"]})'
+        y = S.render([code], res['cps'], 1.0, cycles=res['cycles'])[0]
+        if len(y):
+            norm_write(f'{LAB}/renders/{tid}_opt{i + 1}.wav', y); files[f'opt{i + 1}'] = f'{tid}_opt{i + 1}.wav'
+        options.append(dict(name=name, label=allp[name]['label'], category=allp[name]['category'], code=code,
+                            how='your calibration' if name in calibs else 'sound match', structure=allp[name]['label']))
+    res.update(mode='instrument', id=tid, options=options, files=files, codes={o['label']: o['code'] for o in options},
+               candidates=len(cands), category=cat, picks=picks, calibrated=sum(1 for n in cands if n in calibs),
+               ranking=[n for n in order[:10]], analysis_s=round(time.time() - t0, 2), render_s=0.0,
+               opts=dict(bpm=bpm, bars=bars, countin=countin, latency_ms=round(lat * 1000), params=params, category=cat, picks=picks))
+    json.dump(res, open(f'{LAB}/takes/{tid}.json', 'w'), indent=1, default=float)
+    return res
+
+
 class H(BaseHTTPRequestHandler):
     def _send(self, code, body=b'', ctype='application/json'):
         if isinstance(body, (dict, list)): body = json.dumps(body).encode()
@@ -160,7 +210,7 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, open(f'{HERE}/index.html', 'rb').read(), 'text/html; charset=utf-8')
         if p.startswith('/files/'):
             parts = p[7:].split('/')
-            if len(parts) == 2 and parts[0] in ('renders', 'takes') and SAFE.match(parts[1]):
+            if len(parts) == 2 and parts[0] in ('renders', 'takes', 'calib') and SAFE.match(parts[1]):
                 f = f'{LAB}/{parts[0]}/{parts[1]}'
                 if os.path.exists(f):
                     return self._send(200, open(f, 'rb').read(), 'audio/wav' if f.endswith('.wav') else 'application/json')
@@ -217,6 +267,24 @@ class H(BaseHTTPRequestHandler):
             t = dict(id=tid, mode=kind, level=level, levels='v2', seed=seed, bpm=bpm, bars=bars, target=tgt, code=code, file=f'{tid}.wav')   # v2: level 1 = easy, old 1-3 -> 2-4
             os.makedirs(f'{LAB}/targets', exist_ok=True); json.dump(t, open(f'{LAB}/targets/{tid}.json', 'w'), indent=1)
             return self._send(200, t)
+        if p == '/api/instruments':
+            calibs = I.load_calibrations(LAB)
+            ps = [dict(p, calibrated=p['name'] in calibs) for p in I.presets()]
+            return self._send(200, dict(categories=[c for c, _ in I.CATEGORIES], presets=ps, calibrated=sum(1 for p in ps if p['calibrated'])))
+        if p == '/api/calib_unit':  # a preset's three notes with pauses (rendered once, cached)
+            q = {k: v[0] for k, v in parse_qs(u.query).items()}
+            allp = {pp['name']: pp for pp in I.presets()}; pr = allp[q['name']]
+            notes = I.calib_notes(pr['name'], pr['family'], voice_range())
+            code, cps = I.unit_code(pr['name'], pr['n'], notes)
+            fn = f"calib-{pr['name']}-{'-'.join(map(str, notes))}.wav"
+            if not os.path.exists(f'{LAB}/renders/{fn}'):
+                with LOCK:
+                    y = renderer().render([code], cps, 0.8, cycles=1)[0]
+                norm_write(f'{LAB}/renders/{fn}', y)
+            c = I.load_calibrations(LAB).get(pr['name'])
+            return self._send(200, dict(pr, notes=notes, note_names=[I.note_name(m) for m in notes], file=fn, code=code,
+                                        note_s=I.NOTE_S, pause_s=I.PAUSE_S, lead_clicks=I.LEAD_CLICKS, click_s=I.CLICK_S,
+                                        recorded=(c or {}).get('file'), recorded_at=(c or {}).get('recorded_at')))
         if p == '/api/examples':
             X, yl = A.load_examples()
             return self._send(200, dict(counts={c: yl.count(c) for c in A.CLASSES}, suspects=len(A.suspect_examples())))
@@ -239,7 +307,8 @@ class H(BaseHTTPRequestHandler):
                 y, sr = sf.read(io.BytesIO(body), always_2d=True)
                 sf.write(f'{LAB}/takes/{tid}.wav', y.mean(1).astype(np.float32), sr)
                 opts = dict(bpm=q.get('bpm'), bars=q.get('bars'), countin=q.get('countin', '1'), latency_ms=q.get('latency_ms', default_latency_ms()),
-                            params=json.loads(q.get('params', '{}')), profile=q.get('profile', '1'), target=q.get('target'))
+                            params=json.loads(q.get('params', '{}')), profile=q.get('profile', '1'), target=q.get('target'),
+                            category=q.get('category', ''), picks=[x_ for x_ in q.get('picks', '').split(',') if x_])
                 with LOCK:
                     return self._send(200, run(tid, mode, opts))
             if u.path == '/api/reanalyze':
@@ -247,6 +316,26 @@ class H(BaseHTTPRequestHandler):
                 assert SAFE.match(tid)
                 with LOCK:
                     return self._send(200, run(tid, r.get('mode', 'melody'), r))
+            if u.path == '/api/calib_record':  # the user's impression of a preset's three notes (instrument underneath)
+                allp = {pp['name']: pp for pp in I.presets()}; pr = allp[q['name']]
+                notes = I.calib_notes(pr['name'], pr['family'], voice_range())
+                y, sr = sf.read(io.BytesIO(body), always_2d=True); x = y.mean(1)
+                x48 = resample_poly(x, 48000, sr) if sr != 48000 else x
+                lat = float(q.get('latency_ms', default_latency_ms())) / 1000
+                os.makedirs(f'{LAB}/calib', exist_ok=True); os.makedirs(f'{LAB}/trash/calib', exist_ok=True)
+                stamp = time.strftime('%Y%m%d-%H%M%S')
+                old_ = I.load_calibrations(LAB).get(pr['name'])
+                if old_:   # a redo replaces the previous take (kept in trash)
+                    for f in (old_.get('file'), f"{pr['name']}.json"):
+                        if f and os.path.exists(f'{LAB}/calib/{f}'): os.replace(f'{LAB}/calib/{f}', f'{LAB}/trash/calib/{stamp}-{f}')
+                fn = f"{pr['name']}-{stamp}.wav"; sf.write(f'{LAB}/calib/{fn}', x48.astype(np.float32), 48000)
+                with LOCK:
+                    units = I.imitation_units(x48, notes, I.LEAD_CLICKS * I.CLICK_S + lat, scorer())
+                rec = dict(name=pr['name'], label=pr['label'], category=pr['category'], notes=notes, units=units, latency_ms=round(lat * 1000),
+                           file=fn, recorded_at=time.strftime('%Y-%m-%d %H:%M:%S'))
+                json.dump(rec, open(I.calib_path(LAB, pr['name']), 'w'), indent=1, default=float)
+                heard = [None if not uu else (round(uu['f0_midi'], 1) if uu.get('f0_midi') is not None else None) for uu in units]
+                return self._send(200, dict(ok=True, file=fn, heard_midi=heard, notes=notes, calibrated=len(I.load_calibrations(LAB))))
             if u.path == '/api/teach':  # record one drum sound a few times -> stored as labelled examples for the k-NN
                 cls = q.get('cls', 'kick'); assert cls in A.CLASSES
                 y, sr = sf.read(io.BytesIO(body), always_2d=True); x = y.mean(1)
