@@ -1,6 +1,29 @@
 # Session handoff
 
-## Session 3, part 3 (2026-10-06): owner's review round 2 — read this first
+## Session 3, part 4 (2026-10-06): sing-back results, timing calibration, Instruments tab — read this first
+- **Owner's sing-backs** (feedback.jsonl, `test` field):
+  - the easy level is mostly perfect;
+  - timing was the main error: onsets were late (B +55 ms, A +105 ms at 230 ms latency).
+  - **Latency is now auto-calibrated** from "sang it right" sing-backs: 319 ms from 8 takes (`timing_calibration` in
+    server.py). Re-scoring the saved takes: B 0.75 → 0.92, A 0.69 → 0.85 step+pitch.
+- **A (SOME):**
+  - fills notes the model misses (`SEG_RESCUE`); merges scoop pieces (`SEG_SCOOP`) and slivers;
+  - pads its input; 1/16 gaps are filled on the grid (`GAP_FILL`);
+  - held-out hums: step+pitch 0.727, sequence 0.783;
+  - onset snapping was rejected (`SEG_SNAP` off).
+- **Replicate:**
+  - pitched lines get no noise layers and no oscillator noise (owner, again: "static / brush high noise");
+  - the filter never closes below 1.5× the lowest note;
+  - option 3 is the "legato slides / flutter" version when those are detected (owner: discrete notes by default);
+  - flutter threshold 8×/10 dB.
+- **Instruments tab** (`apps/lab/instruments.py`): Match (category / specific / none → top 3 presets on the transcribed line)
+  and Calibrate (a preset's 3 notes a fifth apart, replayable; record the imitation with the instrument underneath; each
+  note → a sound unit). Calibrated presets are ranked voice-to-voice against the owner's own imitations.
+  - **Next:** once ~20+ presets are calibrated, measure the matcher on the owner's Match picks (calibrated vs sound-unit
+    ranking), and use the per-note imitation units to learn how this voice maps to instrument register/brightness.
+- **Memory:** heavy jobs only inside `scripts/capped.sh`; the Lab cap is LAB_MEM (3500M used: peak 2.6 GB with Replicate).
+
+## Session 3, part 3 (2026-10-06): owner's review round 2
 The owner reviewed the 19-item queue (feedback in `/mnt/data/Auralize/lab/feedback.jsonl`; many notes apply across items):
 - melody endings clipped;
 - whistle octave drops;
