@@ -26,6 +26,13 @@ canvas{width:100%;height:58px;display:block;border-radius:7px;background:var(--b
 .lmix button{border:1px solid var(--line);background:var(--card);border-radius:6px;padding:2px 8px;font-size:12px} .lmix button.on{background:var(--fg);color:var(--bg)}
 .empty{color:var(--mut);padding:18px 8px} pre{white-space:pre-wrap;font:12px/1.5 ui-monospace,monospace;background:var(--bg);padding:10px;border-radius:8px;margin:6px 0 0;max-height:340px;overflow:auto}
 .help{font-size:12.5px;color:var(--mut)} .help kbd{margin:0 1px} .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center} a{color:var(--acc)}
+.chip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--card);font-size:13px;cursor:pointer}
+.chip.on{background:var(--fg);color:var(--bg)} .chip .m{font-size:11px;opacity:.7} .chip .x{border:none;background:none;padding:0 0 0 4px;cursor:pointer;color:inherit;opacity:.6}
+.sec{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:8px;padding:2px 4px 2px 8px;background:var(--card);font-size:13px}
+.sec.now{border-color:var(--acc2);box-shadow:inset 0 0 0 1px var(--acc2)} .sec button{border:none;background:none;padding:0 4px;cursor:pointer;color:var(--mut);font-size:13px} .sec b{font-weight:600}
+.badge{font-size:11px;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:0 7px}
+#adjpop{position:absolute;z-index:20;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;box-shadow:0 8px 30px rgba(0,0,0,.25)}
+#adjpop td{padding:2px 8px;font-size:13px} #adjpop td.h{color:var(--mut);font-size:12px;text-align:center} #adjpop label{cursor:pointer;white-space:nowrap}
 @media (max-width:820px){.layer{grid-template-columns:1fr}}
 </style></head><body>
 <header>
@@ -52,9 +59,18 @@ canvas{width:100%;height:58px;display:block;border-radius:7px;background:var(--b
 </header>
 <main>
   <div id="status"></div>
+  <section class="card" id="loopsbar">
+    <div class="row"><b>Loops</b><span id="looptabs" class="row"></span>
+      <button class="b" id="newloop" title="start a new, empty loop; this one is kept (N)">＋ New loop <kbd>N</kbd></button>
+      <button class="b" id="duploop" title="copy this loop to make a variation, e.g. a chorus with one more layer (D)">⧉ Duplicate <kbd>D</kbd></button></div>
+    <div class="row" style="margin-top:8px"><b>Song</b><span id="songstrip" class="row"></span>
+      <select id="addsec" title="add a section to the end of the song"><option value="">＋ add a loop…</option></select>
+      <button class="b" id="playsong" title="play the whole song once (P)">▶ Play song <kbd>P</kbd></button><span id="songinfo" class="help"></span></div>
+  </section>
   <section class="card" id="layers"></section>
+  <div id="adjpop" hidden></div>
   <section class="card">
-    <div class="row"><b>Code</b><span class="help">the whole loop as Strudel — this is the song</span><span style="flex:1"></span>
+    <div class="row"><b>Code</b><select id="codeview" title="show the code of this loop or of the whole song"><option value="loop">this loop</option><option value="song">whole song</option></select><span class="help">plain Strudel</span><span style="flex:1"></span>
       <button class="b" id="copy">Copy <kbd>C</kbd></button><a class="b" id="strudel" target="_blank" rel="noopener" title="opens strudel.cc with this code (glides are left out there)">Open in strudel.cc</a><a class="b" id="wav" download hidden>Download WAV</a></div>
     <pre id="code"></pre>
   </section>
@@ -62,7 +78,8 @@ canvas{width:100%;height:58px;display:block;border-radius:7px;background:var(--b
     <kbd>Space</kbd> play/stop · <kbd>R</kbd> record a layer · <kbd>B</kbd>/<kbd>L</kbd> Beat or Line · <kbd>Esc</kbd> / ✕ Cancel stops a recording (or its analysis), nothing kept ·
     <kbd>X</kbd> throw away the layer you just recorded · <kbd>↑</kbd><kbd>↓</kbd> select a layer · <kbd>1</kbd>–<kbd>9</kbd> its sound ·
     <kbd>F</kbd> fit my sound (Line) · <kbd>G</kbd> glide · <kbd>-</kbd>/<kbd>=</kbd> octave · <kbd>M</kbd> mute · <kbd>S</kbd> solo ·
-    <kbd>Delete</kbd> remove (<kbd>Ctrl</kbd>+<kbd>Z</kbd> undo) · <kbd>C</kbd> copy code.
+    <kbd>Delete</kbd> remove (<kbd>Ctrl</kbd>+<kbd>Z</kbd> undo) · <kbd>J</kbd> adjust a layer (needs more / less) · <kbd>C</kbd> copy code ·
+    <kbd>N</kbd> new loop · <kbd>D</kbd> duplicate loop · <kbd>[</kbd>/<kbd>]</kbd> previous / next loop · <kbd>P</kbd> play the song.
     Line layers start on the 3 instruments that best match how you imitate them; <b>Fit my sound</b> makes a synth patch from your own
     recording (~30–60 s) and adds it as more choices. The <a href="/">Lab</a> is still where takes are rated and corrected.
   </p>
@@ -130,6 +147,7 @@ function stopLoopSrc() { if (player) { try { player.src.stop(); } catch (e) {} p
 function stopLoop() { stopLoopSrc(); playing = false; $('#play').textContent = '▶'; drawAll(); }
 async function togglePlay() {
   if (recording) return;
+  if (songPlay) stopSong();
   if (playing) return stopLoop();
   ensureCtx(); await ctx.resume();
   if (!loop) { if (!track.layers.length) return status('nothing to play yet: record a layer (R)'); await renderLoop(); if (!loop) return; }
@@ -144,12 +162,12 @@ async function loadTrack() {
   await Promise.all([...new Set(track.layers.flatMap((l) => l.line_takes || [l.take]))].filter((id) => !takes[id]).map(async (id) => {
     try { takes[id] = await fetch('/api/take?id=' + encodeURIComponent(id)).then((r) => r.json()); } catch (e) {} }));
   sel = Math.min(sel, Math.max(0, track.layers.length - 1));
-  renderLayers(); $('#code').textContent = track.code || '';
+  renderLayers(); updateCode();
 }
 async function saveTrack() {
   const r = await post('/api/track', { bpm: +$('#bpm').value || 90, layers: track.layers });
   if (r.error) { renderLayers(); status(r.error); return false; }
-  track = r; renderLayers(); $('#code').textContent = track.code || ''; renderLoop(); return true;
+  track = r; renderLayers(); updateCode(); renderLoop(); loadSong(); return true;
 }
 function optionsOf(l) {
   const out = [];
@@ -158,10 +176,12 @@ function optionsOf(l) {
     if (t.mode === 'rhythm') out.push({ take: id, which: 'kit', label: 'drum kit' });
     else if (t.mode === 'melody') out.push({ take: id, which: 'piano', label: 'piano' }, { take: id, which: 'synth', label: 'plain synth' });
     else (t.options || []).forEach((o, i) => out.push({ take: id, which: 'opt' + (i + 1),
-      label: t.mode === 'replicate' ? `my sound ${'ABC'[i]}${o.articulation ? ' · legato' : ''}` : o.label || o.name }));
+      label: o.adjusted_from ? `${t.mode === 'replicate' ? 'my sound ' + LETTERS[o.adjusted_from - 1] : (t.options[o.adjusted_from - 1]?.label || 'option ' + o.adjusted_from)} · ${(o.label || '').split(' · ').slice(1).join(' · ')}`
+        : t.mode === 'replicate' ? `my sound ${LETTERS[i]}${o.articulation ? ' · legato' : ''}` : o.label || o.name }));
   }
   return out;
 }
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const labelOf = (l, i) => l.label || (l.kind === 'beat' || l.mode === 'rhythm' ? 'Drums' : `Line ${i + 1}`);
 const curOpt = (l, opts) => Math.max(0, opts.findIndex((o) => o.take === l.take && o.which === (l.which || '').replace('_mix', '')));
 function renderLayers() {
@@ -174,7 +194,8 @@ function renderLayers() {
       <div class="lsound"><select class="snd" title="sound (1–9)">${opts.map((o, k) => `<option value="${k}">${k + 1}. ${o.label}</option>`).join('')}</select>
         ${line && (l.mode === 'instrument' || l.mode === 'melody') && !(l.line_takes || []).some((id) => takes[id]?.mode === 'replicate') ? `<button class="b fit" title="make a synth patch from your own recording (F)">Fit my sound</button>` : ''}
         ${line && l.artic_ok ? `<select class="art" title="glide (G)">${Object.entries(GL).map(([k, v]) => `<option value="${k}" ${(l.artic || 'off') === k ? 'selected' : ''}>${v}</option>`).join('')}</select>` : ''}
-        ${line ? `<span class="oct" title="octave (- / =)"><button data-o="-1">−</button><span>${(l.octave || 0) > 0 ? '+' : ''}${l.octave || 0} oct</span><button data-o="1">+</button></span>` : ''}</div>
+        ${line ? `<span class="oct" title="octave (- / =)"><button data-o="-1">−</button><span>${(l.octave || 0) > 0 ? '+' : ''}${l.octave || 0} oct</span><button data-o="1">+</button></span>` : ''}
+        <button class="b adj" title="needs more / needs less… (J)">Adjust</button>${(l.adjust || []).map((w) => `<span class="badge">${wordSummary(w)}</span>`).join('')}</div>
       <canvas></canvas>
       <div class="lmix"><input type="range" min="0" max="1.5" step="0.05" value="${l.gain ?? 1}" title="volume"><button class="m ${l.mute ? 'on' : ''}" title="mute (M)">M</button><button class="s ${l.solo ? 'on' : ''}" title="solo (S)">S</button><button class="x" title="remove (Delete)">✕</button></div>`;
     if (opts.length) $('.snd', d).value = curOpt(l, opts);
@@ -182,6 +203,7 @@ function renderLayers() {
     $('.lname input', d).onchange = (e) => { l.label = e.target.value; post('/api/layer_edit', { id: l.id, label: l.label }); };
     $('.snd', d).onchange = (e) => pickSound(i, +e.target.value);
     if ($('.fit', d)) $('.fit', d).onclick = () => fitSound(i);
+    $('.adj', d).onclick = (e) => { e.stopPropagation(); sel = i; openAdjust(i, d); };
     if ($('.art', d)) $('.art', d).onchange = (e) => editLayer(i, { artic: e.target.value, porta: 0.08 });
     d.querySelectorAll('.oct button').forEach((b) => b.onclick = () => editLayer(i, { octave: Math.max(-3, Math.min(3, (l.octave || 0) + +b.dataset.o)) }));
     $('.lmix input', d).onchange = (e) => { l.gain = +e.target.value; saveTrack(); };
@@ -228,6 +250,105 @@ async function fitSound(i) {
   } catch (e) { status('fit failed: ' + e.message); }
   finally { clearInterval(iv); fitting = null; }
 }
+
+// ------------------------------------------------------------------ loops and the song (song.json on the server)
+let song = null, songPlay = null;
+function codeText() { return ($('#codeview').value === 'song' ? song?.code : track.code) || ''; }
+function updateCode() { $('#code').textContent = codeText() || ($('#codeview').value === 'song' ? '// the song has no sections with sound yet' : ''); }
+async function loadSong() { const g = await req('/api/song'); if (g.error) return; song = g; renderSong(); }
+function renderSong() {
+  if (!song) return;
+  const tabs = $('#looptabs'); tabs.innerHTML = '';
+  for (const id of song.order) {
+    const L = song.loops[id], c = document.createElement('span'); c.className = 'chip' + (id === song.current ? ' on' : '');
+    c.title = 'switch to this loop · double-click to rename'; c.innerHTML = `<b>${id}</b> ${L.name.replace(/</g, '&lt;')} <span class="m">${L.bars} bar${L.bars > 1 ? 's' : ''} · ${L.layers}</span>` + (song.order.length > 1 ? '<button class="x" title="delete this loop">✕</button>' : '');
+    c.onclick = (e) => { if (e.target.classList.contains('x')) { if (confirm(`Delete loop ${id} (${L.name})? Its layers go with it.`)) loopAction({ action: 'delete', id }); return; } if (id !== song.current) loopAction({ action: 'switch', id }); };
+    c.ondblclick = () => { const n = prompt('Loop name (e.g. Intro, Verse, Chorus)', L.name); if (n) loopAction({ action: 'rename', id, name: n }, true); };
+    tabs.appendChild(c);
+  }
+  const strip = $('#songstrip'); strip.innerHTML = '';
+  song.song.forEach((sec, i) => {
+    const L = song.loops[sec.loop] || { name: sec.loop }, d = document.createElement('span'); d.className = 'sec'; d.dataset.i = i;
+    d.innerHTML = `<b>${sec.loop}</b>&nbsp;${L.name.replace(/</g, '&lt;')}&nbsp;×${sec.times}<button data-a="minus" title="fewer repeats">−</button><button data-a="plus" title="more repeats">+</button><button data-a="left" title="earlier">◂</button><button data-a="right" title="later">▸</button><button data-a="del" title="remove from the song">✕</button>`;
+    d.onclick = (e) => { const a = e.target.dataset.a; if (!a) return; const sg = song.song.map((x) => ({ ...x }));
+      if (a === 'minus') sg[i].times = Math.max(1, sg[i].times - 1); if (a === 'plus') sg[i].times = Math.min(64, sg[i].times + 1);
+      if (a === 'left' && i > 0) [sg[i - 1], sg[i]] = [sg[i], sg[i - 1]]; if (a === 'right' && i < sg.length - 1) [sg[i + 1], sg[i]] = [sg[i], sg[i + 1]];
+      if (a === 'del') sg.splice(i, 1);
+      editSong(sg); };
+    strip.appendChild(d);
+  });
+  if (!song.song.length) strip.innerHTML = '<span class="help">empty: add loops in the order they play</span>';
+  $('#addsec').innerHTML = '<option value="">＋ add a loop…</option>' + song.order.map((id) => `<option value="${id}">${id} · ${song.loops[id].name.replace(/</g, '&lt;')}</option>`).join('');
+  const secs = song.cycles * 240 / (song.bpm || 90);
+  $('#songinfo').textContent = song.cycles ? `${song.cycles} bars · ${Math.floor(secs / 60)}:${String(Math.round(secs % 60)).padStart(2, '0')}` : '';
+  if ($('#codeview').value === 'song') updateCode();
+}
+async function editSong(sg) { const g = await post('/api/loop', { action: 'song', song: sg }); if (g.error) return status(g.error); song = g; renderSong(); }
+$('#addsec').onchange = (e) => { const id = e.target.value; e.target.value = ''; if (id) editSong([...song.song, { loop: id, times: 2 }]); };
+async function loopAction(body, keepPlaying) {
+  if (recording) return;
+  if (!keepPlaying) { stopLoop(); stopSong(); }
+  const g = await post('/api/loop', body); if (g.error) return status(g.error);
+  song = g; renderSong();
+  if (body.action === 'rename') return;
+  await loadTrack(); loop = null; await renderLoop();
+  const L = song.loops[song.current];
+  status(body.action === 'new' ? `new loop ${song.current}: record its first layer (R). The other loops are kept; the song plays them in order (P).`
+    : body.action === 'duplicate' ? `loop ${song.current} is a copy to vary: add or change layers. It's in the song after the others.`
+    : `loop ${song.current} · ${L.name}`);
+}
+$('#newloop').onclick = () => loopAction({ action: 'new' }); $('#duploop').onclick = () => loopAction({ action: 'duplicate' });
+function stopSong() { if (songPlay) { try { songPlay.src.stop(); } catch (e) {} songPlay = null; } $('#playsong').innerHTML = '▶ Play song <kbd>P</kbd>'; document.querySelectorAll('.sec').forEach((x) => x.classList.remove('now')); }
+async function playSong() {
+  if (recording) return;
+  if (songPlay) return stopSong();
+  stopLoop(); ensureCtx(); await ctx.resume();
+  status('rendering the whole song…', true);
+  const r = await post('/api/song_render'); if (r.error) return status(r.error);
+  let buf; try { buf = await ctx.decodeAudioData(await (await fetch('/files/renders/' + r.file)).arrayBuffer()); } catch (e) { return status(DOWN); }
+  const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); const t0 = ctx.currentTime + 0.05; src.start(t0);
+  songPlay = { src, t0, timeline: r.timeline, bar: 240 / r.bpm }; $('#playsong').innerHTML = '■ Stop song <kbd>P</kbd>';
+  $('#wav').href = '/files/renders/' + r.file; $('#wav').hidden = false;
+  src.onended = () => { if (songPlay && songPlay.src === src) { stopSong(); status('song finished · P plays it again'); } };
+  status(`playing the song (${r.seconds} s)`);
+  const step = () => { if (!songPlay) return; const bars = (ctx.currentTime - songPlay.t0) / songPlay.bar;
+    const k = songPlay.timeline.findIndex((x) => bars >= x.start && bars < x.start + x.cycles);
+    document.querySelectorAll('.sec').forEach((x, j) => x.classList.toggle('now', j === k)); requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+$('#playsong').onclick = () => playSong();
+
+// ------------------------------------------------------------------ adjust a layer: "needs more / needs less" (adjust.py)
+let adjWords = null, adjLayer = null;
+const wordSummary = (w) => Object.entries(w).map(([k, d]) => { const x = (adjWords || []).find((y) => y.key === k); return x ? (d > 0 ? x.more : x.less) : k; }).join(', ');
+async function openAdjust(i, rowEl) {
+  if (!adjWords) adjWords = (await req('/api/adjectives')).words || [];
+  const l = track.layers[i]; adjLayer = l.id;
+  const P = $('#adjpop'), canRefit = l.mode === 'replicate';
+  P.innerHTML = `<div class="row"><b>Adjust "${labelOf(l, i).replace(/</g, '&lt;')}"</b><span style="flex:1"></span><button class="b" id="adjclose" title="Esc">✕</button></div>
+    <table style="margin-top:4px"><tr><th style="text-align:left;font-size:12px">needs less</th><th></th><th style="text-align:left;font-size:12px">needs more</th></tr>${adjWords.filter((w) => w.key !== 'glide').map((w) =>
+      `<tr><td><label><input type="checkbox" data-k="${w.key}" data-d="-1"> ${w.less}</label></td><td class="h" title="${w.hint}">${w.label}</td><td><label><input type="checkbox" data-k="${w.key}" data-d="1"> ${w.more}</label></td></tr>`).join('')}</table>
+    <div class="row" style="margin-top:6px"><label title="${canRefit ? 're-fit your sound to your recording inside what you ticked (~10-20 s)' : 'instrument sounds and drums: the words edit the code directly'}" style="opacity:${canRefit ? 1 : 0.45}"><input type="checkbox" id="adjrefit" ${canRefit ? 'checked' : 'disabled'}> refit to my voice</label>
+      <button class="b" id="adjgo">${canRefit ? 'Refit' : 'Apply'}</button>${(l.adjust || []).length ? '<button class="b" id="adjreset" title="remove the word edits on this layer">Reset</button>' : ''}<span id="adjmsg" class="help"></span></div>`;
+  const r = rowEl.getBoundingClientRect(); P.style.left = (window.scrollX + Math.max(8, Math.min(r.left + 160, window.innerWidth - 470))) + 'px'; P.style.top = (window.scrollY + r.bottom + 4) + 'px';
+  P.hidden = false;
+  P.querySelectorAll('input[data-k]').forEach((c) => c.onchange = () => { if (c.checked) P.querySelectorAll(`input[data-k="${c.dataset.k}"]`).forEach((o) => { if (o !== c) o.checked = false; }); });
+  $('#adjrefit').onchange = () => { $('#adjgo').textContent = $('#adjrefit').checked ? 'Refit' : 'Apply'; };
+  $('#adjclose').onclick = closeAdjust;
+  if ($('#adjreset')) $('#adjreset').onclick = async () => { const g = await post('/api/layer_adjust', { id: l.id, reset: true }); if (g.error) return status(g.error); closeAdjust(); await loadTrack(); await renderLoop(); status('word edits removed'); };
+  $('#adjgo').onclick = async () => {
+    const words = {}; P.querySelectorAll('input[data-k]:checked').forEach((c) => { words[c.dataset.k] = +c.dataset.d; });
+    if (!Object.keys(words).length) { $('#adjmsg').textContent = 'tick at least one "less" or "more"'; return; }
+    const refit = $('#adjrefit').checked && !$('#adjrefit').disabled, t0 = Date.now();
+    const iv = setInterval(() => { $('#adjmsg').textContent = `${refit ? 'refitting to your recording' : 'applying'}… ${Math.round((Date.now() - t0) / 1000)} s`; }, 500);
+    const g = await post('/api/layer_adjust', { id: l.id, words, refit }); clearInterval(iv);
+    if (g.error) { $('#adjmsg').textContent = 'error: ' + g.error; return; }
+    closeAdjust(); for (const id of Object.keys(takes)) if (track.layers.some((x) => x.take === id)) delete takes[id];   // re-read: refits add options
+    await loadTrack(); await renderLoop(); status(`${labelOf(track.layers[i] || l, i)}: ${wordSummary(words)}${refit ? ' (refitted to your recording; a new "my sound" option)' : ''}`);
+  };
+}
+function closeAdjust() { $('#adjpop').hidden = true; adjLayer = null; }
+document.addEventListener('click', (e) => { if (!$('#adjpop').hidden && !$('#adjpop').contains(e.target) && !e.target.classList.contains('adj')) closeAdjust(); });
 
 // ------------------------------------------------------------------ recording over the loop
 async function record() {
@@ -279,6 +400,7 @@ async function record() {
   const L_ = track.layers[sel];
   status(`${intent === 'beat' ? `${r.hits.length} hits` : `${r.notes.length} notes on ${optionsOf(L_)[curOpt(L_, optionsOf(L_))]?.label || 'a sound'}`} · 1–9 other sounds · X throw it away${intent === 'line' ? ' · F fit my sound' : ''}`);
   playing = true; $('#play').textContent = '■'; startLoop(0); requestAnimationFrame(tick);
+  loadSong();
 }
 function cancel() {
   if (!recording && pending) {   // already analysing: drop the result when it arrives
@@ -339,13 +461,14 @@ function stockCode(code) { if (!/\.portamento\(/.test(code)) return code;
   return '// glides (.portamento) are an Auralize engine extension, left out here: stock Strudel re-attacks each note\n' + code.replace(/\.glide\("[^"]*"\)/g, '').replace(/\.portamento\([^)]*\)/g, ''); }
 function strudelUrl(code) { const b = new TextEncoder().encode(stockCode(code)); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
   return 'https://strudel.cc/#' + encodeURIComponent(btoa(s)); }
-$('#strudel').onclick = () => { $('#strudel').href = strudelUrl(track.code || ''); };
-$('#copy').onclick = () => { navigator.clipboard?.writeText(track.code || ''); status('code copied'); };
+$('#strudel').onclick = () => { $('#strudel').href = strudelUrl(codeText()); };
+$('#copy').onclick = () => { navigator.clipboard?.writeText(codeText()); status(`${$('#codeview').value === 'song' ? 'song' : 'loop'} code copied`); };
+$('#codeview').onchange = () => updateCode();
 for (const id of ['#bars', '#countin', '#click', '#overdub', '#cat', '#glide']) $(id).addEventListener('change', () => {
   try { localStorage.setItem('auralize-studio', JSON.stringify({ bars: $('#bars').value, countin: $('#countin').checked, click: $('#click').checked, overdub: $('#overdub').checked, cat: $('#cat').value, glide: $('#glide').value, intent })); } catch (e) {} });
 document.addEventListener('keydown', (e) => {
   const inField = ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName);
-  if (e.key === 'Escape') { if (recording || pending) cancel(); else document.activeElement?.blur(); return; }
+  if (e.key === 'Escape') { if (recording || pending) cancel(); else if (!$('#adjpop').hidden) closeAdjust(); else document.activeElement?.blur(); return; }
   if (inField || e.altKey || e.metaKey) return;
   if (e.ctrlKey) { if (e.key === 'z') { e.preventDefault(); undoRemove(); } return; }
   const l = track.layers[sel], k = e.key.toLowerCase();
@@ -354,12 +477,17 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'b' || k === 'l') setIntent(k === 'b' ? 'beat' : 'line');
   else if (k === 'x') discardLast();
   else if (k === 'c') $('#copy').click();
+  else if (k === 'n') loopAction({ action: 'new' });
+  else if (k === 'd') loopAction({ action: 'duplicate' });
+  else if (k === 'p') playSong();
+  else if (k === '[' || k === ']') { if (song) { const o = song.order, j = o.indexOf(song.current) + (k === '[' ? -1 : 1); if (j >= 0 && j < o.length) loopAction({ action: 'switch', id: o[j] }); } }
   else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); sel = Math.max(0, Math.min(track.layers.length - 1, sel + (e.key === 'ArrowUp' ? -1 : 1))); renderLayers(); }
   else if (!l) return;
   else if (/^[1-9]$/.test(k)) pickSound(sel, +k - 1);
   else if (k === 'f') fitSound(sel);
   else if (k === 'g' && l.artic_ok) { const ks = Object.keys(GL); editLayer(sel, { artic: ks[(ks.indexOf(l.artic || 'off') + 1) % ks.length], porta: 0.08 }); }
   else if (k === '-' || k === '=' || k === '+') editLayer(sel, { octave: Math.max(-3, Math.min(3, (l.octave || 0) + (k === '-' ? -1 : 1))) });
+  else if (k === 'j') { const d = document.querySelector(`.layer[data-i="${sel}"]`); if (d) openAdjust(sel, d); }
   else if (k === 'm') { l.mute = !l.mute; saveTrack(); }
   else if (k === 's') { l.solo = !l.solo; saveTrack(); }
   else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeLayer(sel); }
@@ -368,7 +496,8 @@ document.addEventListener('keydown', (e) => {
   try { const c = await fetch('/api/config').then((r) => r.json()); latency = c.latency_ms ?? latency; $('#mic').title = `latency ${latency} ms (${c.latency_from || ''})`; } catch (e) {}
   try { const r = await fetch('/api/instruments').then((r) => r.json()); for (const c of r.categories || []) { const o = document.createElement('option'); o.value = o.textContent = c.name ?? c; $('#cat').appendChild(o); } } catch (e) {}
   try { const s = JSON.parse(localStorage.getItem('auralize-studio') || 'null'); if (s) { $('#bars').value = s.bars; $('#countin').checked = s.countin; $('#click').checked = s.click; $('#overdub').checked = s.overdub; $('#cat').value = s.cat; $('#glide').value = s.glide; setIntent(s.intent || 'line'); } } catch (e) {}
-  await loadTrack(); if (track.layers.length) renderLoop();
+  adjWords = (await req('/api/adjectives')).words || null;
+  await loadTrack(); await loadSong(); if (track.layers.length) renderLoop();
 })();
 addEventListener('resize', drawAll);
 </script>

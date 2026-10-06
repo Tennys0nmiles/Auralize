@@ -19,7 +19,7 @@ EXT = '/mnt/data/Auralize/ext/render-poc'
 sys.path.insert(0, EXT)
 LAB = os.environ.get('AURALIZE_LAB', '/mnt/data/Auralize/lab')
 SR = 48000
-ABC = 'ABC'
+LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
 
 def load(tid):
@@ -31,8 +31,11 @@ def sound_label(r, which):
     if r['mode'] == 'melody': return {'piano': 'piano', 'synth': 'plain synth'}.get(which, which)
     k = int(which[3:]) - 1 if which.startswith('opt') else 0
     o = r['options'][k]
-    if r['mode'] == 'replicate': return f"my sound {ABC[k]}" + (' · legato' if o.get('articulation') else '')
-    return o.get('label') or o.get('name') or f'option {k + 1}'
+    extra = ' · ' + ' · '.join((o.get('label') or '').split(' · ')[1:]) if o.get('adjusted_from') else ''   # adjusted with words
+    if o.get('adjusted_from'): k = o['adjusted_from'] - 1; base = r['options'][k]
+    else: base = o
+    if r['mode'] == 'replicate': return f"my sound {LETTERS[k]}" + (' · legato' if base.get('articulation') else '') + extra
+    return (base.get('label') or base.get('name') or f'option {k + 1}') + extra
 
 
 def code_block(l):

@@ -314,6 +314,59 @@ def adjust_take(tid, k, words, refit):
     return res, n
 
 
+# ---- loops and song (Studio): track.json is the loop being edited; song.json holds every loop and the arrangement
+LOOP_IDS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+
+
+def load_song():
+    try:
+        g = json.load(open(f'{LAB}/song.json'))
+    except Exception:
+        t = load_track(); g = dict(current='A', loops={'A': dict(name='Loop A', layers=t['layers'])}, order=['A'],
+                                    song=[dict(loop='A', times=2)], bpm=t.get('bpm', 90))
+    g['loops'][g['current']]['layers'] = load_track()['layers']   # the edited loop lives in track.json
+    g['bpm'] = load_track().get('bpm', g.get('bpm', 90))
+    return g
+
+
+def save_song(g):
+    json.dump(g, open(f'{LAB}/song.json', 'w'), indent=1)
+
+
+def loop_bars(layers):
+    import math
+    c = 1
+    for l in layers:
+        if l.get('mute'): continue
+        b = int(l.get('bars') or 1); c = c * b // math.gcd(c, b)
+    return c
+
+
+def stack_expr(layers):
+    """A loop's layers as one expression (no tempo), as in track_code."""
+    lay = [l for l in layers if not l.get('mute')]
+    if any(l.get('solo') for l in lay): lay = [l for l in lay if l.get('solo')]
+    body = []
+    for l in lay:
+        expr = '\n'.join(x for x in l['code'].split('\n') if not x.strip().startswith('setcps(')).strip()
+        body.append(f"  // {l.get('label') or l['name']}\n  ({expr}).postgain({float(l.get('gain', 1)):.2f})")
+    return ('stack(\n' + ',\n'.join(body) + '\n)') if body else 'silence'
+
+
+def song_code(g):
+    """The whole song: each section plays its loop from the loop's first bar for (loop length x times) cycles."""
+    secs = [(sec, g['loops'][sec['loop']]) for sec in g.get('song', []) if sec.get('loop') in g['loops'] and int(sec.get('times', 1)) > 0]
+    secs = [(sec, lp) for sec, lp in secs if any(not l.get('mute') for l in lp['layers'])]
+    if not secs: return None, 0, []
+    parts, timeline, at = [], [], 0
+    for sec, lp in secs:
+        cyc = loop_bars(lp['layers']) * int(sec.get('times', 1))
+        body = stack_expr(lp['layers']).replace('\n', '\n  ')
+        parts.append(f"  // {lp.get('name') or sec['loop']} x{int(sec.get('times', 1))}\n  [{cyc}, {body}]")
+        timeline.append(dict(loop=sec['loop'], start=at, cycles=cyc)); at += cyc
+    return f"setcps({g.get('bpm', 90)}/60/4)\narrange(\n" + ',\n'.join(parts) + '\n)', at, timeline
+
+
 def track_code(t):
     """One Strudel program: the track's tempo, then every audible layer's pattern stacked, each with its own volume."""
     lay = [l for l in t['layers'] if not l.get('mute')]
@@ -398,6 +451,10 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, t)
         if p == '/api/track':
             t = load_track(); return self._send(200, dict(t, code=track_code(t)))
+        if p == '/api/song':   # Studio: every loop (name, length, layer count) and the arrangement, with the song's code
+            g = load_song(); code, cyc, tl = song_code(g)
+            return self._send(200, dict(current=g['current'], order=g['order'], song=g['song'], bpm=g['bpm'], code=code, cycles=cyc, timeline=tl,
+                                        loops={k: dict(name=v.get('name') or f'Loop {k}', bars=loop_bars(v['layers']), layers=len(v['layers'])) for k, v in g['loops'].items()}))
         if p == '/api/adjectives':   # "needs more / needs less" words for adjusting a sound (adjust.py)
             return self._send(200, dict(words=[dict(key=k, label=l, less=a, more=b, hint=h) for k, l, a, b, h in ADJ.WORDS]))
         if p == '/api/instruments':
@@ -473,6 +530,36 @@ class H(BaseHTTPRequestHandler):
                 res.setdefault('files', {}).update(files); res.setdefault('codes', {})['corrected piano'] = codes['piano']
                 json.dump(res, open(f'{LAB}/takes/{tid}.json', 'w'), indent=1, default=float)
                 return self._send(200, dict(files=files, code=codes['piano']))
+            if u.path == '/api/loop':   # Studio loops: switch / new / duplicate / rename / delete; arrangement edits
+                r = json.loads(body); g = load_song(); act = r.get('action'); cur = g['current']
+                def switch(to):
+                    g['loops'][g['current']]['layers'] = load_track()['layers']
+                    save_track(dict(bpm=g['bpm'], layers=g['loops'][to]['layers'])); g['current'] = to
+                if act in ('new', 'duplicate'):
+                    nid = next(c for c in LOOP_IDS if c not in g['loops'])
+                    layers = json.loads(json.dumps(g['loops'][cur]['layers'])) if act == 'duplicate' else []
+                    g['loops'][nid] = dict(name=r.get('name') or (f"{g['loops'][cur].get('name') or cur} (variation)" if act == 'duplicate' else f'Loop {nid}'), layers=layers)
+                    g['order'].append(nid); g['song'].append(dict(loop=nid, times=2)); switch(nid)
+                elif act == 'switch' and r.get('id') in g['loops']:
+                    switch(r['id'])
+                elif act == 'rename' and r.get('id') in g['loops']:
+                    g['loops'][r['id']]['name'] = str(r.get('name') or '')[:40]
+                elif act == 'delete' and r.get('id') in g['loops'] and len(g['loops']) > 1:
+                    if g['current'] == r['id']: switch(next(k for k in g['order'] if k != r['id']))
+                    del g['loops'][r['id']]; g['order'] = [k for k in g['order'] if k != r['id']]; g['song'] = [x for x in g['song'] if x.get('loop') != r['id']]
+                elif act == 'song':
+                    g['song'] = [dict(loop=x['loop'], times=max(1, min(64, int(x.get('times', 1))))) for x in r.get('song', []) if x.get('loop') in g['loops']]
+                save_song(g); code, cyc, tl = song_code(g)
+                return self._send(200, dict(current=g['current'], order=g['order'], song=g['song'], bpm=g['bpm'], code=code, cycles=cyc, timeline=tl,
+                                            loops={k: dict(name=v.get('name') or f'Loop {k}', bars=loop_bars(v['layers']), layers=len(v['layers'])) for k, v in g['loops'].items()}))
+            if u.path == '/api/song_render':   # the whole arrangement, once (+ tail)
+                g = load_song(); code, cyc, tl = song_code(g)
+                if not code: return self._send(200, dict(error='the song has no sections with sound'))
+                bpm = float(g['bpm'])
+                y = renderer().render([code], bpm / 240, 2.0, cycles=cyc)[0]
+                if not len(y): return self._send(200, dict(error='render failed (see the code)', code=code))
+                fn = f"song-{time.strftime('%Y%m%d-%H%M%S')}.wav"; norm_write(f'{LAB}/renders/{fn}', y)
+                return self._send(200, dict(file=fn, code=code, cycles=cyc, timeline=tl, bpm=bpm, seconds=round(len(y) / 48000, 2)))
             if u.path == '/api/adjust':   # a take's option adjusted by words -> a new option (refit to the voice, or a code edit)
                 r = json.loads(body); tid = r['id']; assert SAFE.match(tid)
                 with LOCK:
