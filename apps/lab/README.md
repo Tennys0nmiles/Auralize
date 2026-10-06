@@ -38,7 +38,7 @@ bash apps/lab/restart.sh            # (re)starts it; then open http://127.0.0.1:
   - Without SOME, A falls back to the onset-first transcriber and B is hidden.
   - SOME's weights are non-commercial: fine for this Lab, not for a shipped product (L11).
 - **Restart one Lab:** `apps/lab/restart.sh [port]`. It only kills the Lab on that port.
-  - A scratch instance for tests: `AURALIZE_LAB=<dir> bash apps/lab/restart.sh 8771`.
+  - A scratch instance for tests: `AURALIZE_LAB=<dir> bash apps/lab/restart.sh 8779`.
 - **Data:** takes, results and renders are in `/mnt/data/Auralize/lab/{takes,renders}`; taught drum sounds are in `rhythm_examples.jsonl`.
 - **Latency** defaults to the calibration profile's measured offset (`AURALIZE_PROFILE`).
 - **Advanced** (under each result): tweak the detector and re-analyse the same take. Parameters are stored with your feedback.

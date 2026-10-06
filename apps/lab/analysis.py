@@ -196,7 +196,7 @@ def replicate(x, bpm=None, bars=None, countin=True, latency=0.0, profile=None, S
     xs = xw[int((offset if grid else 0.0) * SR):]
     res, pl, ex = RL.fit_excerpt(S24, S48, xs, events, kind, bpm, profile, nopt, clock)
     xl = xs[:int((bars * 240 / bpm + 0.3) * SR)]
-    opts = dict(mode='feat')
+    opts = dict(mode='feat', **({'fmax': 2000} if RL.high_pitched(events, kind) else {}))
     if profile: opts['profile'] = RL.profile_for(S24, resample_poly(xl, 1, 2), profile)
     tid = f'line{__import__("time").time_ns()}'
     S24.set_target(tid, resample_poly(RL.clean_breath(xl)[0] if kind == 'notes' else xl, 1, 2), opts)

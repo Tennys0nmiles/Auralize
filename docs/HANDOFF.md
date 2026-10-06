@@ -21,7 +21,7 @@ Everything below is committed and pushed.
 
 Everything lands in `/mnt/data/Auralize/lab/feedback.jsonl`. The next session reads it from there.
 (Two feedback lines and 8 takes from my own headless UI tests had leaked into the real Lab earlier in the session. They were moved to
-`/mnt/data/Auralize/lab/tests_backup/`. Tests now use a scratch Lab: `AURALIZE_LAB=<dir> bash apps/lab/restart.sh 8771`.)
+`/mnt/data/Auralize/lab/tests_backup/`. Tests now use a scratch Lab: `AURALIZE_LAB=<dir> bash apps/lab/restart.sh 8779`.)
 
 ### Melody transcription (benchmarks: `spikes/notes-bench/`)
 New tempo-mode benchmark `bench_grid.py`:

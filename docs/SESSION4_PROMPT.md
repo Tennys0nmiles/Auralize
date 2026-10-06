@@ -15,7 +15,7 @@ Continue Auralize (~/projects/Auralize). Session 3 part 2 ended on 2026-10-05 wh
 - The Lab is the feedback channel:
   - Put new things to review into its queue with `apps/lab/queue_import.py`.
   - Don't make separate HTML pick pages.
-  - Test on a scratch Lab (`AURALIZE_LAB=<scratch dir> bash apps/lab/restart.sh 8771`), never the owner's data dir.
+  - Test on a scratch Lab (`AURALIZE_LAB=<scratch dir> bash apps/lab/restart.sh 8779`), never the owner's data dir.
 - Benchmark melody and rhythm changes on held-out data:
   - `spikes/notes-bench/bench_grid.py` with `BENCH_SET=heldout`;
   - `eval_molina.py`;

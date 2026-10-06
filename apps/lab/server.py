@@ -54,7 +54,7 @@ def norm_write(path, y):
 def f0_track(xw):
     import librosa
     y16 = resample_poly(xw, 1, 3)
-    f0, v, _ = librosa.pyin(y16, fmin=60, fmax=1000, sr=16000, frame_length=1024, hop_length=320)
+    f0, v, _ = librosa.pyin(y16, fmin=60, fmax=2100, sr=16000, frame_length=1024, hop_length=320)  # whistles go above 1 kHz
     t = np.arange(len(f0)) * 320 / 16000
     return [[round(float(a), 3), round(float(69 + 12 * np.log2(b / 440)), 2)] for a, b, ok in zip(t, f0, v) if ok and b > 0]
 
@@ -198,6 +198,23 @@ class H(BaseHTTPRequestHandler):
             if u.path == '/api/clear_examples':  # start the drum-sound teaching over (the old file is kept as a backup)
                 if os.path.exists(A.CAL): os.replace(A.CAL, A.CAL + time.strftime('.%Y%m%d-%H%M%S.bak'))
                 return self._send(200, dict(counts={c: 0 for c in A.CLASSES}))
+            if u.path in ('/api/delete', '/api/restore'):  # trash / un-trash a take: files + its feedback lines move to LAB/trash
+                tid = json.loads(body)['id']; assert SAFE.match(tid)
+                tr = f'{LAB}/trash'; os.makedirs(f'{tr}/takes', exist_ok=True); os.makedirs(f'{tr}/renders', exist_ok=True)
+                src, dst = (LAB, tr) if u.path == '/api/delete' else (tr, LAB)
+                moved = 0
+                for sub in ('takes', 'renders'):
+                    for f in os.listdir(f'{src}/{sub}'):
+                        if f.startswith(tid + '.') or f.startswith(tid + '_'):
+                            os.replace(f'{src}/{sub}/{f}', f'{dst}/{sub}/{f}'); moved += 1
+                fa, fb = f'{src}/feedback.jsonl', f'{dst}/feedback.jsonl'
+                if os.path.exists(fa):
+                    lines = open(fa).read().splitlines(); keep = [l for l in lines if f'"id": "{tid}"' not in l]
+                    gone = [l for l in lines if f'"id": "{tid}"' in l]
+                    if gone:
+                        open(fa, 'w').write(''.join(l + '\n' for l in keep))
+                        with open(fb, 'a') as fh: fh.write(''.join(l + '\n' for l in gone))
+                return self._send(200, dict(ok=True, moved=moved))
             if u.path == '/api/feedback':
                 r = json.loads(body); r['saved_at'] = time.strftime('%Y-%m-%d %H:%M:%S')
                 with open(f'{LAB}/feedback.jsonl', 'a') as fh:

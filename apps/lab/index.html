@@ -21,7 +21,7 @@ canvas{width:100%;height:280px;display:block;border-radius:8px;background:var(--
 .verdict2 button{font:inherit;padding:6px 14px;border-radius:9px;border:2px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer} .verdict2 button.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 15%,var(--card))}
 .chip{font:inherit;font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer} .chip.on{background:var(--fg);color:var(--bg)}
 #note{font:inherit;padding:6px 8px;width:min(520px,100%)} .saved{color:var(--ok);font-weight:600} table{border-collapse:collapse;width:100%} td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;font-size:13px}
-tr.click{cursor:pointer} tr.click:hover{background:var(--bg)} details summary{cursor:pointer;color:var(--mut)} .help{font-size:12.5px;color:var(--mut)}
+tr.click{cursor:pointer} button.trash{padding:2px 8px;font-size:13px} tr.click:hover{background:var(--bg)} details summary{cursor:pointer;color:var(--mut)} .help{font-size:12.5px;color:var(--mut)}
 </style></head><body>
 <header>
   <h1>Auralize Lab</h1>
@@ -75,7 +75,8 @@ tr.click{cursor:pointer} tr.click:hover{background:var(--bg)} details summary{cu
   </div>
 </section>
 <section id="view-history" hidden>
-  <div class="card"><table><thead><tr><th>Take</th><th>Mode</th><th>Notes/hits</th><th>BPM/bars</th><th>Verdict</th><th>Tags</th><th>Note</th></tr></thead><tbody id="hist"></tbody></table></div>
+  <div class="card"><div class="row" id="undobar" hidden style="margin-bottom:8px"><span id="undomsg" class="mut"></span><button class="b" id="undobtn">Undo</button></div>
+    <table><thead><tr><th>Take</th><th>Mode</th><th>Notes/hits</th><th>BPM/bars</th><th>Verdict</th><th>Tags</th><th>Note</th><th></th></tr></thead><tbody id="hist"></tbody></table></div>
 </section>
 </main>
 <script>
@@ -302,10 +303,16 @@ $('#reanalyze').onclick = async () => { if (!result) return; $('#status').textCo
   if (!r.error) show(r); };
 
 // ------------------------------------------------------------------ history
+let lastDeleted = null;
+$('#undobtn').onclick = async () => { if (!lastDeleted) return; await fetch('/api/restore', { method: 'POST', body: JSON.stringify({ id: lastDeleted }) });
+  lastDeleted = null; $('#undobar').hidden = true; loadHistory(); };
 async function loadHistory() {
   const rows = await fetch('/api/history').then((r) => r.json()); const tb = $('#hist'); tb.innerHTML = '';
   for (const r of rows) { const tr = document.createElement('tr'); tr.className = 'click'; const f = r.feedback || {};
-    tr.innerHTML = `<td>${r.id}</td><td>${r.mode}</td><td>${r.n}</td><td>${r.opts && r.opts.bpm ? `${r.opts.bpm}/${r.opts.bars}` : 'free'}</td><td>${f.verdict || '—'}${f.closer ? ' · closer ' + f.closer : ''}</td><td>${(f.tags || []).join(', ')}</td><td>${f.note || ''}</td>`;
+    tr.innerHTML = `<td>${r.id}</td><td>${r.mode}</td><td>${r.n}</td><td>${r.opts && r.opts.bpm ? `${r.opts.bpm}/${r.opts.bars}` : 'free'}</td><td>${f.verdict || '—'}${f.closer ? ' · closer ' + f.closer : ''}</td><td>${(f.tags || []).join(', ')}</td><td>${f.note || ''}</td><td><button class="b trash" title="delete this take and its feedback (kept in the trash folder; Undo above)">🗑</button></td>`;
+    tr.querySelector('.trash').onclick = async (ev) => { ev.stopPropagation();
+      await fetch('/api/delete', { method: 'POST', body: JSON.stringify({ id: r.id }) }); tr.remove(); lastDeleted = r.id;
+      $('#undomsg').textContent = `deleted ${r.id}`; $('#undobar').hidden = false; };
     tr.onclick = async () => { const d = await fetch('/api/take?id=' + r.id).then((x) => x.json()); show(d); if (f.verdict) { verdict = f.verdict; closer = f.closer || null; tags = new Set(f.tags || []); $('#note').value = f.note || ''; buildFeedback(); } };
     tb.appendChild(tr); }
 }

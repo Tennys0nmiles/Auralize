@@ -199,7 +199,7 @@ def yin_f0(x, sr, fmin=60, fmax=1000, W=512, hop=256, thresh=0.15):
     return f0, voiced
 
 
-def analyse(x, SR=48000, fast=True):
+def analyse(x, SR=48000, fast=True, fmax=1000):
     """Session-2 spike analysis. fast=True uses a vectorised YIN at 16 kHz instead of librosa.pyin."""
     import librosa
     hop = 480
@@ -210,9 +210,9 @@ def analyse(x, SR=48000, fast=True):
     seg = x[int(on * SR):int(off * SR)]
     y16 = resample_poly(seg, 1, 3)
     if fast:
-        f0, vflag = yin_f0(y16, SR // 3)
+        f0, vflag = yin_f0(y16, SR // 3, fmax=fmax)
     else:
-        f0, vflag, _ = librosa.pyin(y16, fmin=60, fmax=1000, sr=SR // 3, frame_length=1024)
+        f0, vflag, _ = librosa.pyin(y16, fmin=60, fmax=fmax, sr=SR // 3, frame_length=1024)
     voiced = np.nanmedian(f0) if np.any(vflag) else np.nan
     pitched = bool(np.mean(vflag) > 0.4) if len(vflag) else False
     midi = float(69 + 12 * np.log2(voiced / 440)) if pitched else 45.0

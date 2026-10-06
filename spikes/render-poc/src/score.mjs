@@ -150,7 +150,7 @@ export function setTarget(id, samples, opts = {}) {
     const blog = pool(mag, frames, bins, edges);
     return { n, frames, bins, mag, logm, norm: Math.sqrt(norm), edges, blog };
   });
-  const feat = featuresOf(samples, L, o.sr);
+  const feat = featuresOf(samples, L, o.sr, o.fmax || 1000);
   const featW = { ...FEAT_W, ...(o.featW ?? {}) };
   // Optional per-user profile (L16): the take's noisiness is read on the user's own mmm..hhh scale and mapped
   // to a synth scale (tonal -8 .. noisy -1 log flatness); absolute brightness is compared against a synth
@@ -199,7 +199,7 @@ export function scoreSamples(id, x, { residual = false, mode } = {}) {
     xx.set(x);
   }
   if ((mode ?? T.o.mode) === 'feat') {
-    const C = featuresOf(xx, L, T.o.sr);
+    const C = featuresOf(xx, L, T.o.sr, T.o.fmax || 1000);
     const r = featLoss(T.feat, C, T.featW, residual);
     return { loss: r.loss, parts: r.parts, residual: r.residual };
   }
@@ -279,7 +279,8 @@ function decimate3(x, L) {
   return y;
 }
 
-// YIN on 8 kHz audio: frame 2W (W=200, 25 ms), hop 120 (15 ms), f0 50-1000 Hz, threshold 0.2.
+// YIN on 8 kHz audio: frame 2W (W=200, 25 ms), hop 120 (15 ms), f0 50-1000 Hz (fmax 2000 Hz for targets set with
+// opts.fmax, e.g. whistles, which go above 1 kHz), threshold 0.15.
 // Octave errors (YIN locking onto the 2nd harmonic, or a subharmonic) show up as short runs of frames
 // that jump by ~1200 cents from their neighbours. Split the voiced track at jumps > 600 cents between
 // adjacent frames; a run shorter than 8 frames (120 ms) that sits 1200 +- 350 cents from its neighbours
@@ -357,8 +358,8 @@ export function decimate2(x) {
   return y;
 }
 
-function yin8k(y, energetic) {
-  const W = 200, hop = 120, tmin = 8, tmax = 160, thr = 0.15;
+function yin8k(y, energetic, fmax = 1000) {
+  const W = 200, hop = 120, tmin = Math.max(3, Math.round(8000 / fmax)), tmax = 160, thr = 0.15;
   const frames = Math.max(0, 1 + Math.floor((y.length - 2 * W) / hop));
   const f0 = new Float64Array(frames).fill(NaN);
   const d = new Float64Array(tmax + 2), cm = new Float64Array(tmax + 2);
@@ -388,7 +389,7 @@ function yin8k(y, energetic) {
   return f0;
 }
 
-export function featuresOf(x, L, sr = 24000) {
+export function featuresOf(x, L, sr = 24000, fmax = 1000) {
   // loudness envelope: 20 ms frames, 5 ms hop, dB re peak
   const fl = Math.round(0.02 * sr), lh = Math.round(0.005 * sr);
   const nl = Math.max(1, 1 + Math.floor((L - fl) / lh));
@@ -450,7 +451,7 @@ export function featuresOf(x, L, sr = 24000) {
     const t = (f * 120 * 3 + 600) / lh; // centre of the f0 frame in loudness frames
     const i = Math.min(nl - 1, Math.round(t));
     return loud[i] > -35;
-  });
+  }, fmax);
   // ignore pitch in the last 30 ms (clip edges / cut-offs), fold octave errors, then a 3-frame median
   // inside voiced runs so frame-to-frame jitter is not something to match (vibrato at 4-8 Hz survives)
   const lastOk = Math.floor((L / 3 - 0.03 * 8000 - 2 * 200) / 120);

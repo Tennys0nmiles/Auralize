@@ -50,6 +50,8 @@ def take_window(x, meta_p, latency_s):
 
 
 _SWIFT = None
+# pitch ceiling for voice analysis: whistles go above 1 kHz (owner's whistle take was pinned at the old 1000 Hz cap)
+PITCH_FMAX = float(os.environ.get('PITCH_FMAX', 2100))
 _SOME = None
 
 
@@ -80,13 +82,13 @@ def some_segments(xw, sr=48000):
         os.unlink(path)
 
 
-def swift_f0(y16, thr=0.5, fmin=60, fmax=1000):
+def swift_f0(y16, thr=0.5, fmin=60, fmax=None):
     """SwiftF0 on 16 kHz audio -> (f0 Hz with NaN where unvoiced, voiced mask) on a 256-sample (16 ms) hop."""
     global _SWIFT
     if _SWIFT is None:
         from swift_f0 import SwiftF0
         _SWIFT = SwiftF0()
-    r = _SWIFT.detect(np.asarray(y16, np.float32), 16000, fmin, fmax)
+    r = _SWIFT.detect(np.asarray(y16, np.float32), 16000, fmin, min(2093, fmax or PITCH_FMAX))
     f0 = np.asarray(r.pitch_hz, float); c = np.asarray(r.confidence, float)
     v = (c >= thr) & (f0 > 0)
     return np.where(v, f0, np.nan), v
@@ -105,7 +107,7 @@ def line_events(xw, sr, bpm, bars, offset, extra_onsets=None, segments=None):
         f0, voiced = swift_f0(y16, float(os.environ.get('SWIFT_THR', 0.5)))
     elif pt == 'pyin':  # probabilistic YIN: fewer octave/pitch errors on hums
         import librosa
-        f0, voiced, _ = librosa.pyin(y16, fmin=60, fmax=1000, sr=16000, frame_length=1024, hop_length=256)
+        f0, voiced, _ = librosa.pyin(y16, fmin=60, fmax=PITCH_FMAX, sr=16000, frame_length=1024, hop_length=256)
         f0 = np.where(voiced, f0, np.nan)
     else:
         f0, voiced = F.yin_f0(y16, 16000, thresh=0.25)  # lenient: low breathy 'dum's still get a pitch
@@ -140,6 +142,20 @@ def line_events(xw, sr, bpm, bars, offset, extra_onsets=None, segments=None):
                 p_ = out[-1]
                 if e['midi'] == p_['midi'] and e['t0'] - p_['t1'] < 0.03 and min(e['t1'] - e['t0'], p_['t1'] - p_['t0']) < mn:
                     p_['t1'] = e['t1']; continue
+                out.append(e)
+            events = out
+        # the same note twice with no re-articulation between (no loudness dip >= SEG_DIP dB, default 3) is one held note: the model
+        # sometimes splits a wavering held note into copies (owner, 2026-10-05); "da da" has a consonant dip and stays split
+        dipdb = float(os.environ.get('SEG_DIP', 3))   # 3 dB: HumTrans held-out sequence 0.723 -> 0.756; Molina COnP 0.756 -> 0.734 (9 dB: 0.765 / 0.70)
+        if dipdb > 0 and events:
+            out = [events[0]]
+            for e in events[1:]:
+                p_ = out[-1]
+                if e['midi'] == p_['midi'] and e['t0'] - p_['t1'] < 0.04:
+                    i0, ib, i1 = (int((q + offset) * sr / lh) for q in (p_['t0'], e['t0'], e['t1']))
+                    sa, sb, gp = ldb[i0:ib], ldb[ib:i1], ldb[max(i0, ib - 8):ib + 8]
+                    if len(sa) and len(sb) and len(gp) and min(sa.max(), sb.max()) - gp.min() < dipdb:
+                        p_['t1'] = e['t1']; continue
                 out.append(e)
             events = out
     elif vfrac > 0.35:
@@ -260,6 +276,12 @@ def line_events(xw, sr, bpm, bars, offset, extra_onsets=None, segments=None):
             end = a + (np.argmax(seg < seg.max() - 25) if np.any(seg < seg.max() - 25) else len(seg)) * lh / sr
             events.append(dict(midi=None, t0=a - offset, t1=min(b, end) - offset))
         kind = 'hits'
+    # the end of a recording: a short lower note right after the last one is the voice falling off, not a note
+    if kind == 'notes' and len(events) >= 2 and os.environ.get('FALLOFF', '1') == '1':
+        a_, b_ = events[-2], events[-1]
+        if (b_['t1'] - b_['t0'] < 0.2 and a_.get('midi') is not None and b_.get('midi') is not None and 0.5 <= a_['midi'] - b_['midi'] <= 5
+                and b_['t0'] - a_['t1'] < 0.05):
+            a_['t1'] = b_['t1']; events = events[:-1]
     if bpm:  # quantise to 16ths: Viterbi with a metrical prior + IOI consistency + phase search (rquant)
         events = grid_events(events, bpm, bars)
     return kind, events, vfrac
@@ -276,13 +298,17 @@ def grid_events(events, bpm, bars):
         s1 = max(s0 + 1, int(round(ev['t1'] / step + (s0 - ev['t0'] / step))))
         if 0 <= s0 < nsteps:
             q.append(dict(ev, s0=s0, s1=min(s1, nsteps)))
+        elif nsteps <= s0 <= nsteps + 1 and ev.get('midi') is not None and ev['t1'] - ev['t0'] >= 0.08 and os.environ.get('END_KEEP', '1') == '1':
+            q.append(dict(ev, s0=nsteps - 1, s1=nsteps, late=True))   # a last note sung up to an 8th late still counts (owner)
     q.sort(key=lambda e: e['s0'])
     for i in range(len(q) - 1):  # no overlaps
         q[i]['s1'] = min(q[i]['s1'], q[i + 1]['s0']) if q[i + 1]['s0'] > q[i]['s0'] else q[i]['s1']
     events = [e for e in q if e['s1'] > e['s0']]
     dedup = []
     for e in events:
-        if dedup and dedup[-1]['s0'] == e['s0']: continue
+        if dedup and dedup[-1]['s0'] == e['s0']:
+            if e.get('late'): dedup[-1] = e   # the late last note wins the final step
+            continue
         dedup.append(e)
     return dedup
 
@@ -316,7 +342,7 @@ def clean_breath(x, sr=48000, atten_db=-40.0):
     sounds (> -10 dB re peak: deliberate consonants). Returns (cleaned audio, fraction of frames silenced)."""
     import librosa
     y16 = resample_poly(x, 1, 3)
-    f0, vo, _ = librosa.pyin(y16, fmin=60, fmax=1000, sr=16000, frame_length=1024, hop_length=160)
+    f0, vo, _ = librosa.pyin(y16, fmin=60, fmax=PITCH_FMAX, sr=16000, frame_length=1024, hop_length=160)
     if len(vo) == 0 or vo.mean() < 0.35:
         return x, 0.0
     fr = sr // 100
@@ -379,6 +405,11 @@ def line_code(st, u, events, bars, bpm, kind, tuning):
     return f'setcps({bpm}/60/4)\n' + base
 
 
+def high_pitched(events, kind='notes'):
+    """Whistle-range line (a note at or above A#5, ~930 Hz): voice analysis and the scorer need the 2 kHz pitch ceiling."""
+    return kind == 'notes' and any(e.get('midi') is not None and e['midi'] >= 82 for e in events)
+
+
 def tame_noise(code, S, cps, cycles, max_db=None, tail=0.3):
     """Pitched lines: keep any sustained noise bed at least |max_db| dB below the whole sound (default -24 dB).
     The per-parameter cap (ng <= 0.12) is absolute, so with a quiet fitted tone a full-band bed could sit only ~5 dB
@@ -437,9 +468,10 @@ def fit_excerpt(S, S48, xw, events, kind, bpm, profile, nopt, clock, hint=None):
         t_start, dur, ex_ev = 0.0, min(float(os.environ.get('EXCERPT_MAX', 1.5)), len(xw) / sr), []
     a = int(max(0, t_start) * sr); b = int(min(len(xw), (t_start + dur + 0.25) * sr))
     xe = xw[a:b]
-    _, info = F.analyse(xe, fast=True)
+    hi = high_pitched(events, kind)
+    _, info = F.analyse(xe, fast=True, fmax=2100 if hi else 1000)
     info['on'] = 0.0; info['off'] = dur
-    pl = T.plan(xe, sr, info, F.yin_f0)
+    pl = T.plan(xe, sr, info, (lambda y, r: F.yin_f0(y, r, fmax=2100)) if hi else F.yin_f0)
     rel = [(e['midi'] if e['midi'] is not None else pl['midi'], ra / dur, (rb - ra) / dur) for e, ra, rb in ex_ev]
     if len(rel) >= 2:  # per-note envelope from the excerpt's notes (median attack to peak, decay to -10 dB, level at 70%)
         lh = int(0.005 * sr); fl = int(0.02 * sr)
@@ -477,7 +509,7 @@ def fit_excerpt(S, S48, xw, events, kind, bpm, profile, nopt, clock, hint=None):
     # unless the hint asks for noise
     if kind == 'notes' and not (hint and hint.get('noisiness') in ('some', 'noisy')):
         structs = [s.variant(ranges=dict(s.ranges, ng=(0.0, 0.12), nz=(0.0, 0.08))) if s.tone else s for s in structs]
-    opts = dict(mode='feat')
+    opts = dict(mode='feat', **({'fmax': 2000} if hi else {}))
     if profile:
         opts['profile'] = profile_for(S, x24, profile)
     tid = f'ex{time.time_ns()}'
@@ -587,7 +619,7 @@ def main():
         # whole-line render + score per option
         xl = xw[int(offset * 48000):int((offset + bars * 240 / bpm + 0.3) * 48000)]
         xl24 = resample_poly(clean_breath(xl)[0] if kind == 'notes' else xl, 1, 2)
-        opts = dict(mode='feat')
+        opts = dict(mode='feat', **({'fmax': 2000} if high_pitched(events, kind) else {}))
         if prof_all: opts['profile'] = profile_for(S, xl24, prof_all)
         S.set_target(name, xl24, opts)
         cps = bpm / 240; outs = []
