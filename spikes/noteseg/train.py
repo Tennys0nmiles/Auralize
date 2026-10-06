@@ -51,22 +51,29 @@ def batch(clips, weights, B, T, rng):
     return torch.from_numpy(np.stack(xs)), torch.from_numpy(np.stack(ys))
 
 
+THRS = (0.3, 0.4, 0.5, 0.6)
+
+
 def onset_f1(model, clips, dev, tol=5):
-    """Mean onset F1 (+-50 ms) over validation clips after decoding."""
-    model.eval(); tp = fp = fn = 0
+    """Onset F1 (+-50 ms) over validation clips after decoding, for each onset threshold in THRS (the best one is
+    used for model selection: the probabilities sharpen as training goes on, so a fixed 0.5 would mislead)."""
+    model.eval(); c = {t: [0, 0, 0] for t in THRS}
     with torch.no_grad():
         for X, Y in clips:
             p = torch.sigmoid(model(torch.from_numpy(X.astype(np.float32))[None].to(dev)))[0].cpu().numpy()
-            est = [a for a, b in decode(p[:, 0], p[:, 1])]
             ref = [i for i in range(len(Y)) if Y[i, 1] >= 0.99]
-            used = set()
-            for e in est:
-                m = [r for r in ref if abs(r - e) <= tol and r not in used]
-                if m: used.add(min(m, key=lambda r: abs(r - e))); tp += 1
-                else: fp += 1
-            fn += len(ref) - len(used)
+            for t in THRS:
+                est = [a for a, b in decode(p[:, 0], p[:, 1], thr_on=t)]
+                used = set(); tp = fp = 0
+                for e in est:
+                    m = [r for r in ref if abs(r - e) <= tol and r not in used]
+                    if m: used.add(min(m, key=lambda r: abs(r - e))); tp += 1
+                    else: fp += 1
+                c[t][0] += tp; c[t][1] += fp; c[t][2] += len(ref) - len(used)
     model.train()
-    return 2 * tp / max(1, 2 * tp + fp + fn)
+    f = {t: 2 * tp / max(1, 2 * tp + fp + fn) for t, (tp, fp, fn) in c.items()}
+    t = max(f, key=f.get)
+    return f[t], t
 
 
 def main():
@@ -92,10 +99,11 @@ def main():
         loss = (nn.functional.binary_cross_entropy_with_logits(logits, y, pos_weight=pos_w, reduction='none').mean((0, 1)) * lw).sum()
         opt.zero_grad(); loss.backward(); nn.utils.clip_grad_norm_(model.parameters(), 3.0); opt.step(); sched.step()
         if step % a.eval_every == 0 or step == a.steps:
-            f1 = onset_f1(model, val, dev) if val else 0.0
-            log.append(dict(step=step, loss=round(float(loss), 4), val_onset_f1=round(f1, 4), s=round(time.time() - t0)))
+            f1, thr = onset_f1(model, val, dev) if val else (0.0, None)
+            log.append(dict(step=step, loss=round(float(loss), 4), val_onset_f1=round(f1, 4), thr_on=thr, s=round(time.time() - t0)))
             print(json.dumps(log[-1]), flush=True)
             if f1 > best[0]: best = (f1, step); torch.save(model.state_dict(), f'{a.out}/best.pt')
+            torch.save(model.state_dict(), f'{a.out}/last.pt')
     json.dump(dict(log=log, best_f1=best[0], best_step=best[1]), open(f'{a.out}/train_log.json', 'w'), indent=1)
     model.load_state_dict(torch.load(f'{a.out}/best.pt', map_location=dev)); model.eval().cpu()
     if a.no_export: return
