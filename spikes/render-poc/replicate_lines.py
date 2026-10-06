@@ -891,14 +891,14 @@ def diverse_options(S, tid, pool, pl, midi, cps, tail, clock, n=3, min_d=0.8):
     ok = ok[:n]
     # one wet option (owner: "too dry / should be wetter"; earlier "some of the effects were good"): the best patch
     # with reverb + echo held at a clearly audible minimum (the dry take would otherwise fit them away)
-    if os.environ.get('WET_OPTION', '0') == '1' and len(ok) == n and n >= 3 and ok[0].st.tone and not any(o.st.fx for o in ok):
+    if os.environ.get('WET_OPTION', '1') == '1' and len(ok) == n and n >= 3 and ok[0].st.tone and not any(o.st.fx for o in ok):
         best = ok[0]; v = best.st.decode(best.best[1])
         wst = best.st.variant(fx=True, ranges=dict(best.st.ranges, dist=(0.0, 0.02), crush=(15.5, 16.0), room=(0.3, 0.9), delay=(0.08, 0.45)))
         w = B.Search(S, tid, wst, wst.encode(dict(pl['vals'], **v, room=0.5, delay=0.2, dtime=0.18, dfb=0.3, dist=0.0, crush=16.0)),
                      midi, cps, tail, 0.12, 900, clock)
         B.cma_lockstep([w], max(120, B.R2 // 4))
         w.wet = True; D[id(w)] = B.describe(w)
-        ok = ok[:n - 1] + [w]
+        ok = [ok[0], w] + ok[2:n]   # option 2 (option 1 stays the closest fit, option 3 the legato/flutter version)
     return ok, D
 
 
