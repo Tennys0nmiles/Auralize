@@ -150,7 +150,7 @@ class H(BaseHTTPRequestHandler):
                 if f.endswith('.json'):
                     try:
                         r = json.load(open(f'{LAB}/takes/{f}'))
-                        out.append(dict(id=r['id'], mode=r['mode'], n=len(r.get('notes', r.get('hits', r.get('options', [])))), opts=r.get('opts'),
+                        out.append(dict(id=r['id'], mode=r['mode'], cls=r.get('cls'), n=len(r.get('notes', r.get('hits', r.get('options', [])))), opts=r.get('opts'),
                                         feedback=fb.get(r['id'])))
                     except Exception:
                         pass
@@ -187,7 +187,7 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, t)
         if p == '/api/examples':
             X, yl = A.load_examples()
-            return self._send(200, dict(counts={c: yl.count(c) for c in A.CLASSES}))
+            return self._send(200, dict(counts={c: yl.count(c) for c in A.CLASSES}, suspects=len(A.suspect_examples())))
         if p == '/api/take':
             tid = parse_qs(u.query).get('id', [''])[0]
             if SAFE.match(tid) and os.path.exists(f'{LAB}/takes/{tid}.json'):
@@ -221,14 +221,30 @@ class H(BaseHTTPRequestHandler):
                 y22 = resample_poly(x, 22050, sr)
                 on = list(A.onsets_superflux(y22, wait_s=0.18))  # isolated hits: long refractory window, no double triggers
                 fs = A.D.features_for(y22, on)
+                keep = [True] * len(fs)
                 if fs:  # drop tails/breaths: keep hits within 18 dB of the loudest
-                    top = max(A.D.level_db(f) for f in fs); fs = [f for f in fs if A.D.level_db(f) > top - 18]
-                for f in fs: A.add_example([round(float(v), 5) for v in f], cls)
+                    top = max(A.D.level_db(f) for f in fs); keep = [A.D.level_db(f) > top - 18 for f in fs]
+                # each teach session is a History entry (its audio + hit times): deleting it removes its examples
+                tid = time.strftime('%Y%m%d-%H%M%S') + f'-teach-{cls}'
+                sf.write(f'{LAB}/takes/{tid}.wav', x.astype(np.float32), sr)
+                hits = [dict(t=round(float(t), 3), cls=cls) for t, k in zip(on, keep) if k]
+                json.dump(dict(id=tid, mode='teach', cls=cls, hits=hits, opts={}, files={'orig': f'{tid}.wav'}), open(f'{LAB}/takes/{tid}.json', 'w'), indent=1)
+                for f, k in zip(fs, keep):
+                    if k: A.add_example([round(float(v), 5) for v in f], cls, src=tid)
                 X, yl = A.load_examples()
-                return self._send(200, dict(added=len(fs), cls=cls, counts={c: yl.count(c) for c in A.CLASSES}))
+                return self._send(200, dict(added=len(hits), cls=cls, id=tid, counts={c: yl.count(c) for c in A.CLASSES}, suspects=len(A.suspect_examples())))
             if u.path == '/api/clear_examples':  # start the drum-sound teaching over (the old file is kept as a backup)
                 if os.path.exists(A.CAL): os.replace(A.CAL, A.CAL + time.strftime('.%Y%m%d-%H%M%S.bak'))
-                return self._send(200, dict(counts={c: 0 for c in A.CLASSES}))
+                return self._send(200, dict(counts={c: 0 for c in A.CLASSES}, suspects=0))
+            if u.path == '/api/drop_suspects':  # remove taught sounds that look like another drum (to trash; not undoable per item)
+                bad = {i for i, _, _ in A.suspect_examples()}
+                if bad and os.path.exists(A.CAL):
+                    lines = open(A.CAL).read().splitlines()
+                    os.makedirs(f'{LAB}/trash', exist_ok=True)
+                    with open(f'{LAB}/trash/rhythm_examples.jsonl', 'a') as fh: fh.write(''.join(lines[i] + '\n' for i in sorted(bad)))
+                    open(A.CAL, 'w').write(''.join(l + '\n' for i, l in enumerate(lines) if i not in bad))
+                X, yl = A.load_examples()
+                return self._send(200, dict(removed=len(bad), counts={c: yl.count(c) for c in A.CLASSES}, suspects=len(A.suspect_examples())))
             if u.path in ('/api/delete', '/api/restore'):  # trash / un-trash a take: files + its feedback lines move to LAB/trash
                 tid = json.loads(body)['id']; assert SAFE.match(tid)
                 tr = f'{LAB}/trash'; os.makedirs(f'{tr}/takes', exist_ok=True); os.makedirs(f'{tr}/renders', exist_ok=True)
@@ -238,6 +254,8 @@ class H(BaseHTTPRequestHandler):
                     for f in os.listdir(f'{src}/{sub}'):
                         if f.startswith(tid + '.') or f.startswith(tid + '_'):
                             os.replace(f'{src}/{sub}/{f}', f'{dst}/{sub}/{f}'); moved += 1
+                ex = A.move_examples(tid, A.CAL, f'{tr}/rhythm_examples.jsonl') if u.path == '/api/delete' else \
+                    A.move_examples(tid, f'{tr}/rhythm_examples.jsonl', A.CAL)   # taught / corrected drum sounds from this take
                 fa, fb = f'{src}/feedback.jsonl', f'{dst}/feedback.jsonl'
                 if os.path.exists(fa):
                     lines = open(fa).read().splitlines(); keep = [l for l in lines if f'"id": "{tid}"' not in l]
@@ -245,7 +263,7 @@ class H(BaseHTTPRequestHandler):
                     if gone:
                         open(fa, 'w').write(''.join(l + '\n' for l in keep))
                         with open(fb, 'a') as fh: fh.write(''.join(l + '\n' for l in gone))
-                return self._send(200, dict(ok=True, moved=moved))
+                return self._send(200, dict(ok=True, moved=moved, examples=ex))
             if u.path == '/api/feedback':
                 r = json.loads(body); r['saved_at'] = time.strftime('%Y-%m-%d %H:%M:%S')
                 with open(f'{LAB}/feedback.jsonl', 'a') as fh:
@@ -255,7 +273,7 @@ class H(BaseHTTPRequestHandler):
                 r = json.loads(body); tid = r['id']; assert SAFE.match(tid)
                 res = json.load(open(f'{LAB}/takes/{tid}.json'))
                 h = res['hits'][int(r['index'])]; h['cls'] = r['cls']; h['how'] = 'user'
-                A.add_example(h['f'], r['cls'])
+                A.add_example(h['f'], r['cls'], src=tid)
                 res['opts'].setdefault('params', {}).setdefault('overrides', []).append([h['t'], r['cls']])
                 with LOCK:  # re-render the kit with the corrected classes (re-classifies other hits with what was learned)
                     return self._send(200, run(tid, 'rhythm', res['opts']))

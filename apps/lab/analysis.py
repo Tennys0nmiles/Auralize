@@ -174,10 +174,44 @@ def rhythm(x, bpm=None, bars=None, countin=True, latency=0.0, params=None):
                 duration=round(dur, 3), codes=codes, n_examples=len(y)), xw[int(offset * SR):]
 
 
-def add_example(f, cls):
+def add_example(f, cls, src=None):
+    """src: the teach session or take the example came from, so deleting that session/take (History trash) removes it."""
     os.makedirs(os.path.dirname(CAL), exist_ok=True)
     with open(CAL, 'a') as fh:
-        fh.write(json.dumps(dict(f=f, cls=cls)) + '\n')
+        fh.write(json.dumps(dict(f=f, cls=cls, src=src, t=__import__('time').strftime('%Y-%m-%d %H:%M:%S'))) + '\n')
+
+
+def move_examples(src, frm, to):
+    """Move the examples that came from `src` between two example files (trash / restore). Returns how many."""
+    if not os.path.exists(frm): return 0
+    lines = open(frm).read().splitlines(); keep, gone = [], []
+    for l in lines:
+        try: (gone if json.loads(l).get('src') == src else keep).append(l)
+        except Exception: keep.append(l)
+    if gone:
+        open(frm, 'w').write(''.join(l + '\n' for l in keep))
+        os.makedirs(os.path.dirname(to), exist_ok=True)
+        with open(to, 'a') as fh: fh.write(''.join(l + '\n' for l in gone))
+    return len(gone)
+
+
+def suspect_examples():
+    """Taught/corrected sounds whose 3 nearest other examples mostly carry a different drum (leave-one-out).
+    Returns [(line index, labelled as, looks like)]."""
+    if not os.path.exists(CAL): return []
+    rows = []
+    for i, l in enumerate(open(CAL)):
+        try:
+            r = json.loads(l)
+            if len(r['f']) == 56: rows.append((i, r['f'], r['cls']))
+        except Exception: pass
+    if len(rows) < 6: return []
+    m = D.model(); Z = (np.array([r[1] for r in rows]) - m['mean']) / m['scale']; y = [r[2] for r in rows]; out = []
+    for k, (i, _, c) in enumerate(rows):
+        d = np.sqrt(((Z - Z[k]) ** 2).sum(1)); d[k] = np.inf
+        votes = [y[j] for j in np.argsort(d)[:3]]; pred = max(set(votes), key=votes.count)
+        if pred != c and votes.count(pred) >= 2: out.append((i, c, pred))
+    return out
 
 
 # ------------------------------------------------------------------------------------------- replicate

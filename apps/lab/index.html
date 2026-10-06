@@ -107,7 +107,7 @@ function setTab(t) {
   if (t === 'history') return loadHistory();
   if (t === 'review') return startReview();
   $('#modehelp').textContent = HELP[t]; $('#teach').hidden = t !== 'rhythm'; $('#testrow').hidden = !(t === 'melody' || t === 'rhythm');
-  if (t === 'rhythm') fetch('/api/examples').then((r) => r.json()).then((r) => showCounts(r.counts));
+  if (t === 'rhythm') refreshCounts();
   if (!result || result.mode !== t) { $('#result').hidden = true; $('#fb').hidden = true; }
   buildFeedback();
 }
@@ -202,13 +202,25 @@ async function singBack() {
   record({ id: t.id, buf });
 }
 $('#testbtn').onclick = singBack;
-function showCounts(c) { const low = ['kick', 'snare', 'hat'].filter((k) => (c[k] || 0) < 3);
-  $('#teachmsg').textContent = `taught so far: kick ${c.kick}, snare ${c.snare}, hat ${c.hat}` + (low.length ? ` · teach ${low.join(', ')} (needs ≥ 2 each to switch to your sounds; 5 is better)` : ' · using your sounds'); }
-$('#clearex').onclick = async () => { if (!confirm('Forget all taught and corrected drum sounds?')) return;
-  const r = await fetch('/api/clear_examples', { method: 'POST' }).then((r) => r.json()); showCounts(r.counts); };
+// taught-sound counts, the last teach session (with Undo) and sounds that look like another drum (with Remove)
+let lastTeach = null;
+function showCounts(c, suspects, added) { const low = ['kick', 'snare', 'hat'].filter((k) => (c[k] || 0) < 3);
+  const el = $('#teachmsg'); el.innerHTML = '';
+  if (added) { el.append(`added ${added.n} ${added.cls} hits `); const u = document.createElement('button'); u.className = 'b'; u.textContent = 'Undo';
+    u.onclick = async () => { await fetch('/api/delete', { method: 'POST', body: JSON.stringify({ id: added.id }) }); refreshCounts(`removed that ${added.cls} session`); }; el.append(u, ' · '); }
+  el.append(`taught so far: kick ${c.kick}, snare ${c.snare}, hat ${c.hat}` + (low.length ? ` · teach ${low.join(', ')} (needs ≥ 2 each to switch to your sounds; 5 is better)` : ' · using your sounds'));
+  if (suspects) { el.append(` · ⚠ ${suspects} sound${suspects > 1 ? 's look' : ' looks'} like another drum `); const b = document.createElement('button'); b.className = 'b'; b.textContent = 'Remove';
+    b.onclick = async () => { const r = await fetch('/api/drop_suspects', { method: 'POST' }).then((x) => x.json()); showCounts(r.counts, r.suspects); el.prepend(`removed ${r.removed} · `); }; el.append(b); } }
+async function refreshCounts(msg) { const r = await fetch('/api/examples').then((x) => x.json()); showCounts(r.counts, r.suspects); if (msg) $('#teachmsg').prepend(msg + ' · '); }
+// "Start over": click twice (an on-page confirm; a browser confirm() popup can be blocked)
+let clearArmed = null;
+$('#clearex').onclick = async () => {
+  if (!clearArmed) { $('#clearex').textContent = 'Click again to forget all taught sounds'; clearArmed = setTimeout(() => { clearArmed = null; $('#clearex').textContent = 'Start over'; }, 4000); return; }
+  clearTimeout(clearArmed); clearArmed = null; $('#clearex').textContent = 'Start over';
+  const r = await fetch('/api/clear_examples', { method: 'POST' }).then((x) => x.json()); showCounts(r.counts, r.suspects); $('#teachmsg').prepend('forgot all taught sounds (backup kept) · '); };
 // teach: record free-running hits of one drum sound; each detected hit becomes a labelled example
 let teaching = null;
-document.querySelectorAll('#teach button').forEach((b) => b.onclick = async () => {
+document.querySelectorAll('#teach button[data-cls]').forEach((b) => b.onclick = async () => {   // only the 3 teach buttons (this used to grab Start over too)
   await initMic();
   if (teaching) { capturing.t1 = ctx.currentTime; return; }
   teaching = b.dataset.cls; chunks = []; const start = ctx.currentTime + 0.2; capturing = { t0: start, t1: null };
@@ -219,7 +231,7 @@ document.querySelectorAll('#teach button').forEach((b) => b.onclick = async () =
   for (const c of chunks) { const off = Math.round((c.t - start) * sr); for (let i = 0; i < c.d.length; i++) { const j = off + i; if (j >= 0 && j < N) x[j] = c.d[i]; } }
   capturing = null; b.classList.remove('on');
   const r = await fetch('/api/teach?cls=' + teaching, { method: 'POST', body: wav16(x, sr) }).then((r) => r.json());
-  if (r.error) $('#teachmsg').textContent = 'error: ' + r.error; else { showCounts(r.counts); $('#teachmsg').textContent = `added ${r.added} ${r.cls} hits · ` + $('#teachmsg').textContent; }
+  if (r.error) $('#teachmsg').textContent = 'error: ' + r.error; else showCounts(r.counts, r.suspects, { n: r.added, cls: r.cls, id: r.id });
   teaching = null;
 });
 
@@ -350,10 +362,11 @@ $('#undobtn').onclick = async () => { if (!lastDeleted) return; await fetch('/ap
 async function loadHistory() {
   const rows = await fetch('/api/history').then((r) => r.json()); const tb = $('#hist'); tb.innerHTML = '';
   for (const r of rows) { const tr = document.createElement('tr'); tr.className = 'click'; const f = r.feedback || {};
-    tr.innerHTML = `<td>${r.id}</td><td>${r.mode}</td><td>${r.n}</td><td>${r.opts && r.opts.bpm ? `${r.opts.bpm}/${r.opts.bars}` : 'free'}</td><td>${f.verdict || '—'}${f.closer ? ' · closer ' + f.closer : ''}</td><td>${(f.tags || []).join(', ')}</td><td>${f.note || ''}</td><td><button class="b trash" title="delete this take and its feedback (kept in the trash folder; Undo above)">🗑</button></td>`;
+    tr.innerHTML = `<td>${r.id}</td><td>${r.mode === 'teach' ? 'teach ' + r.cls : r.mode}</td><td>${r.n}</td><td>${r.opts && r.opts.bpm ? `${r.opts.bpm}/${r.opts.bars}` : 'free'}</td><td>${f.verdict || '—'}${f.closer ? ' · closer ' + f.closer : ''}</td><td>${(f.tags || []).join(', ')}</td><td>${f.note || ''}</td><td><button class="b trash" title="delete this take and its feedback (kept in the trash folder; Undo above)">🗑</button></td>`;
     tr.querySelector('.trash').onclick = async (ev) => { ev.stopPropagation();
-      await fetch('/api/delete', { method: 'POST', body: JSON.stringify({ id: r.id }) }); tr.remove(); lastDeleted = r.id;
-      $('#undomsg').textContent = `deleted ${r.id}`; $('#undobar').hidden = false; };
+      const d = await fetch('/api/delete', { method: 'POST', body: JSON.stringify({ id: r.id }) }).then((x) => x.json()); tr.remove(); lastDeleted = r.id;
+      $('#undomsg').textContent = `deleted ${r.id}` + (d.examples ? ` and the ${d.examples} drum sound${d.examples > 1 ? 's' : ''} learned from it` : ''); $('#undobar').hidden = false; };
+    if (r.mode === 'teach') { tr.onclick = () => { stopAudio(); audio = new Audio('/files/takes/' + r.id + '.wav'); audio.play(); }; tb.appendChild(tr); continue; }
     tr.onclick = async () => { const d = await fetch('/api/take?id=' + r.id).then((x) => x.json()); show(d); if (f.verdict) { verdict = f.verdict; closer = f.closer || null; tags = new Set(f.tags || []); $('#note').value = f.note || ''; buildFeedback(); } };
     tb.appendChild(tr); }
 }
