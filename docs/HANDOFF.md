@@ -27,6 +27,11 @@ The owner also said their recordings were sloppy, so new ones go through the Lab
   - Fixes: in-tune sustain, whole-number FM ratios, `harmonic_clean()`, noise beds dropped when the fit allows (else ≤ −30 dB).
   - lines_v4 median HNR is 14.4 dB vs the take's 10.2 (lines_v3: 6.4).
 - **Monophonic lines:** per-note release patterns.
+- **Sing-back takes need no A/B vote:** both transcribers are scored against the answer key (`test.A`, `test.B` in
+  feedback.jsonl), and the owner only self-checks (1 sang it right / 2 mostly / 3 messed up; one key saves).
+  Decide A vs B from the scores of "right" takes (and "mostly", weighted lower); ignore "wrong" ones.
+- **Lab safety and controls:** Cancel/Esc, Discard (X), teach sessions as History entries with Undo, and heavy jobs only
+  inside a memory cap (`scripts/capped.sh`; the machine crashed twice from stacked jobs).
 - **Open from this review:**
   - "too dry / should be wetter" (imit_04): a wet option variant is not built yet;
   - "more wow-wow / vowel shape change as the note sustains" (imit_03, imit_07): a filter-movement template;
