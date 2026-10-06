@@ -63,6 +63,9 @@ IDEAS = [
     dict(id='sound-gallery', area='studio', title='Save sounds you like',
          body='Keep a fitted "my sound" patch as a named preset (e.g. "squelchy bass") and use it on other layers.',
          rec='Approve; pairs well with Adjust.'),
+    dict(id='instrument-prior', area='learning', title='Instrument guesses learned from other people\'s imitations (tested)',
+         body='You asked whether instrument recognition could be trained on people doing impressions. Tested on VocalSketch (483 imitations of 24 acoustic instruments by 107 people), always scoring on people the model never saw: the right instrument is in its top 3 for 39% of imitations (today\'s untaught matcher: 8%), top 1 for 21%. But at the family level it is barely better than always guessing strings / percussion / reeds, it only knows those 24 acoustic instruments (no synths, organs, pianos beyond one), and VocalSketch\'s licence is unclear (research use). Your own calibrations and picks do much better: about 65% in the top 3.',
+         rec='Later / reject for now: per-person learning (picks, calibration, the guest setup) is the stronger path. Worth revisiting if a large, openly licensed imitation set appears.'),
 ]
 
 TODO = [
