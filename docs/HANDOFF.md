@@ -18,6 +18,28 @@
   - Tested on a scratch Lab (8779) with Playwright + fake mic (`ui_who.mjs`, `ui_tail.mjs`, `ui_metro.mjs` in the
     session scratchpad); Node 22 is `/mnt/data/Auralize/ext/node22/bin/node`, browsers
     `PLAYWRIGHT_BROWSERS_PATH=/mnt/data/Auralize/ext/pw-browsers`.
+- **D16 note model** (`spikes/noteseg`, RESULTS.md; model `/mnt/data/Auralize/models/noteseg/`): CRNN on log-CQT,
+  trained on Runpod (RTX A5000, 1.3 h incl. data, ~$0.36; pod deleted; balance $30.32). v1 = run 1's step-2000
+  checkpoint (both runs peaked early and then drifted toward the synthetic data; more real data / augmentation is
+  the next lever). Beats SOME everywhere: HumTrans held-out step+pitch F 0.740 vs 0.726, Molina COnP 0.780 vs 0.718
+  (COnPOff 0.601 vs 0.364), owner's 8 sing-backs 0.982 vs 0.903. Replicate (`bench_fit.py`, `SEG_MODEL=nn` vs some,
+  8 takes): best-option loss lower on 5, equal on 2, worse on 1 (023949, a sliding line the model heard as one long
+  note); mean 2.54 → 2.33. Now the Lab's transcriber B (`analysis.melody`, `LAB_B`); SOME stays A and the default
+  (owner: "Keep SOME until you've confirmed ... we can do some A/B testing"). Decision: idea `d16-switch`.
+- **Adjust words measured** (`apps/lab/bench_words.py`, 8 owner takes × 13 words × both ways; renders and codes saved,
+  `remeasure` recomputes the audio measures): refits mostly land closer to the voice (median loss −4 to −10%) except
+  "smoother" (+62%, wave change) and "more glide" (+10%). Fixed: words capped by the fit's own limits (natural ranges),
+  "darker"/"warmer" undone by FM, filter-envelope shape, attack (held now: `keep()`/`brightness_allies`), timid lower
+  bounds (vibrato 0.3 st, breath 0.08, reverb +0.25, resonance Q 8 with the cutoff brought below 2.5 kHz), "warmer"
+  step 0.7× (was 0.8×), "cleaner" may not brighten. Final table: `apps/lab/bench_results/words_2026-10-06.txt` (the
+  controlled setting moves as asked wherever it can; the audio measures for resonance, echo, scoop, glide and breath are
+  too crude to confirm by ear-proxy: listen).
+- **Next:**
+  1. The owner's A/B of the note model (Melody tab 4/5/6) and the `d16-switch` decision. If approved: `SEG_MODEL=nn` as the
+     default (analysis.melody A, Replicate, Studio), and stop starting SOME's 1.1 GB worker.
+  2. D16 v2 if wanted: augmentation (pitch shift, noise, room) and more real singing; both runs peaked by step 2000.
+  3. The owner's Studio feedback (guest + Setup, favorites, songs, no-headphones metronome).
+  4. Listen to the adjust words on a few takes (especially resonance, echo, scoop, glide).
 - **Instrument recognition from other people's imitations:** tested on VocalSketch (supervised, unseen people):
   instrument top-3 0.39 vs 0.08 untaught matcher, family level barely above majority; licence unclear. Logged as
   idea `instrument-prior` (recommend later/reject).

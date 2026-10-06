@@ -31,9 +31,15 @@ def _spec(y):
     return S, act, librosa.fft_frequencies(sr=SR, n_fft=2048)
 
 
-def centroid(y):
-    S, act, f = _spec(y); c = (S * f[:, None]).sum(0) / (S.sum(0) + 1e-12)
-    return float(np.median(c[act])) if act.any() else 0.0
+def centroid(y):   # energy-weighted over the whole line (a per-frame median follows the bright attacks of a dark sound)
+    S, act, f = _spec(y)
+    return float((S[:, act] * f[:, None]).sum() / (S[:, act].sum() + 1e-12)) if act.any() else 0.0
+
+
+def contrast(y):   # spectral contrast (peaks over valleys) from 400 Hz to 6.4 kHz: a resonant filter adds a peak
+    import librosa
+    c = librosa.feature.spectral_contrast(y=y.astype(np.float32), sr=SR, n_fft=2048, hop_length=512, fmin=200.0, n_bands=5)
+    return float(np.mean(c[1:5]))
 
 
 def warmth(y):   # low-mid energy over high energy (dB)
@@ -61,6 +67,11 @@ def crest(y):   # spectral peakiness (a resonant filter makes a peak)
 def flatness(y, lo=2000, hi=10000):   # noisiness of the top band (distortion, breath)
     S, act, f = _spec(y); sub = S[(f > lo) & (f < hi)][:, act] + 1e-12
     return float(np.median(np.exp(np.log(sub).mean(0)) / sub.mean(0))) if sub.size else 0.0
+
+
+def hf_share(y, lo=4000):   # share of the energy above lo Hz (dB): distortion and crushing add upper harmonics
+    S, act, f = _spec(y); hi = S[f > lo][:, act].sum(); tot = S[:, act].sum()
+    return float(10 * np.log10((hi + 1e-12) / (tot + 1e-12)))
 
 
 def rolloff(y):   # where 85% of the energy is below (harmonic richness)
@@ -100,10 +111,10 @@ def pitch_motion(y):   # how much the pitch moves between frames inside voiced r
     return float(d.mean() * 100) if len(d) else 0.0
 
 
-MEASURE = dict(bright=centroid, warm=warmth, punch=onset_peak, sustain=held, squelch=crest, grit=lambda y: flatness(y),
+MEASURE = dict(bright=centroid, warm=lambda y: -centroid(y), punch=onset_peak, sustain=held, squelch=contrast, grit=hf_share,
                buzz=rolloff, wobble=vibrato, space=tail, echo=tail, swoop=pitch_motion, air=lambda y: flatness(y, 3000, 11000),
                glide=pitch_motion)
-UNIT = dict(bright='Hz', warm='dB', punch='x', sustain='dB', squelch='x', grit='', buzz='Hz', wobble='c', space='dB', echo='dB',
+UNIT = dict(bright='Hz', warm='-Hz', punch='x', sustain='dB', squelch='dB', grit='dB', buzz='Hz', wobble='c', space='dB', echo='dB',
             swoop='c', air='', glide='c')
 
 
@@ -146,7 +157,8 @@ def run(out, takes, words):
                         print(tid, w, d, 'FAILED', e, flush=True); continue
                     mb, ma = MEASURE[w](base), MEASURE[w](r['y']) if len(r['y']) else float('nan')
                     rec = dict(take=tid, opt=k, word=w, dir=d, base_loss=o.get('loss'), loss=r['loss'], base_m=round(mb, 4), m=round(ma, 4),
-                               s=round(time.perf_counter() - t0, 1), structure=r.get('structure'), code_changed=r['code'] != o['code'])
+                               s=round(time.perf_counter() - t0, 1), structure=r.get('structure'), code_changed=r['code'] != o['code'],
+                               code=r['code'], base_code=o['code'])
                     res.append(rec); json.dump(res, open(out, 'w'), indent=1)
                     np.save(f"{out}.audio/{tid}_{w}_{'more' if d > 0 else 'less'}.npy", np.asarray(r['y']).astype(np.float16))   # to re-measure offline
                     print(f"{tid[:15]} {w:8s} {'more' if d > 0 else 'less'}: {mb:9.3f} -> {ma:9.3f}  loss {o.get('loss')} -> {r['loss']}  {rec['s']} s", flush=True)
@@ -166,10 +178,24 @@ def remeasure(path):
     json.dump(res, open(path, 'w'), indent=1)
 
 
+# the control each word moves in the code ("more" raises it; a missing control counts as 0)
+PARAM = dict(bright='lpf', warm='lpf', punch='attack', sustain='sustain', squelch='lpq', grit='distort', wobble='vibmod',
+             space='room', echo='delay', air='noise')
+PSIGN = dict(warm=-1, punch=-1)
+
+
+def param_moved(r):
+    import adjust as ADJ
+    k = PARAM.get(r['word'])
+    if not k or 'code' not in r: return None
+    a, b = ADJ.get(r['base_code'], k) or 0.0, ADJ.get(r['code'], k) or 0.0
+    return (b - a) * r['dir'] * PSIGN.get(r['word'], 1) > 1e-9 or (a == b and r['dir'] < 0 and a in (0.0,) and k not in ('lpf', 'attack'))
+
+
 def report(path):
     import adjust as ADJ
     res = json.load(open(path)); lab = {w[0]: (w[2], w[3]) for w in ADJ.WORDS}
-    print(f"{'word':16s} {'moved the asked way':>20s} {'median change':>14s} {'loss before -> after (median)':>30s}")
+    print(f"{'word':16s} {'moved the asked way':>20s} {'median change':>14s} {'loss before -> after (median)':>30s}  control in the code")
     for w in ADJ.WORD_KEYS:
         for d in (1, -1):
             rs = [r for r in res if r['word'] == w and r['dir'] == d and r['m'] == r['m']]
@@ -178,8 +204,9 @@ def report(path):
             tol = 0.02 * max(1e-6, np.median([abs(r['base_m']) for r in rs]))
             ok = sum(c > tol for c in ch); same = sum(abs(c) <= tol for c in ch)
             lb = np.median([r['base_loss'] for r in rs if r['base_loss'] is not None]); la = np.median([r['loss'] for r in rs])
-            print(f"{lab[w][1 if d > 0 else 0]:16s} {ok:>9d}/{len(rs)} ({same} same) {np.median([r['m'] - r['base_m'] for r in rs]):+13.3f}{UNIT[w]:2s}"
-                  f" {lb:>13.3f} -> {la:.3f} ({(la - lb) / lb * 100:+.0f}%)")
+            pm = [param_moved(r) for r in rs]; pm = [x for x in pm if x is not None]
+            print(f"{lab[w][1 if d > 0 else 0]:16s} {ok:>9d}/{len(rs)} ({same} same) {np.median([r['m'] - r['base_m'] for r in rs]):+13.3f}{UNIT[w]:3s}"
+                  f" {lb:>13.3f} -> {la:.3f} ({(la - lb) / lb * 100:+.0f}%)" + (f"   {PARAM[w]} {sum(pm)}/{len(pm)}" if pm else ''))
 
 
 if __name__ == '__main__':

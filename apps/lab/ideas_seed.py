@@ -97,7 +97,7 @@ BUILT = {
     'overdub-headphones': 'Setup asks once; without headphones the loop and the in-take click stay silent while recording. A metronome on screen (four dots, bar number) shows whenever you record.',
     'song-form': 'loops + the song strip (Studio).',
     'fit-determinism': 'in since part 7.',
-    'adjective-words': 'measured on 8 of your takes (bench_words.py); fixed "grittier", "more breath", "drier" and "more vibrato", which could do nothing on some fits.',
+    'adjective-words': 'measured: every word both ways, refitted on 8 of your takes (apps/lab/bench_results/words_2026-10-06.txt). Fixed along the way: "grittier", "more breath", "drier" and "more vibrato" could do nothing on some fits (capped by the fit\'s own limits); "darker" and "warmer" came out brighter (FM and the filter envelope re-fitted to your voice; now held); "more resonant" put its peak at ~14 kHz (now below 2.5 kHz, stronger). Now the setting each word controls moves as asked on every take where it can, and the refit stays as close to your voice (median within -13%..+4%), except "smoother" (+62%: it swaps the wave) and "more glide" (+10%).',
     'studio-editors': 'piano roll and step grid (E).',
     'midi-export': 'MIDI button in the Studio\'s code panel.',
     'new-loop-countin': 'a new loop\'s count-in plays the last bar of the loop before it (with headphones and count-in on).',

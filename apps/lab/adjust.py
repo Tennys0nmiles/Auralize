@@ -245,15 +245,30 @@ def refit_limits(st, v, words):
             lo, hi = (hi0 - span, hi0) if lo >= hi0 else (lo0, lo0 + span) if hi <= lo0 else (lo, min(hi0, lo + span))
         R[name] = (lo, hi)
     g = lambda k, d=0.0: float(v.get(k, d))
+    def keep(name, side):
+        """An unrequested parameter that moves the same quality may not undo the request (bench_words.py: "darker"
+        refits came out brighter, the filter envelope / FM / distortion re-fitted to the voice's brightness): a
+        one-sided bound at its fitted value, inside the fit's own range."""
+        if name in R or name not in st.index: return
+        lo0, hi0 = st.ranges.get(name) or next(((p.lo, p.hi) for p in st.params if p.name == name), (None, None))
+        if lo0 is None: return
+        b = min(hi0, max(lo0, g(name, lo0))); span = 0.003 * (hi0 - lo0)
+        R[name] = (lo0, max(b, lo0 + span)) if side < 0 else (min(b, hi0 - span), hi0) if side > 0 else (max(lo0, b - span), min(hi0, b + span))
+    def brightness_allies(d):   # d > 0 brighter, d < 0 darker: nothing else may brighten / darken it back
+        for q in ('lpenv', 'fm', 'fmh', 'dist', 'nz'): keep(q, d)
+        for q in ('lpa', 'lpd', 'lps'): keep(q, 0)   # the filter envelope's shape stays as fitted (only its amount moves)
+        if d < 0: keep('att', 1)   # a sharper attack would add a bright click
     cut_floor = (st.ranges.get('cut') or (60, 18000))[0]
     for key in WORD_KEYS:
         d = words.get(key)
         if not d or key in REFIT_POST: continue
         if key == 'bright':
             rng('cut', g('cut', 2000) * 1.6, 18000) if d > 0 else rng('cut', cut_floor, max(cut_floor * 1.05, g('cut', 2000) / 1.6))
+            brightness_allies(d)
         elif key == 'warm':
-            if d > 0: rng('cut', cut_floor, max(cut_floor * 1.05, g('cut', 2000) * 0.8)); rng('lpq', 0, g('lpq') * 0.6 + 0.01); rng('fm', 0, g('fm') * 0.7 + 0.01)
-            else: rng('cut', g('cut', 2000) * 1.25, 18000)
+            if d > 0: rng('cut', cut_floor, max(cut_floor * 1.05, g('cut', 2000) * 0.7)); rng('lpq', 0, g('lpq') * 0.6 + 0.01); rng('fm', 0, g('fm') * 0.7 + 0.01)
+            else: rng('cut', g('cut', 2000) * 1.4, 18000)
+            brightness_allies(-d)
         elif key == 'punch':
             if d > 0: rng('att', 0.001, max(0.0015, g('att', 0.01) * 0.5)); rng('lpenv', max(1.0, g('lpenv')), 6); protect.append('no filter env')
             else: rng('att', max(0.02, g('att', 0.01) * 2.5), 0.5)
@@ -261,12 +276,14 @@ def refit_limits(st, v, words):
             if d > 0: rng('sus', min(0.95, g('sus', 0.5) + 0.2), 1); rng('rel', min(0.9, g('rel', 0.1) * 1.8), 1)
             else: rng('sus', 0, g('sus', 0.5) * 0.4 + 0.01); rng('dec', 0.005, max(0.01, g('dec', 0.2) * 0.6))
         elif key == 'squelch':
-            if d > 0: rng('lpq', max(4.0, g('lpq') * 1.5), 15); rng('lpenv', max(1.0, g('lpenv')), 6); protect += ['no resonance', 'no filter env']
+            if d > 0:   # the resonant peak sits at the cutoff: bring it down where it can be heard (a wah, not a 14 kHz whistle)
+                rng('lpq', max(8.0, g('lpq') * 1.5), 15); rng('lpenv', max(1.0, g('lpenv')), 6); protect += ['no resonance', 'no filter env']
+                rng('cut', cut_floor, max(cut_floor * 1.5, min(g('cut', 2000), 2500)))
             else: rng('lpq', 0, g('lpq') * 0.5 + 0.01)
         elif key == 'grit':
             kw['fx'] = True
             if d > 0: rng('dist', max(0.4, g('dist') * 1.5), 2); protect.append('no distort')
-            else: rng('dist', 0, g('dist') * 0.3 + 1e-3); rng('crush', 15, 16)
+            else: rng('dist', 0, g('dist') * 0.3 + 1e-3); rng('crush', 15, 16); keep('cut', -1); keep('fm', -1)   # cleaner, not brighter
         elif key == 'buzz':
             if d > 0:
                 if st.wave in ('sine', 'triangle'): kw['wave'] = 'sawtooth'
@@ -275,18 +292,18 @@ def refit_limits(st, v, words):
                 if st.wave in ('sawtooth', 'square'): kw['wave'] = 'triangle'
                 rng('fm', 0, g('fm') * 0.4 + 1e-3)
         elif key == 'wobble':
-            if d > 0: rng('vibmod', max(0.15, g('vibmod') * 1.8), 2); rng('vib', 4, 7.5); protect.append('no vibrato')
+            if d > 0: rng('vibmod', max(0.3, g('vibmod') * 1.8), 2); rng('vib', 4, 7.5); protect.append('no vibrato')
             else: rng('vibmod', 0, g('vibmod') * 0.3 + 1e-3)
         elif key == 'space':
             kw['fx'] = True
-            if d > 0: rng('room', max(0.3, g('room') + 0.2), 0.9); protect.append('no room')
+            if d > 0: rng('room', max(0.4, g('room') + 0.25), 0.9); protect.append('no room')
             else: rng('room', 0, g('room') * 0.4 + 1e-3)
         elif key == 'echo':
             kw['fx'] = True
             if d > 0: rng('delay', max(0.25, g('delay') + 0.15), 0.7); rng('dfb', 0.2, 0.8); protect.append('no delay')
             else: rng('delay', 0, g('delay') * 0.4 + 1e-3)
         elif key == 'air':
-            if d > 0: rng('nz', max(0.04, g('nz')), 0.3); protect.append('no osc noise')
+            if d > 0: rng('nz', max(0.08, g('nz') * 1.5), 0.3); protect.append('no osc noise')
             else: rng('nz', 0, 1e-4)
     if kw.get('fx') and not st.fx:   # effects switched on for this refit: the ones nobody asked for stay off
         for name, off in (('dist', (0.0, 0.02)), ('crush', (15.5, 16.0)), ('room', (0.0, 0.01)), ('delay', (0.0, 0.01))):

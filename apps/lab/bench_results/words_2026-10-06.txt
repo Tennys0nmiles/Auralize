@@ -1,0 +1,27 @@
+word              moved the asked way  median change  loss before -> after (median)  control in the code
+brighter                 7/8 (1 same)       +61.349Hz          2.642 -> 2.557 (-3%)   lpf 7/8
+darker                   6/8 (1 same)       -22.730Hz          2.642 -> 2.749 (+4%)   lpf 7/8
+warmer                   5/8 (0 same)        +9.258-Hz         2.642 -> 2.683 (+2%)   lpf 7/8
+colder / thinner         5/8 (2 same)       -54.506-Hz         2.642 -> 2.498 (-5%)   lpf 7/8
+punchier                 5/8 (0 same)        +0.800x           2.642 -> 2.369 (-10%)
+softer attack            4/8 (0 same)        -0.640x           2.642 -> 2.598 (-2%)
+longer notes             7/8 (0 same)        +0.934dB          2.642 -> 2.545 (-4%)
+shorter / plucky         7/8 (0 same)        -2.452dB          2.642 -> 2.477 (-6%)
+more resonant / wah         2/8 (0 same)        -1.404dB          2.642 -> 2.567 (-3%)   lpq 8/8
+less resonant            2/8 (3 same)        +0.116dB          2.642 -> 2.513 (-5%)   lpq 8/8
+grittier / crunchy         6/8 (0 same)        +1.556dB          2.642 -> 2.497 (-6%)   distort 8/8
+cleaner                  2/8 (1 same)        +1.734dB          2.642 -> 2.562 (-3%)   distort 8/8
+buzzier                  4/8 (2 same)       +93.750Hz          2.642 -> 2.489 (-6%)
+smoother                 8/8 (0 same)      -292.969Hz          2.642 -> 4.267 (+62%)
+more vibrato             6/8 (0 same)       +12.960c           2.642 -> 2.740 (+4%)   vibmod 8/8
+steadier                 5/8 (1 same)        -1.719c           2.642 -> 2.622 (-1%)   vibmod 8/8
+more reverb              5/8 (0 same)        +0.905dB          2.642 -> 2.603 (-1%)   room 8/8
+drier                    3/8 (1 same)        +0.051dB          2.642 -> 2.315 (-12%)   room 8/8
+more echo                5/8 (0 same)        +0.722dB          2.642 -> 2.546 (-4%)
+less echo                5/8 (0 same)        -0.458dB          2.642 -> 2.532 (-4%)
+more scoop               5/8 (0 same)        +0.183c           2.642 -> 2.513 (-5%)
+less scoop               3/8 (1 same)        +0.263c           2.642 -> 2.431 (-8%)
+more breath              4/8 (0 same)        +0.002            2.642 -> 2.300 (-13%)   noise 8/8
+less breath              6/8 (1 same)        -0.007            2.642 -> 2.564 (-3%)   noise 8/8
+more glide               5/8 (0 same)        +1.487c           2.642 -> 2.918 (+10%)
+no glide                 4/8 (1 same)        -0.253c           2.642 -> 2.564 (-3%)
