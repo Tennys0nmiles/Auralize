@@ -248,6 +248,9 @@ The owner's decisions on the Ideas tab, built into the Studio:
   once it settles (the next recording, a loop or song switch) that line's notes become calibration examples for the
   instrument, for this profile only. Only the sound the layer ends up on counts (§8e). The Lab's "best option" verdict
   on an Instrument take does the same at once.
+- **The owner's calibrations are everyone's starting point:** a profile with no examples of its own for an instrument
+  uses the owner's Calibrate imitations of it (a smaller boost than its own). Its own examples always win: one of its
+  own replaces the owner's for that instrument, and where its own examples recognise a sound, the owner's step aside.
 - **Songs (projects):** the song menu in the header: new, switch, rename, delete. Each song keeps its own loops and
   arrangement.
 
@@ -271,6 +274,9 @@ The owner's notes after trying the Studio as a guest, and what changed:
   instrument you picked before is only boosted when the new recording is close to the one you picked it for (and
   picks count half as much as a Calibrate imitation). Such suggestions say "(learned)". A layer you later change
   stops teaching its old instrument.
+- **"My impression recordings ... should be the baseline across all accounts"** (2026-10-07): the owner's Calibrate
+  imitations now guide every profile's suggestions until that profile has taught its own (see "Learning from picks").
+  Suggestions from the owner's calibrations carry no label; only a profile's own say "(learned)".
 
 ## 9. Decisions this asks of the owner
 

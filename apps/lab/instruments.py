@@ -165,29 +165,47 @@ def rank_calibrated(take_units, calibs, candidates):
 
 _SCALE = None
 PICK_WEIGHT = 0.5   # an example learned from a pick counts half an explicit imitation (picks are unsure: "I switched back and forth")
+BASE_WEIGHT = 0.75   # the owner's Calibrate imitations, for a profile with no examples of its own for that preset
 
 
-def calibrated_boosts(take_units, calibs, candidates):
-    """How strongly this user's own examples vouch for each calibrated candidate: {preset: (boost 0..1, distance)}.
+def calibrated_boosts(take_units, calibs, candidates, base=None):
+    """How strongly examples vouch for each calibrated candidate: {preset: (boost 0..1, distance, 'own' | 'base')}.
     Distance = mean over the take's notes of the nearest example note, on a FIXED feature scale (calib_scale.json), so it
-    means the same however many presets are calibrated. Boost 1 at distance <= T1, 0 at >= T0 (an ordinary "some other
-    sound" distance), linear between; examples learned from picks count PICK_WEIGHT.
+    means the same however many presets are calibrated. Closeness 1 at distance <= T1, 0 at >= T0 (an ordinary "some
+    other sound" distance), linear between; boost = closeness x 1 for the profile's own imitations, PICK_WEIGHT for its
+    picks.
+    base: the owner's imitations, the baseline every other profile starts from (owner, 2026-10-07: "my impression
+    recordings ... should be the baseline across all accounts ... the individualization still overrides that"). Used
+    only for presets this profile has no examples of, at BASE_WEIGHT, and stepping aside as far as the profile's own
+    examples recognise the take (x (1 - their best closeness)), so what a user taught wins over the owner's impressions.
+    Measured on the owner's recordings pitch-shifted +-2 / +-4 semitones as other voices (bench_results/
+    calib_baseline_2026-10-07.txt).
     Replaces rank fusion (owner's guest test, 2026-10-06: one pick of Tremolo strings put it first for every take after,
     whatever the sound, because a calibrated preset got the top slot of a one-entry ranking)."""
     global _SCALE
     if _SCALE is None: _SCALE = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'calib_scale.json')))
     mu, sd, T0, T1 = np.array(_SCALE['mu']), np.array(_SCALE['sd']), _SCALE['T0'], _SCALE['T1']
     q = [(f - mu) / sd for f in (_feat(u) for u in take_units) if f is not None]
-    out = {}
-    if not q: return out
+    if not q: return {}
+
+    def close(units):   # (closeness 0..1, distance) of the take to these example notes, None without usable notes
+        R_ = [(f - mu) / sd for f in (_feat(u) for u in units) if f is not None]
+        if not R_: return None
+        R_ = np.array(R_); d = float(np.mean([np.abs(R_ - f).sum(1).min() for f in q]))
+        return float(np.clip((T0 - d) / (T0 - T1), 0, 1)), d
+
+    out, own_best = {}, 0.0
     for n, c in calibs.items():
         if n not in candidates: continue
         best = None
         for picks in (False, True):
-            R_ = [(f - mu) / sd for f in (_feat(u) for u in (c.get('units') or []) if bool(u and u.get('from_pick')) == picks) if f is not None]
-            if not R_: continue
-            R_ = np.array(R_); d = float(np.mean([np.abs(R_ - f).sum(1).min() for f in q]))
-            b = float(np.clip((T0 - d) / (T0 - T1), 0, 1)) * (PICK_WEIGHT if picks else 1.0)
-            if best is None or b > best[0] or (b == best[0] and d < best[1]): best = (b, d)
+            cd = close([u for u in c.get('units') or [] if bool(u and u.get('from_pick')) == picks])
+            if cd is None: continue
+            own_best = max(own_best, cd[0]); b = cd[0] * (PICK_WEIGHT if picks else 1.0)
+            if best is None or b > best[0] or (b == best[0] and cd[1] < best[1]): best = (b, cd[1], 'own')
         if best: out[n] = best
+    for n, c in (base or {}).items():
+        if n not in candidates or n in calibs: continue
+        cd = close([u for u in c.get('units') or [] if not (u and u.get('from_pick'))])
+        if cd is not None: out[n] = (cd[0] * BASE_WEIGHT * (1 - own_best), cd[1], 'base')
     return out

@@ -1,0 +1,21 @@
+baseline weight 0.75, pick weight 0.5; "other voices" = the owner's calibrations pitch-shifted
+
+shift -4 semitones (49 recordings)
+  A owner calibrated it      sound match only: top1 0.06 top3 0.16 top10 0.29   with baseline: top1 0.08 top3 0.20 top10 0.31
+  B owner did not calibrate  top3 0.16 -> 0.16 with baseline; baseline put a wrong instrument first in 0.00
+  C user taught it by picks  own examples only: top1 0.07 top3 0.15   with baseline: top1 0.07 top3 0.14
+shift -2 semitones (49 recordings)
+  A owner calibrated it      sound match only: top1 0.04 top3 0.10 top10 0.22   with baseline: top1 0.18 top3 0.33 top10 0.57
+  B owner did not calibrate  top3 0.10 -> 0.10 with baseline; baseline put a wrong instrument first in 0.02
+  C user taught it by picks  own examples only: top1 0.05 top3 0.12   with baseline: top1 0.04 top3 0.11
+shift +0 semitones (49 recordings)
+  B owner did not calibrate  top3 0.14 -> 0.10 with baseline; baseline put a wrong instrument first in 0.20
+  C user taught it by picks  own examples only: top1 0.10 top3 0.20   with baseline: top1 0.09 top3 0.19
+shift +2 semitones (49 recordings)
+  A owner calibrated it      sound match only: top1 0.06 top3 0.14 top10 0.29   with baseline: top1 0.22 top3 0.33 top10 0.55
+  B owner did not calibrate  top3 0.14 -> 0.12 with baseline; baseline put a wrong instrument first in 0.02
+  C user taught it by picks  own examples only: top1 0.06 top3 0.15   with baseline: top1 0.06 top3 0.13
+shift +4 semitones (49 recordings)
+  A owner calibrated it      sound match only: top1 0.06 top3 0.12 top10 0.29   with baseline: top1 0.08 top3 0.14 top10 0.31
+  B owner did not calibrate  top3 0.12 -> 0.12 with baseline; baseline put a wrong instrument first in 0.00
+  C user taught it by picks  own examples only: top1 0.07 top3 0.12   with baseline: top1 0.07 top3 0.12

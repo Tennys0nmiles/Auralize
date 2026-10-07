@@ -300,10 +300,27 @@ def voice_range():
     return (45.0, 64.0)
 
 
+def base_calibrations():
+    """The owner's Calibrate imitations (not their picks), the instrument-matching baseline of every other profile;
+    the owner's own profile already has them as its own."""
+    if pid() == 'me': return {}
+    out = {}
+    for n, c in I.load_calibrations(LAB).items():
+        us = [u for u in c.get('units') or [] if u and not u.get('from_pick')]
+        if us: out[n] = dict(c, units=us)
+    return out
+
+
+def how_ranked(b):
+    """Why an instrument was suggested: the user's own examples, the owner's baseline, or the sound match alone."""
+    if not b or b[0] <= 0: return 'sound match'
+    return 'your calibration' if b[2] == 'own' else 'calibration'
+
+
 def run_instrument(tid, x, bpm, bars, countin, lat, params, opts, t0):
     """Instrument matcher: transcribe the line (Melody tab's A), rank the candidate presets (category / specific picks /
-    all) by this user's calibrated imitations where they exist and by the sound-unit matcher otherwise, then play the
-    top 3 on the line."""
+    all) by the sound-unit matcher, boosted where the take is close to this user's own examples of a preset (or, for a
+    preset they have none of, the owner's Calibrate imitations), then play the top 3 on the line."""
     import match as M
     res, xw = A.melody(x, bpm, bars, countin, lat, params)
     allp = {p['name']: p for p in I.presets()}
@@ -316,14 +333,15 @@ def run_instrument(tid, x, bpm, bars, countin, lat, params, opts, t0):
     prof = voice_profile()
     ru = [(sc, name) for sc, name, *_ in M.rank_unit(vu, prof, melodic=False) if name in cands]
     calibs = I.load_calibrations(pdir())   # this profile's instrument calibrations (own imitations, picks)
+    base = base_calibrations()
     tu = I.take_note_units(xw, res['notes'], scorer())   # kept with the take: a pick later teaches the matcher (learn_pick)
     # every candidate scores by its sound-match rank; a calibrated one gains up to one top rank's worth, only as far as
-    # the take is close to this user's own examples of it (instruments.calibrated_boosts)
-    boosts = I.calibrated_boosts(tu, calibs, cands)
+    # the take is close to this user's own examples of it, or a smaller share for the owner's (instruments.calibrated_boosts)
+    boosts = I.calibrated_boosts(tu, calibs, cands, base)
     score = {}
     for i, (_, n) in enumerate(ru): score.setdefault(n, 1.0 / (10 + i))
     for n in cands: score.setdefault(n, 0.0)
-    for n, (b, _) in boosts.items(): score[n] += 0.1 * b
+    for n, (b, *_) in boosts.items(): score[n] += 0.1 * b
     order = sorted(score, key=lambda n: -score[n])
     if not cat and not picks:   # no category chosen: the best instrument of each of the 3 best categories (owner liked
         top, seen_c = [], set()  # "all three good options and from diff categories")
@@ -340,12 +358,13 @@ def run_instrument(tid, x, bpm, bars, countin, lat, params, opts, t0):
         if len(y):
             norm_write(f'{LAB}/renders/{tid}_opt{i + 1}.wav', y); files[f'opt{i + 1}'] = f'{tid}_opt{i + 1}.wav'
         options.append(dict(name=name, label=allp[name]['label'], category=allp[name]['category'], code=code,
-                            how='your calibration' if boosts.get(name, (0,))[0] > 0 else 'sound match', structure=allp[name]['label']))
+                            how=how_ranked(boosts.get(name)), structure=allp[name]['label']))
     if pid() != 'me': res['profile'] = pid()
     res['units'] = [{k: (round(float(v), 5) if isinstance(v, (float, np.floating)) else v) for k, v in u_.items()} for u_ in tu]
     res.update(mode='instrument', id=tid, options=options, files=files, codes={o['label']: o['code'] for o in options},
                candidates=len(cands), category=cat, picks=picks, calibrated=sum(1 for n in cands if n in calibs),
-               boosts={n: [round(b_, 2), round(d_, 1)] for n, (b_, d_) in sorted(boosts.items(), key=lambda kv: kv[1][1])},
+               baseline=sum(1 for n in cands if n in base and n not in calibs),
+               boosts={n: [round(b_, 2), round(d_, 1), src] for n, (b_, d_, src) in sorted(boosts.items(), key=lambda kv: kv[1][1])},
                ranking=[n for n in order[:10]], analysis_s=round(time.time() - t0, 2), render_s=0.0,
                opts=dict(bpm=bpm, bars=bars, countin=countin, latency_ms=round(lat * 1000), params=params, category=cat, picks=picks))
     json.dump(res, open(f'{LAB}/takes/{tid}.json', 'w'), indent=1, default=float)

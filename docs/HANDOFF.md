@@ -1,5 +1,22 @@
 # Session handoff
 
+## Session 3, part 10 (2026-10-07): the owner's calibrations as everyone's baseline. Read this first
+- **Owner:** "my impression recording calibrations ... should be the baseline across all accounts so that there isnt no
+  impression of the instruments. the individualization still overrides that".
+- **Built** (TECHNICAL 8.7, INTERFACE §8e): `server.base_calibrations()` = the owner's `calib/` imitations (picks left
+  out), read live, for every profile but "me". `instruments.calibrated_boosts(..., base)` uses them only for presets the
+  profile has no examples of, at `BASE_WEIGHT` 0.75 x (1 - closeness of the profile's own nearest examples): one own
+  example replaces the owner's for that preset, and own examples that recognise the sound make the baseline step aside.
+  `how`: `calibration` (owner's) vs `your calibration`; `boosts` entries gained a source; `baseline` = presets covered.
+- **Measured** (`bench_calib_baseline.py`; no other voices exist yet, so the owner's 49 recordings pitch/formant-shifted
+  stand in): ±2 semitones, owner calibrated the instrument meant: top 3 33% vs 10–14% sound match alone; ±4: the
+  baseline rarely fires (14–20% vs 12–16%); owner did not calibrate it: a wrong #1 in 0–2% (20% for the owner's own
+  voice); a user's own picks keep their accuracy within 1–2 points (step-aside; without it the owner's voice lost 6).
+  Real other voices will tell more: the guest's takes record `boosts` with their source.
+- **Tested:** scratch Lab on 8779, `t_base.py` (15 checks: baseline boost and label for a guest, full own boost for the
+  owner, a guest pick overriding and stepping aside, the owner's files untouched by guest learning and reset) and
+  `t_e2e.py` again (21 checks), in the session scratchpad.
+
 ## Session 3, part 9 (2026-10-06 late): the owner's guest-test feedback. Read this first
 The owner tried the Studio as a guest. Their notes and what changed (INTERFACE §8e, TECHNICAL 8.7 and "Adjusting"):
 - **"Calibration far too aggressive"** (Tremolo strings first on every line after one pick, Agogo always offered).

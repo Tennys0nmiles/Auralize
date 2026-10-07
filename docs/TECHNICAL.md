@@ -500,6 +500,22 @@ Voice-to-acoustic-instrument matching is weak, so these are secondary to calibra
      examples of it: distance (mean over the take's notes of the nearest example note, on a FIXED feature scale,
      `calib_scale.json`) ≤ 22 gives the full boost, ≥ 30 none, linear between;
    - examples learned from picks count half (`PICK_WEIGHT`); explicit imitations (Calibrate) count fully.
+   - **The owner's Calibrate imitations are every other profile's baseline** (added 2026-10-07: "my impression
+     recordings ... should be the baseline across all accounts ... the individualization still overrides that";
+     `server.base_calibrations`, read live from the owner's `calib/`, picks left out):
+     - used only for presets the profile has no examples of; one example of its own replaces the owner's for that preset;
+     - weight 0.75 (`BASE_WEIGHT`), times (1 − the closeness of the profile's own nearest examples), so the baseline
+       steps aside wherever the user's own examples already recognise the sound;
+     - the option's `how` is `calibration` (owner's) vs `your calibration` (own); only own ones say "(learned)" in the
+       Studio; the result's `boosts` give `[boost, distance, 'own' | 'base']`, `baseline` counts the presets it covers.
+     - **Measured** (`bench_calib_baseline.py`, `bench_results/calib_baseline_2026-10-07.txt`). There are no other
+       voices' recordings yet, so the owner's 49 calibration recordings were pitch- and formant-shifted as stand-ins:
+       - at ±2 semitones, when the owner calibrated the instrument meant: top 3 in 33% (sound match alone 10–14%);
+       - at ±4 semitones the baseline rarely fires (the right instrument is boosted in 14–18%): 12–16% → 14–20%;
+       - when the owner did not calibrate it: a wrong instrument moved to #1 in 0–2% (±2/±4), 20% for the owner's own
+         voice; top 3 changes by at most 4 points;
+       - a user who taught the right instrument by picks: top 3 within 1–2 points of their own examples alone (without
+         the step-aside rule, at full weight, the owner's voice lost 6 points: 20% → 14%).
    - **Why:** the old reciprocal-rank fusion gave every calibrated candidate a slot in a calibrated-only ranking. With
      one pick, that preset was a guaranteed #1 for every take afterwards (the owner's guest: Tremolo strings on every
      line, Agogo always offered). Leave-one-out on the owner's 49 calibrations: when the true instrument is NOT
@@ -657,7 +673,8 @@ it). Its code is `s("rec_<take>").slow(bars)`; the code-edit words (reverb, echo
 **Profiles** (`?p=` on every Studio call; the Lab is always the owner):
 - **"me"** is the owner's Lab data. **"guest"** lives in `lab/profiles/guest/` and is wiped when a new guest starts.
 - **Per profile:** voice references and timing (`voice.json`), drum examples, instrument calibrations, favorites,
-  songs, and the Studio settings (headphones, set-up done). Takes are shared files tagged with their profile; the
+  songs, and the Studio settings (headphones, set-up done). The owner's Calibrate imitations are also every other
+  profile's instrument-matching baseline (8.7), read-only: a guest's picks are written to the guest's own `calib/`. Takes are shared files tagged with their profile; the
   Lab's History hides guests' takes.
 - **Per request:** a thread-local profile id, and the drum-example file the classifier reads.
 
