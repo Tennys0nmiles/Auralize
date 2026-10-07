@@ -107,7 +107,61 @@ def renderer():
         if RENDER is None:
             RENDER = F.ScoreServer(k=2, sr=48000, nice=5)
             RENDER.samples('http://localhost:7357/samples/uzu-drumkit/strudel.local.json')
+            RENDER.rec_done = set(); _render = RENDER.render
+            def render(codes, *a, **kw):   # plain recordings (Audio layers) are samples: loaded before the first render using them
+                ensure_rec(codes); return _render(codes, *a, **kw)
+            RENDER.render = render
     return RENDER
+
+
+# ---- Audio layers (Studio): a plain recording, cut to its bars on the beat grid and played as a sample (s("rec_...")).
+# The clips live where the render pages can load them (browser-renderer serves render-poc/ at http://localhost:7357/).
+REC_DIR = '/mnt/data/Auralize/ext/render-poc/samples/rec'
+REC_RE = re.compile(r'\brec_(\d{8}_\d{6}_audio)\b')
+
+
+def rec_name(tid):
+    return 'rec_' + tid.replace('-', '_')
+
+
+def write_rec(tid):
+    """The take from bar 1 (after the count-in, shifted by the device latency) for exactly its bars, with short fades.
+    Returns (clip, sample rate)."""
+    r = json.load(open(f'{LAB}/takes/{tid}.json')); o = r.get('opts') or {}
+    y, sr = sf.read(f'{LAB}/takes/{tid}.wav', always_2d=True); x = y.mean(1); x = resample_poly(x, 48000, sr) if sr != 48000 else x
+    beat = 60.0 / float(r['bpm']); n = int(round(int(r['bars']) * 4 * beat * 48000))
+    i0 = int(round(((4 * beat if o.get('countin', True) else 0.0) + float(o.get('latency_ms', 0)) / 1000) * 48000))
+    clip = np.zeros(n); seg = x[max(0, i0):max(0, i0) + n - max(0, -i0)]; clip[max(0, -i0):max(0, -i0) + len(seg)] = seg
+    fi, fo = int(0.004 * 48000), int(0.015 * 48000)
+    clip[:fi] *= np.linspace(0, 1, fi); clip[-fo:] *= np.linspace(1, 0, fo)
+    pk = float(np.max(np.abs(clip))) if len(clip) else 0.0
+    clip = clip / pk * 0.7 if pk > 1e-6 else clip   # about the level of a sound at full gain in the engine
+    os.makedirs(REC_DIR, exist_ok=True); sf.write(f'{REC_DIR}/{tid}.wav', clip.astype(np.float32), 48000)
+    return clip, 48000
+
+
+def ensure_rec(codes):
+    need = {m for c in codes for m in REC_RE.findall(c)} - RENDER.rec_done
+    if not need: return
+    mp = {}
+    for k in need:
+        tid = k.replace('_', '-')
+        try:
+            if not os.path.exists(f'{REC_DIR}/{tid}.wav'): write_rec(tid)
+            mp['rec_' + k] = f'{tid}.wav'
+        except Exception: traceback.print_exc()
+    if mp: RENDER.samples(mp, 'http://localhost:7357/samples/rec/'); RENDER.rec_done |= set(mp)
+
+
+def run_audio(tid, bpm, bars, t0):
+    """Audio: keep the recording itself (no notes, no instrument): one sample a loop of its bars long."""
+    clip, sr = write_rec(tid)
+    hop = max(1, len(clip) // 240); env = [round(float(np.sqrt(np.mean(clip[i:i + hop] ** 2))), 4) for i in range(0, len(clip) - hop + 1, hop)]
+    code = f'setcps({bpm}/60/4)\ns("{rec_name(tid)}").slow({bars})'
+    norm_write(f'{LAB}/renders/{tid}_orig.wav', clip)
+    pk = float(np.max(np.abs(clip))) if len(clip) else 0.0
+    return dict(code=code, codes={'audio': code}, env=env, silent=bool(max(env or [0]) < 0.01), sample=rec_name(tid),
+                files={'orig': f'{tid}_orig.wav'}, cps=bpm / 240, cycles=bars, analysis_s=round(time.time() - t0, 2), render_s=0.0, peak=round(pk, 3))
 
 
 def profile_latency_ms():
@@ -177,6 +231,15 @@ def run(tid, mode, opts):
     t0 = time.time()
     if mode == 'instrument':
         return run_instrument(tid, x, bpm, bars, countin, lat, params, opts, t0)
+    if mode == 'audio':
+        if not (bpm and bars): raise ValueError('a plain recording needs a tempo and a length in bars')
+        res = dict(id=tid, mode=mode, bpm=bpm, bars=bars, grid=True,
+                   opts=dict(bpm=bpm, bars=bars, countin=countin, latency_ms=round(lat * 1000), params=params))
+        json.dump(res, open(f'{LAB}/takes/{tid}.json', 'w'), indent=1)   # write_rec reads the timing from it
+        res.update(run_audio(tid, bpm, bars, t0))
+        if pid() != 'me': res['profile'] = pid()
+        json.dump(res, open(f'{LAB}/takes/{tid}.json', 'w'), indent=1)
+        return res
     if mode == 'replicate':
         prof = None
         if int(opts.get('profile', 1)):
@@ -254,13 +317,14 @@ def run_instrument(tid, x, bpm, bars, countin, lat, params, opts, t0):
     ru = [(sc, name) for sc, name, *_ in M.rank_unit(vu, prof, melodic=False) if name in cands]
     calibs = I.load_calibrations(pdir())   # this profile's instrument calibrations (own imitations, picks)
     tu = I.take_note_units(xw, res['notes'], scorer())   # kept with the take: a pick later teaches the matcher (learn_pick)
-    rc = I.rank_calibrated(tu, calibs, cands) if any(n in calibs for n in cands) else []
-    if rc:   # voice-to-voice for calibrated candidates; uncalibrated ones keep their sound-unit rank (rank fusion)
-        fused = M.fuse(rc, ru) if len(rc) < len(cands) else [(d, n) for d, n in rc]
-    else:
-        fused = ru
-    order = [n for _, n in fused]
-    seen = set(); order = [n for n in order if not (n in seen or seen.add(n))]
+    # every candidate scores by its sound-match rank; a calibrated one gains up to one top rank's worth, only as far as
+    # the take is close to this user's own examples of it (instruments.calibrated_boosts)
+    boosts = I.calibrated_boosts(tu, calibs, cands)
+    score = {}
+    for i, (_, n) in enumerate(ru): score.setdefault(n, 1.0 / (10 + i))
+    for n in cands: score.setdefault(n, 0.0)
+    for n, (b, _) in boosts.items(): score[n] += 0.1 * b
+    order = sorted(score, key=lambda n: -score[n])
     if not cat and not picks:   # no category chosen: the best instrument of each of the 3 best categories (owner liked
         top, seen_c = [], set()  # "all three good options and from diff categories")
         for n in order:
@@ -276,11 +340,12 @@ def run_instrument(tid, x, bpm, bars, countin, lat, params, opts, t0):
         if len(y):
             norm_write(f'{LAB}/renders/{tid}_opt{i + 1}.wav', y); files[f'opt{i + 1}'] = f'{tid}_opt{i + 1}.wav'
         options.append(dict(name=name, label=allp[name]['label'], category=allp[name]['category'], code=code,
-                            how='your calibration' if name in calibs else 'sound match', structure=allp[name]['label']))
+                            how='your calibration' if boosts.get(name, (0,))[0] > 0 else 'sound match', structure=allp[name]['label']))
     if pid() != 'me': res['profile'] = pid()
     res['units'] = [{k: (round(float(v), 5) if isinstance(v, (float, np.floating)) else v) for k, v in u_.items()} for u_ in tu]
     res.update(mode='instrument', id=tid, options=options, files=files, codes={o['label']: o['code'] for o in options},
                candidates=len(cands), category=cat, picks=picks, calibrated=sum(1 for n in cands if n in calibs),
+               boosts={n: [round(b_, 2), round(d_, 1)] for n, (b_, d_) in sorted(boosts.items(), key=lambda kv: kv[1][1])},
                ranking=[n for n in order[:10]], analysis_s=round(time.time() - t0, 2), render_s=0.0,
                opts=dict(bpm=bpm, bars=bars, countin=countin, latency_ms=round(lat * 1000), params=params, category=cat, picks=picks))
     json.dump(res, open(f'{LAB}/takes/{tid}.json', 'w'), indent=1, default=float)
@@ -307,6 +372,8 @@ def layer_from_take(tid, which):
         name = f"{'Instrument' if mode == 'instrument' else 'Replicate'} · {label}"
     elif mode == 'rhythm':
         code = r['codes']['kit']; name = 'Drums · kit'
+    elif mode == 'audio':
+        code = r['codes']['audio']; name = 'Audio · recording'
     else:
         if which.startswith('edit_piano') and 'corrected piano' in r.get('codes', {}):
             code = r['codes']['corrected piano']; name = 'Melody · piano (your corrected notes)'
@@ -316,7 +383,7 @@ def layer_from_take(tid, which):
     artic_ok = bool(re.search(r'\.s\("(sine|triangle|square|sawtooth)"\)', code)) and 'penv("<' not in code   # portamento: synth waves, not the contour option
     return dict(id=f'{tid}:{which or "default"}', take=tid, which=which, mode=mode, name=name, code=code,
                 bars=int(r.get('bars') or r.get('cycles') or 1), free=not r.get('grid', True), gain=1.0, mute=False, solo=False,
-                kind='beat' if mode == 'rhythm' else 'line', artic_ok=artic_ok)
+                kind='beat' if mode == 'rhythm' else 'audio' if mode == 'audio' else 'line', artic_ok=artic_ok)
 
 
 # ---- Studio (apps/lab/studio.html, docs/INTERFACE.md): per-layer edits that only re-write the code, no re-analysis
@@ -338,12 +405,14 @@ def set_artic(code, notes, bars, mode, porta):
 def auto_octave(l):
     """Octaves (-3..3) that put a hummed line into the matched instrument's playing range (a bass line hummed an octave
     up plays in the bass register): fewest notes outside the range, then the smallest shift. 0 for anything else."""
-    r = json.load(open(f"{LAB}/takes/{l['take']}.json"))
-    if r.get('mode') != 'instrument' or not (l.get('which') or '').startswith('opt'): return 0
-    o = r['options'][int(l['which'][3:]) - 1]; fam = next((p['family'] for p in I.presets() if p['name'] == o.get('name')), None)
-    ms = [n['midi'] for n in r.get('notes', []) if n.get('midi') is not None]
+    r = json.load(open(f"{LAB}/takes/{l['take']}.json")); w = l.get('which') or ''
+    if w.startswith('gm:'): name = w[3:]   # an instrument browsed under Other
+    elif r.get('mode') == 'instrument' and w.startswith('opt'): name = r['options'][int(w[3:]) - 1].get('name')
+    else: return 0
+    fam = next((p['family'] for p in I.presets() if p['name'] == name), None)
+    ms = [n['midi'] for n in ((l.get('edited') or {}).get('notes') or r.get('notes', [])) if n.get('midi') is not None]
     if not fam or not ms: return 0
-    lo, hi = I.natural_range(o['name'], fam)
+    lo, hi = I.natural_range(name, fam)
     return min(range(-3, 4), key=lambda k: (sum(1 for m in ms if not lo <= m + 12 * k <= hi), abs(k)))
 
 
@@ -381,8 +450,8 @@ def edited_line_code(l, notes):
         code = A.R.line_code(st, u, [dict(n, t0=0, t1=0) for n in notes], bars, bpm, 'notes', 0.0, artic=False)
         if '.penv(' not in orig: code = re.sub(r'\.(penv|panchor|psustain|pattack|pdecay)\([^)]*\)', '', code)
         if '.fm(' not in orig: code = re.sub(r'\.(fm|fmh|fmdecay|fmsustain|fmattack)\([^)]*\)', '', code)
-        for w_ in [o.get('words')] if o.get('how') == 'refit' and o.get('words') else []:
-            code, _ = ADJ.quick(code, {kk: vv for kk, vv in w_.items() if kk in ADJ.REFIT_POST})
+        for w_ in [o.get('words')] if o.get('how') == 'refit' and o.get('words') else []:   # (+ words topped up after the refit)
+            code, _ = ADJ.quick(code, {kk: vv for kk, vv in w_.items() if kk in ADJ.REFIT_POST or kk in (o.get('topped') or [])})
         return code
     if o and o.get('articulation') and r.get('mode') == 'replicate':
         raise ValueError('this sound follows your voice\'s pitch line; pick another sound to edit its notes')
@@ -408,9 +477,12 @@ def fav_from_layer(l, name):
         if old: return dict(old, id=fav['id'], name=fav['name'], created=fav['created'], adjust=fav['adjust'] or old.get('adjust', []))
     o = r['options'][int(which[3:]) - 1] if which.startswith('opt') and r.get('options') else None
     if r['mode'] == 'replicate' and o and o.get('patch') and not o.get('articulation'):
-        fav.update(kind='patch', patch=o['patch'], post={k: v for k, v in (o.get('words') or {}).items() if k in ADJ.REFIT_POST})
+        fav.update(kind='patch', patch=o['patch'], post={k: v for k, v in (o.get('words') or {}).items() if k in ADJ.REFIT_POST or k in (o.get('topped') or [])})
     elif r['mode'] == 'instrument' and o:
         fav.update(kind='preset', preset=o['name'], n=int(re.search(r'\.n\((\d+)\)', o['code']).group(1)) if re.search(r'\.n\((\d+)\)', o['code']) else 0)
+    elif which.startswith('gm:'):   # an instrument browsed under Other
+        p_ = next((pp for pp in I.presets() if pp['name'] == which[3:]), None)
+        fav.update(kind='preset', preset=which[3:], n=p_['n'] if p_ else 0)
     else:
         fav.update(kind='code', code=l.get('base_code') or l['code'])
     return fav
@@ -449,14 +521,16 @@ def run_favorites(tid, x, bpm, bars, countin, lat, params, opts, t0):
     return res
 
 
-# ---- learning instrument matching from picks (per profile): the picked take's notes become imitation examples
-def learn_pick(tid, k):
+# ---- learning instrument matching from picks (per profile): the picked take's notes become imitation examples.
+# Only the sound a line layer ends up on teaches, once it settles (the next recording, a loop or song change): switching
+# back and forth before that teaches nothing, and a layer changed later un-teaches its old sound (latest choice wins).
+def learn_example(tid, name):
     try:
         r = json.load(open(f'{LAB}/takes/{tid}.json'))
-        o = r['options'][k - 1] if r.get('mode') == 'instrument' and r.get('options') else None
-        if not o or o.get('favorite') or not r.get('units'): return False
-        name = o['name']; d = f'{pdir()}/calib'; os.makedirs(d, exist_ok=True); path = f'{d}/{name}.json'
-        c = json.load(open(path)) if os.path.exists(path) else dict(name=name, label=o.get('label'), category=o.get('category'), units=[], source='picks')
+        p = {pp['name']: pp for pp in I.presets()}.get(name)
+        if not p or not r.get('units'): return False
+        d = f'{pdir()}/calib'; os.makedirs(d, exist_ok=True); path = f'{d}/{name}.json'
+        c = json.load(open(path)) if os.path.exists(path) else dict(name=name, label=p['label'], category=p['category'], units=[], source='picks')
         if tid in (c.get('pick_takes') or []): return False
         c['units'] = (c.get('units') or []) + [dict(u, from_pick=tid) for u in r['units'] if u.get('mfcc')]
         c.setdefault('pick_takes', []).append(tid)
@@ -465,17 +539,66 @@ def learn_pick(tid, k):
         traceback.print_exc(); return False
 
 
+def learn_pick(tid, k):
+    """The Lab's best-match verdict on an instrument take (option k) teaches the matcher."""
+    try:
+        r = json.load(open(f'{LAB}/takes/{tid}.json'))
+        o = r['options'][k - 1] if r.get('mode') == 'instrument' and r.get('options') else None
+        return bool(o and not o.get('favorite')) and learn_example(tid, o['name'])
+    except Exception:
+        traceback.print_exc(); return False
+
+
+def picked_takes():
+    """{take: preset} for every take that taught this profile's calibrations."""
+    out = {}
+    for n, c in I.load_calibrations(pdir()).items():
+        for t_ in c.get('pick_takes') or []: out[t_] = n
+    return out
+
+
+def unlearn(tid):
+    d = f'{pdir()}/calib'
+    for n, c in I.load_calibrations(pdir()).items():
+        if tid not in (c.get('pick_takes') or []): continue
+        c['units'] = [u for u in c.get('units') or [] if not (u and u.get('from_pick') == tid)]
+        c['pick_takes'] = [t_ for t_ in c['pick_takes'] if t_ != tid]
+        if not c['units'] and c.get('source') == 'picks': os.remove(f'{d}/{n}.json')
+        else: json.dump(c, open(f'{d}/{n}.json', 'w'), indent=1)
+
+
+def chosen_preset(l):
+    """The instrument a line layer was explicitly set to (one of its take's suggestions, or one browsed under Other), else None."""
+    w = l.get('which') or ''
+    if not l.get('picked'): return None
+    if w.startswith('gm:'): return w[3:]
+    if w.startswith('opt') and l.get('mode') == 'instrument':
+        try:
+            o = json.load(open(f"{LAB}/takes/{l['take']}.json"))['options'][int(w[3:]) - 1]
+            return None if o.get('favorite') else o['name']
+        except Exception: return None
+    return None
+
+
 def r_action_settles(body):
     try: return json.loads(body).get('action') in ('switch', 'new', 'duplicate')
     except Exception: return False
 
 
 def learn_settled():
-    """Line layers whose instrument the user chose explicitly (and kept until now) become calibration examples."""
-    t = load_track(); ch = False
+    """Line layers whose instrument the user chose explicitly (and kept until now) become calibration examples; a layer
+    now on another sound (or a fitted / favorite one) stops teaching its old instrument."""
+    t = load_track(); ch = False; taught = None
     for l in t['layers']:
-        if l.get('picked') and not l.get('learned') and (l.get('which') or '').startswith('opt'):
-            learn_pick(l['take'], int(l['which'][3:])); l['learned'] = True; ch = True
+        want = chosen_preset(l)
+        if want and l.get('learned') == want: continue
+        if taught is None: taught = picked_takes()
+        for tk in dict.fromkeys((l.get('line_takes') or []) + [l['take']]):
+            if tk in taught and not (want and tk == l['take'] and taught[tk] == want): unlearn(tk); taught.pop(tk); ch = True
+        if want:
+            if taught.get(l['take']) != want: learn_example(l['take'], want); taught[l['take']] = want
+            l['learned'] = want; ch = True
+        elif l.pop('learned', None): ch = True
     if ch: save_track(t)
 
 
@@ -802,7 +925,11 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, dict(current=g['current'], order=g['order'], song=g['song'], bpm=g['bpm'], code=code, cycles=cyc, timeline=tl,
                                         loops={k: dict(name=v.get('name') or f'Loop {k}', bars=loop_bars(v['layers']), layers=len(v['layers'])) for k, v in g['loops'].items()}))
         if p == '/api/adjectives':   # "needs more / needs less" words for adjusting a sound (adjust.py)
-            return self._send(200, dict(words=[dict(key=k, label=l, less=a, more=b, hint=h) for k, l, a, b, h in ADJ.WORDS]))
+            out = dict(words=[dict(key=k, label=l, less=a, more=b, hint=h) for k, l, a, b, h in ADJ.WORDS])
+            lid = parse_qs(u.query).get('layer', [None])[0]
+            l = next((x for x in load_track()['layers'] if x['id'] == lid), None) if lid else None
+            if l and l.get('mode') != 'replicate': out['can'] = ADJ.can(l['code'])   # code edits: what this sound can do (a refit can do all)
+            return self._send(200, out)
         if p == '/api/instruments':
             calibs = I.load_calibrations(pdir())
             ps = [dict(p, calibrated=p['name'] in calibs) for p in I.presets()]
@@ -901,6 +1028,23 @@ class H(BaseHTTPRequestHandler):
                 code = fav_code(dict(fav, adjust=[]), ns, bars, float(tk.get('bpm') or 90))
                 l.update(base_code=code, which=f"fav:{fav['id']}", favorite=fav['id'], adjust=list(fav.get('adjust') or []), name=f"★ {fav['name']}",
                          artic_ok=bool(re.search(r'\.s\("(sine|triangle|square|sawtooth)"\)', code)) and 'penv("<' not in code)
+                l['code'] = apply_layer_edits(dict(l, code=l['base_code'])); save_track(t)
+                return self._send(200, dict(t, code=track_code(t)))
+            if u.path == '/api/layer_instrument':   # "Other…": any instrument on a line layer, playing its own notes
+                r = json.loads(body); t = load_track(); p_ = {pp['name']: pp for pp in I.presets()}.get(r.get('name'))
+                l = next((x for x in t['layers'] if x['id'] == r.get('id')), None)
+                if not l or not p_: return self._send(404, dict(error='no such layer or instrument'))
+                if l.get('kind') == 'beat': return self._send(400, dict(error='a beat layer plays drums'))
+                mode_ = lambda id_: (json.load(open(f'{LAB}/takes/{id_}.json')).get('mode') if os.path.exists(f'{LAB}/takes/{id_}.json') else None)
+                src = next((id_ for id_ in [l['take']] + (l.get('line_takes') or []) if mode_(id_) in ('instrument', 'melody')), l['take'])
+                tk = json.load(open(f'{LAB}/takes/{src}.json')); bars = int(l.get('bars') or tk.get('bars') or 1)
+                ns = (l.get('edited') or {}).get('notes') or [n for n in tk.get('notes', []) if n.get('midi') is not None and n.get('s0') is not None]
+                if not ns: return self._send(400, dict(error='this layer has no notes to play'))
+                code = fav_code(dict(kind='preset', preset=p_['name'], n=p_['n']), ns, bars, float(tk.get('bpm') or 90))
+                for k_ in ('favorite', 'learned', 'artic', 'porta'): l.pop(k_, None)
+                l.update(take=src, mode=tk['mode'], which=f"gm:{p_['name']}", base_code=code, adjust=[], name=f"Instrument · {p_['label']}", artic_ok=False,
+                         picked=True, others=list(dict.fromkeys([p_['name']] + (l.get('others') or [])))[:6])   # an explicit choice: teaches once it settles
+                if not l.get('octave_manual'): l['octave'] = auto_octave(l); l['octave_auto'] = True
                 l['code'] = apply_layer_edits(dict(l, code=l['base_code'])); save_track(t)
                 return self._send(200, dict(t, code=track_code(t)))
             if u.path == '/api/projects':   # songs: new / switch / rename / delete (per profile)
@@ -1020,7 +1164,7 @@ class H(BaseHTTPRequestHandler):
                 if r.get('auto_octave') and l['kind'] == 'line' and not (old_ or {}).get('octave_manual'):
                     l['octave'] = auto_octave(l); l['octave_auto'] = True
                 if old_:   # Studio: swap a layer's sound in place, keeping its volume, mute/solo, octave and glide
-                    for k_ in ('gain', 'mute', 'solo', 'octave', 'artic', 'porta', 'label', 'octave_manual'):
+                    for k_ in ('gain', 'mute', 'solo', 'octave', 'artic', 'porta', 'label', 'octave_manual', 'others'):
                         if k_ in old_ and not (k_ == 'octave' and l.get('octave_auto')): l[k_] = old_[k_]
                     l['line_takes'] = list(dict.fromkeys((old_.get('line_takes') or [old_['take']]) + [l['take']]))
                     l['base_code'] = l['code']; carry_edits(old_, l); l['code'] = apply_layer_edits(dict(l, code=l['base_code']))

@@ -15,8 +15,9 @@ that becomes code is a secondary feature. Auralize is a desktop app, runs locall
 modest laptop, and needs no AI subscription.
 
 > **Status (2026-10-06):** a working prototype runs locally.
-> - **Studio** (`http://127.0.0.1:8770/studio`): record Beat and Line layers over a loop, pick a sound for each
->   (matched instruments, a synth patch fitted to your own voice, or your ★ favorites), edit notes and beats, adjust
+> - **Studio** (`http://127.0.0.1:8770/studio`): record Beat, Line and plain Audio layers over a loop, pick a sound for
+>   each (matched instruments, any instrument from the full list, a synth patch fitted to your own voice, or your ★
+>   favorites), edit notes and beats with the mouse or keys, adjust
 >   a sound with words ("needs more punch"), build loops into a song, and export Strudel code, WAV or MIDI. A
 >   first-use setup (about 2 minutes) personalises timing, voice and drum sounds; a fresh guest profile lets other
 >   people try it.

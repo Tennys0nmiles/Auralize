@@ -50,7 +50,7 @@ def build(sections, bpm, takes, gm):
     tracks = {}; chan = 0
     for off, loop_steps, times, layers, label in sections:
         for l in layers:
-            if l.get('mute'): continue
+            if l.get('mute') or l.get('kind') == 'audio': continue   # a plain recording has no notes to export
             kind, content = layer_content(l, takes[l['take']])
             key = (label, l['id']); bars = int(l.get('bars') or 1); lsteps = bars * 16
             if key not in tracks:

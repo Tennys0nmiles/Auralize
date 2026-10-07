@@ -494,21 +494,36 @@ Voice-to-acoustic-instrument matching is weak, so these are secondary to calibra
 
 **8.7 In the Lab and Studio:**
 1. **Candidates:** a chosen category, ticked instruments, or all.
-2. **Ranking:**
-   - calibrated candidates are ranked voice-to-voice;
-   - uncalibrated ones by sound units;
-   - the two rankings are combined by reciprocal-rank fusion.
+2. **Ranking** (`instruments.calibrated_boosts`, changed 2026-10-06 after the owner's guest test):
+   - every candidate scores by its sound-unit rank: 1 / (10 + rank);
+   - a calibrated candidate gains up to 0.1 (one top rank's worth) only as far as the take is close to this user's own
+     examples of it: distance (mean over the take's notes of the nearest example note, on a FIXED feature scale,
+     `calib_scale.json`) ≤ 22 gives the full boost, ≥ 30 none, linear between;
+   - examples learned from picks count half (`PICK_WEIGHT`); explicit imitations (Calibrate) count fully.
+   - **Why:** the old reciprocal-rank fusion gave every calibrated candidate a slot in a calibrated-only ranking. With
+     one pick, that preset was a guaranteed #1 for every take afterwards (the owner's guest: Tremolo strings on every
+     line, Agogo always offered). Leave-one-out on the owner's 49 calibrations: when the true instrument is NOT
+     calibrated, the old fusion put it in the top 3 in 0 of 49 cases (a wrong calibrated preset was always #1);
+     the gated boost 4/49 (sound match alone 7/49). When it IS calibrated: top 3 in 38% (old), 29% (new),
+     10% (sound match alone). The thresholds: the nearest wrong preset of a held-out recording is at median 29,
+     5th percentile 22. The guest's later takes were 40–70 from their own examples, so nothing was boosted.
 3. **Top 3:** with no category chosen, the best of each of the three best categories.
 4. **Rendering:** each option plays the transcribed line.
 5. **Studio auto-octave:** the shift that puts the most notes inside the instrument's playing range, then the smallest
    shift.
 6. **Learning from picks:** each instrument take keeps its per-note descriptions (the same MFCC + unit features as a
    calibration note).
-   1. Choosing an instrument for a Studio line marks the layer as picked.
+   1. Choosing an instrument for a Studio line (from its suggestions, or browsed under Other) marks the layer as picked.
+      Keeping the first suggestion without choosing teaches nothing.
    2. When the choice settles (the next recording, a loop or song switch), the take's notes are appended to that
       instrument's calibration for this profile. Auditioning sounds with 1–9 therefore doesn't teach every option.
-   3. The Lab's "best option" verdict on an Instrument take is learned at once.
-   4. A calibration redo keeps the examples learned from picks.
+   3. **Latest choice wins:** each take teaches at most one instrument. A layer later switched to another instrument
+      moves its take's examples there; switched to a fitted, favorite or other non-instrument sound, its examples are
+      removed (`learn_settled`, `unlearn`).
+   4. The Lab's "best option" verdict on an Instrument take is learned at once.
+   5. A calibration redo keeps the examples learned from picks.
+7. **Other instrument** (Studio): any of the 114 presets on a line layer, playing its own (or edited) notes
+   (`/api/layer_instrument`; the layer's `which` is `gm:<preset>`, browsed ones stay in its sound list).
 
 ---
 
@@ -523,7 +538,7 @@ Voice-to-acoustic-instrument matching is weak, so these are secondary to calibra
 | Z-scored L1, nearest neighbour | calibrated voice-to-voice matching | small per-user sample sets |
 | Cosine similarity | EfficientAT embeddings (evaluated) | standard for neural embeddings |
 | Percentile mapping | voice → preset brightness / noise / attack | relative position, not absolute value |
-| Reciprocal-rank fusion | combining rankings | no score calibration needed |
+| Reciprocal rank + gated boost | instrument ranking with this user's examples | a boost only where the take is close to them |
 | Standardised Euclidean k-NN | taught drum sounds | few examples per class |
 | Medoid | typical unit of a take | robust to one bad note |
 | F-measure, edit distance | sing-back scoring | timing and sequence errors separately |
@@ -601,16 +616,37 @@ latency and the quantiser's phase search.
   1. Scale the numbers in a control's argument. Patterns are scaled per number, with weights after `@` left alone.
   2. Insert the control if it's missing.
   3. Clamp to sane ranges.
-  It works on any layer, including instrument presets, drums and older takes.
+  It works on any layer, including instrument presets, drums, Audio layers and older takes. Sample sounds get their
+  own edits where a synth control doesn't exist (brighter = high-pass at 500 Hz, grit = bit-crush, buzz = sample-rate
+  reduction, punch = a short decay). One step is sized to be clearly heard (owner: "I dont hear much difference";
+  `bench_quick.py`: on strings / piano the brightness words now move the spectral centroid 14–37%, punch +41%, vibrato
+  ~+21 cents; brighter, punchier, resonance and buzz did nothing on instruments before). The Studio greys out a word
+  that can't change the layer (`adjust.can`).
 - **Refit** (Replicate options, which now save their patch: structure spec + values):
-  1. The words become limits on the patch's parameters, e.g. brighter means cutoff ≥ 1.6× the fitted value.
+  1. The words become limits on the patch's parameters, e.g. brighter means cutoff ≥ 2.5× the fitted value, darker
+     ≤ min(fitted / 2.5, 2.5 kHz) (an open filter halved is hardly heard). Brighter on an already open filter (≥ 9 kHz)
+     also thins the body afterwards as a code edit.
   2. A request beyond the range end pins the parameter to that end.
   3. If effects are switched on for one word, the effects nobody asked for are held off.
   4. `refit_excerpt` rebuilds the same excerpt and target (`prepare_excerpt`, shared with `fit_excerpt`).
   5. It runs two short CMA-ES searches from the saved patch (narrow and wide), then LM on the better one, then
      simplification with the asked-for parts protected.
   6. Glide and swoop are applied as code edits afterwards.
+  7. **Top-up** (`wordcheck.top_up`): the refit re-fits everything a word doesn't pin to the voice, and that can undo
+     the word (brighter opened the cutoff 2.5× and the line came out exactly as bright). So the word's audio measure
+     is compared before / after; below one audible step (brightness / warmth / punch 15%, held level or grit 1.5 dB,
+     vibrato 10 cents) the word's code edit goes on top, and is kept with the option (`topped`, re-applied after note
+     edits and in favorites). Same 4 owner takes, median change old → now: brighter +11% → +33%, darker +6% → +23%,
+     warmer +1% → +20%, grit +2.8 → +6.4 dB, vibrato +16 → +30 cents, punchier +24% → +58%
+     (`apps/lab/bench_results/words_refit_2026-10-06b.txt`). Steps are also larger (cutoff 2.5× / ÷2.5, resonance
+     Q ≥ 10, room ≥ +0.35, delay ≥ +0.25, vibrato ≥ 0.5 st, distortion ≥ 0.8). Still weak by the measures: softer
+     attack, longer notes, cleaner.
 - **Result:** a new option of the take, so it can be compared, rated and put on the Track.
+
+**Audio layers** (Studio "Audio" mode): the recording itself, no notes and no instrument. The take is cut from bar 1
+(after the count-in, shifted by the device latency) for exactly its bars, faded 4 / 15 ms, peak 0.7, and written to
+`render-poc/samples/rec/<take>.wav`, where the render pages load it (`samples()` before the first render that uses
+it). Its code is `s("rec_<take>").slow(bars)`; the code-edit words (reverb, echo, darker…) work on it.
 
 **Loops and song** (`song.json`; the loop being edited stays in `track.json`, so every Track feature keeps working):
 - **Loops:** each loop is a set of layers. New, duplicate (to make a variation), rename and delete.

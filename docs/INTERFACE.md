@@ -244,11 +244,33 @@ The owner's decisions on the Ideas tab, built into the Studio:
 - **Favorites:** ☆ next to a line layer's sound saves it under a name (a fitted patch, an instrument, or the code).
   Favorites appear at the end of every line's sound list and as "★ Favorites" in the sound category, where a new
   line is played on each favorite.
-- **Learning from picks:** choosing an instrument for a line (1–9 / the sound list) is remembered on the layer; once
-  it settles (the next recording, a loop or song switch) that line's notes become calibration examples for the
-  instrument, for this profile only. The Lab's "best option" verdict on an Instrument take does the same at once.
+- **Learning from picks:** choosing an instrument for a line (1–9 / the sound list / Other) is remembered on the layer;
+  once it settles (the next recording, a loop or song switch) that line's notes become calibration examples for the
+  instrument, for this profile only. Only the sound the layer ends up on counts (§8e). The Lab's "best option" verdict
+  on an Instrument take does the same at once.
 - **Songs (projects):** the song menu in the header: new, switch, rename, delete. Each song keeps its own loops and
   arrangement.
+
+## 8e. After the owner's guest test (built 2026-10-06)
+
+The owner's notes after trying the Studio as a guest, and what changed:
+- **"I dont hear much difference from the adjust buttons, make them do more":** every word is now one clearly audible
+  step, and works on instruments, drums and plain recordings too (before, brighter, punchier, more resonant and
+  buzzier did nothing on an instrument). A word that can't change the layer is greyed out. Ticking it again goes further.
+- **Audio** (third mode next to Beat and Line, key A): records anything and keeps it as it is: no notes, no
+  instrument. The layer shows its loudness over time, loops with the others, and takes the effect words.
+- **Drag with the mouse in the editor:** drag a note to move it (time and pitch), drag its right end to change its
+  length, drag on empty space to draw a note; in the beat grid, drag across squares to paint or erase hits. The arrow
+  keys still work.
+- **"Other instrument…"** at the end of every line's sound list (or O): all 114 instruments by category, with a search
+  box. A click plays the layer's notes on that instrument at once; try as many as you like. The ones tried stay in the
+  layer's sound list.
+- **Calibration was far too strong:** one pick of Tremolo strings made it the top suggestion for every line after,
+  and Agogo was always offered. Switching back and forth did not count extra (only the sound a layer ends up on
+  teaches), but any instrument with examples was always ranked first, however different the new sound was. Now an
+  instrument you picked before is only boosted when the new recording is close to the one you picked it for (and
+  picks count half as much as a Calibrate imitation). Such suggestions say "(learned)". A layer you later change
+  stops teaching its old instrument.
 
 ## 9. Decisions this asks of the owner
 

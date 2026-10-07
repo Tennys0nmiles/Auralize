@@ -340,10 +340,15 @@ def adjust_option(x, take, k, words, S24, S48, profile=None, refit=True):
         how, simplified, structure = 'refit', r['simplified'], r['search'].st.name
     else:
         code, _ = ADJ.quick(o['code'], words)
-    y = S48.render([code], bpm / 240, 0.3, cycles=bars)[0]
+    render = lambda c: S48.render([c], bpm / 240, 0.3, cycles=bars)[0]
+    y = render(code); topped = []
+    if how == 'refit':   # a word the refit undid (re-fitting the rest to the voice) gets its code edit on top
+        import wordcheck as WC
+        code, y, topped = WC.top_up(code, words, render(o['code']), y, render)
+        topped = sorted(set(topped) | {w for w in post if w not in ADJ.REFIT_POST})   # code edits on top of the refit, kept with the option
     f = S24.score_audio(tid, resample_poly(y, 1, 2)) if len(y) else {'loss': 9.9}
     return dict(code=code, y=y, loss=round(f['loss'], 3), structure=structure, simplified=simplified, articulation=o.get('articulation', ''),
-                patch=patch, adjusted_from=k, words=words, how=how, label=f"option {k} · {ADJ.summary(words)}" + (' (refit)' if how == 'refit' else ''))
+                patch=patch, adjusted_from=k, words=words, how=how, topped=topped, label=f"option {k} · {ADJ.summary(words)}" + (' (refit)' if how == 'refit' else ''))
 
 
 # ------------------------------------------------------------------------------------------- sing-back tests

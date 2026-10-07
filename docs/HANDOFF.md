@@ -1,6 +1,33 @@
 # Session handoff
 
-## Session 3, part 8 (2026-10-06 night, owner away): the owner's approved ideas built; D16 trained. Read this first
+## Session 3, part 9 (2026-10-06 late): the owner's guest-test feedback. Read this first
+The owner tried the Studio as a guest. Their notes and what changed (INTERFACE §8e, TECHNICAL 8.7 and "Adjusting"):
+- **"Calibration far too aggressive"** (Tremolo strings first on every line after one pick, Agogo always offered).
+  Cause: reciprocal-rank fusion gave any calibrated preset a slot in a calibrated-only ranking, so with one pick it
+  was a guaranteed #1 whatever the sound. Switching back and forth did NOT count extra (only a settled pick teaches;
+  the guest's files: each take taught one instrument). Now `instruments.calibrated_boosts`: sound-match rank +
+  a boost only where the take is close to the user's own examples (fixed scale `calib_scale.json`, T0 30 / T1 22;
+  picks count half). Leave-one-out on the owner's 49 calibrations: truth uncalibrated, top-3 0/49 (old) → 4/49 (sound
+  match alone 7/49); truth calibrated, top-3 38% → 29% (alone 10%). The guest's later takes were 40–70 away from
+  their own examples: no boosts. Learning is "latest choice wins" (`learn_settled` / `unlearn`).
+- **"Other" button:** "Other instrument…" at the end of every line's sound list / key O: all 114 presets by category
+  with search (`/api/layer_instrument`, `which` = `gm:<preset>`; browsed ones stay in the list; teaches once settled).
+- **Plain recording:** Audio mode (key A): the take cut to its bars on the beat grid, a sample
+  (`render-poc/samples/rec/<take>.wav`, `s("rec_<take>").slow(bars)`, loaded on the render pages by `ensure_rec`).
+- **Mouse editing:** drag notes (move / right end = length / draw on empty space), paint / erase in the beat grid.
+- **"Adjust buttons don't do much":** bigger steps, sample-capable code edits (`bench_quick.py`,
+  `bench_results/quick_2026-10-06.txt`), greyed-out impossible words (`adjust.can`), and the refit top-up
+  (`wordcheck.py`: a refit that undid its word gets the code edit on top; `bench_results/words_refit_2026-10-06b.txt`).
+- **Tested:** scratch Lab on 8779 (`t_e2e.py`: 21 server checks, incl. learning order, Other, Audio render = the clip
+  at correlation 1.0, song and MIDI with an Audio layer; a refit with top-up surviving a note edit), Playwright with
+  route mocks (`ui_mock2.mjs`: picker, search, drag edits, beat painting, Audio layer, greyed words) and with the
+  fake mic (`ui_e2e3.mjs`), all in the session scratchpad. Developed in a detached worktree so the owner's running
+  Lab (which serves its HTML from disk) never saw half-done pages.
+- **Next:** the owner listens to the words again (especially resonance, echo, scoop: no reliable measure) and tries
+  a new guest; softer attack / longer notes / cleaner are still weak by the measures. The part 8 list below stands
+  (D16 A/B decision first).
+
+## Session 3, part 8 (2026-10-06 night, owner away): the owner's approved ideas built; D16 trained
 - **Start with** the Lab's Ideas tab: the owner approved most ideas (notes quoted in the tab). Built this part:
   - **Studio profiles** (`?p=`; `pdir()`, `CTX` thread-local in server.py, `analysis.CTX.cal`): "me" = the owner's
     Lab data, "guest" = `lab/profiles/guest/`, wiped whenever a new guest starts. Per profile: voice.json, drum

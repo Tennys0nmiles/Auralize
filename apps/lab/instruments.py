@@ -161,3 +161,33 @@ def rank_calibrated(take_units, calibs, candidates):
             dn = min(d[i] for i, nm in enumerate(names) if nm == n)
             out.setdefault(n, []).append(dn)
     return sorted((float(np.mean(v)), n) for n, v in out.items())
+
+
+_SCALE = None
+PICK_WEIGHT = 0.5   # an example learned from a pick counts half an explicit imitation (picks are unsure: "I switched back and forth")
+
+
+def calibrated_boosts(take_units, calibs, candidates):
+    """How strongly this user's own examples vouch for each calibrated candidate: {preset: (boost 0..1, distance)}.
+    Distance = mean over the take's notes of the nearest example note, on a FIXED feature scale (calib_scale.json), so it
+    means the same however many presets are calibrated. Boost 1 at distance <= T1, 0 at >= T0 (an ordinary "some other
+    sound" distance), linear between; examples learned from picks count PICK_WEIGHT.
+    Replaces rank fusion (owner's guest test, 2026-10-06: one pick of Tremolo strings put it first for every take after,
+    whatever the sound, because a calibrated preset got the top slot of a one-entry ranking)."""
+    global _SCALE
+    if _SCALE is None: _SCALE = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'calib_scale.json')))
+    mu, sd, T0, T1 = np.array(_SCALE['mu']), np.array(_SCALE['sd']), _SCALE['T0'], _SCALE['T1']
+    q = [(f - mu) / sd for f in (_feat(u) for u in take_units) if f is not None]
+    out = {}
+    if not q: return out
+    for n, c in calibs.items():
+        if n not in candidates: continue
+        best = None
+        for picks in (False, True):
+            R_ = [(f - mu) / sd for f in (_feat(u) for u in (c.get('units') or []) if bool(u and u.get('from_pick')) == picks) if f is not None]
+            if not R_: continue
+            R_ = np.array(R_); d = float(np.mean([np.abs(R_ - f).sum(1).min() for f in q]))
+            b = float(np.clip((T0 - d) / (T0 - T1), 0, 1)) * (PICK_WEIGHT if picks else 1.0)
+            if best is None or b > best[0] or (b == best[0] and d < best[1]): best = (b, d)
+        if best: out[n] = best
+    return out

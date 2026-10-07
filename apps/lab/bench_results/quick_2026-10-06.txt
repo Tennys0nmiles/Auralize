@@ -1,0 +1,34 @@
+Quick (code-edit) adjust words, one step each, on four layer codes (apps/lab/bench_quick.py, 2026-10-06, after the
+owner's guest test). Change in the word's audio measure, + = the asked way; % for brightness/warmth/punch/buzz
+(spectral centroid, onset peak, rolloff), else dB (held level, high-frequency share, tail) or cents (vibrato, pitch
+motion). — = the word can't change this sound (greyed out in the Studio). Before this change brighter, punchier, more
+resonant and buzzier did nothing on instruments, and warmer made strings brighter. Tail (reverb/echo) starts from
+silence, so its dB are large; resonance has no reliable measure (listen).
+
+word                     tremolo strings             piano  synth (my sound)             drums
+brighter                          +14.0%            +29.9%            +22.5%           +238.0%
+darker                            +26.2%            +37.0%            +36.9%            +68.4%
+warmer                            +17.8%            +30.1%            +45.5%            +67.2%
+colder / thinner                  +10.9%            +25.3%            +12.0%           +123.4%
+punchier                          +41.0%            +43.0%            +65.5%             -5.7%
+softer attack                     -58.2%            +41.9%            +11.1%            +19.6%
+longer notes                        +2.5              -0.1              -0.6              -0.0
+shorter / plucky                   +11.6             +11.5              +4.1              +1.2
+more resonant / wah                 +0.5              +0.5              +0.5              -0.2
+less resonant                          —                 —              +0.9                 —
+grittier / crunchy                  +2.9              +1.6              +2.3              +1.3
+cleaner                                —                 —                 —                 —
+buzzier                           +11.3%            +10.5%            +54.8%             +0.0%
+smoother                           -0.0%            +28.9%            +83.9%            +20.0%
+more vibrato                       +21.6             +20.4             +24.6             +21.8
+steadier                               —                 —              +0.4                 —
+more reverb                        +77.8             +72.7             +90.7             +25.5
+drier                                  —                 —                 —             +10.3
+more echo                          +82.7             +78.7             +93.6             +32.5
+less echo                              —                 —                 —                 —
+more scoop                          +4.4              +8.3              +0.4              -9.4
+less scoop                             —                 —              +0.1                 —
+more breath                            —                 —              +0.0                 —
+less breath                            —                 —                 —                 —
+more glide                             —                 —              +0.7                 —
+no glide                               —                 —                 —                 —
