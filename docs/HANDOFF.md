@@ -15,7 +15,14 @@
   Real other voices will tell more: the guest's takes record `boosts` with their source.
 - **Tested:** scratch Lab on 8779, `t_base.py` (15 checks: baseline boost and label for a guest, full own boost for the
   owner, a guest pick overriding and stepping aside, the owner's files untouched by guest learning and reset) and
-  `t_e2e.py` again (21 checks), in the session scratchpad.
+  `t_e2e.py` again (21 checks); both now in `apps/lab/tests/` (`calib_baseline_e2e.py`, `studio_e2e.py`).
+- **State at handoff (2026-10-08):** everything is committed and pushed; the main checkout is at origin/main. The
+  data drive was ejected on 2026-10-07 02:59 (by the owner's account, a clean unmount) and the Lab stopped at the same
+  moment: plug the drive in and run `bash apps/lab/restart.sh`. The Lab then runs all of parts 9 and 10 for the first time (the owner has not
+  yet heard the stronger adjust words, Audio mode, the Other picker or the baseline in the live Studio).
+- **Open:** the owner tries the Studio as a new guest (Ideas to-do `t-studio-guest2`); the D16 A/B decision (idea
+  `d16-switch`); the baseline on a real other voice (needs that person's Calibrate-style imitations: a guest Calibrate
+  option does not exist yet); the weak adjust words (softer attack, longer notes, cleaner); part 8's list below.
 
 ## Session 3, part 9 (2026-10-06 late): the owner's guest-test feedback. Read this first
 The owner tried the Studio as a guest. Their notes and what changed (INTERFACE §8e, TECHNICAL 8.7 and "Adjusting"):
@@ -38,7 +45,7 @@ The owner tried the Studio as a guest. Their notes and what changed (INTERFACE �
 - **Tested:** scratch Lab on 8779 (`t_e2e.py`: 21 server checks, incl. learning order, Other, Audio render = the clip
   at correlation 1.0, song and MIDI with an Audio layer; a refit with top-up surviving a note edit), Playwright with
   route mocks (`ui_mock2.mjs`: picker, search, drag edits, beat painting, Audio layer, greyed words) and with the
-  fake mic (`ui_e2e3.mjs`), all in the session scratchpad. Developed in a detached worktree so the owner's running
+  fake mic (`ui_e2e3.mjs`); now in `apps/lab/tests/` as `studio_e2e.py`, `ui_mock.mjs`, `ui_fakemic.mjs`. Developed in a detached worktree so the owner's running
   Lab (which serves its HTML from disk) never saw half-done pages.
 - **Next:** the owner listens to the words again (especially resonance, echo, scoop: no reliable measure) and tries
   a new guest; softer attack / longer notes / cleaner are still weak by the measures. The part 8 list below stands
@@ -472,7 +479,7 @@ Owner stopped for the night mid-session. Everything below is committed; big file
    - prune structures;
    - start the LM earlier;
    - optionally a pod for batch runs.
-8. **Then Step C** (unit-based instrument matching, SESSION3_PROMPT.md §4).
+8. **Then Step C** (unit-based instrument matching, archive/SESSION3_PROMPT.md §4).
 9. **Loose ends:**
    - the AVP Fixed-subset classification;
    - the f0 timing table;
@@ -529,7 +536,7 @@ Owner stopped for the night mid-session. Everything below is committed; big file
 
 ## Session 1 handoff (2026-10-05)
 
-The brief is [NEXT_SESSION_PROMPT.md](NEXT_SESSION_PROMPT.md). Its "ask me questions first" step is
+The brief is [archive/SESSION1_PROMPT.md](archive/SESSION1_PROMPT.md). Its "ask me questions first" step is
 **done**: the answers are below, so don't ask them again.
 
 ## Owner's answers (decided 2026-10-05)
