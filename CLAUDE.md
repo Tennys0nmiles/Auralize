@@ -4,12 +4,14 @@ Make a noise into the mic → Strudel code. **Replicate** fits a synth sound to 
 notes / beat on instrument presets. The product prototype is the Studio; the Lab is the owner's test and feedback bench.
 
 ## Start here
-1. **The data drive must be mounted at `/mnt/data`** (USB SSD; `/etc/fstab` entry with `nofail`). It holds the venv
-   (`/mnt/data/Auralize/venv`), the owner's Lab data (`/mnt/data/Auralize/lab`), the renderer (`ext/render-poc`),
-   models, Node 22 (`ext/node22`) and the Playwright browsers (`ext/pw-browsers`). If `ls /mnt/data/Auralize` fails,
-   ask the owner to plug it in: nothing runs without it.
+1. **The data folder `data/`** (gitignored) holds the venv, the Lab's data (`data/lab`), the renderer
+   (`data/ext/render-poc`), models, Node 22 (`data/ext/node22`) and the Playwright browsers (`data/ext/pw-browsers`);
+   nothing runs without it (`apps/lab/home.py`; `AURALIZE_HOME` overrides). **On the owner's laptop** it is a link to
+   the USB SSD, `/mnt/data/Auralize` (`/etc/fstab` entry with `nofail`): if `ls data/` fails, ask the owner to plug the
+   drive in, and never run setup there. **On any other machine, if `data/` is missing, follow `SETUP.md`**
+   (`bash setup/setup.sh`: unpacks `setup/assets.tar.xz`, downloads the rest, ends with a check).
 2. `docs/HANDOFF.md` from the top (newest part first): what was built, measured and left open.
-3. The Lab's **Ideas tab** (http://127.0.0.1:8770, data `/mnt/data/Auralize/lab/ideas.json`, seeded from
+3. The Lab's **Ideas tab** (http://127.0.0.1:8770, data `data/lab/ideas.json`, seeded from
    `apps/lab/ideas_seed.py`): the owner's approve / reject decisions and notes, and the shared to-do list. Read the
    owner's notes before building anything.
 4. As needed: `docs/TECHNICAL.md` (how each part works), `docs/INTERFACE.md` (Studio design and the owner's notes),
@@ -19,7 +21,8 @@ notes / beat on instrument presets. The product prototype is the Studio; the Lab
 - `apps/lab/server.py` (Lab + Studio server), `studio.html` (Studio), `index.html` (Lab), `analysis.py`,
   `instruments.py` (instrument matching, calibration), `adjust.py` (the adjust words), `ideas_seed.py`.
 - The owner's Lab: **http://127.0.0.1:8770**, Studio at `/studio`. Start with `bash apps/lab/restart.sh` (runs capped).
-- Owner feedback: `/mnt/data/Auralize/lab/feedback.jsonl`, `takes/*.json`, `calib/`, `profiles/guest/`.
+- Owner feedback: `data/lab/feedback.jsonl`, `takes/*.json`, `calib/`, `profiles/guest/`.
+- Setup for a new machine: `SETUP.md`, `setup/` (`setup.sh`, the asset bundle and `make_assets.sh` to refresh it).
 - Tests: `apps/lab/tests/` (README there). Benchmarks: `apps/lab/bench_*.py`, results in `apps/lab/bench_results/`.
 
 ## Rules
@@ -27,7 +30,7 @@ notes / beat on instrument presets. The product prototype is the Studio; the Lab
   while it runs, develop in a detached `git worktree` and test on a scratch Lab on :8779 (`apps/lab/tests/README.md`).
   Fast-forward the main checkout only when the Lab is restarted or not running. Front-end changes can be tested
   against simulated endpoints (`apps/lab/tests/ui_mock.mjs`) with no server at all.
-- **Never touch the owner's data** (`/mnt/data/Auralize/lab`) from tests: scratch Labs use `AURALIZE_LAB=<dir>`.
+- **Never touch the owner's data** (`data/lab`) from tests: scratch Labs use `AURALIZE_LAB=<dir>`.
 - **Memory:** a 16 GB laptop. One heavy job at a time, always through `scripts/capped.sh` (`MEM=2G` etc.); it refuses
   to start when memory is short. Uncapped jobs crashed the desktop session twice.
 - **Kill by exact PID** (`ps -eo pid,args | grep "[s]erver.py 8779"`); never `pkill -f`, which can match and kill

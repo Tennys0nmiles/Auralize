@@ -18,4 +18,6 @@ else
   "$V/bin/pip" install -q torch==2.14.1 torchaudio==2.11.0
 fi
 "$V/bin/pip" install -q -r "$REPO/setup/requirements-some.txt"
-echo '{"wav": "/dev/null"}' | timeout 120 "$V/bin/python" "$H/ext/render-poc/some_worker.py" | head -1
+out=$(echo "{\"wav\": \"$REPO/apps/lab/tests/fakemic/line.wav\"}" | timeout 300 "$V/bin/python" "$H/ext/render-poc/some_worker.py" 2>/dev/null | tail -1)
+case "$out" in *'"notes"'*) echo "the singing model works: $(echo "$out" | cut -c1-70)...";;
+  *) echo "setup_some.sh: the singing model gave no notes: $out" >&2; exit 1;; esac

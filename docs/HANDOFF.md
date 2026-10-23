@@ -1,5 +1,33 @@
 # Session handoff
 
+## Session 4 (2026-10-23): setting up on a new machine. Read this first
+- **Owner:** "could you highly compress things needed and put them in repo ... jsut needs to be able to clone and give
+  repo to claude and have claude figure out how the setup works".
+- **Built:** `SETUP.md` and `setup/`. `setup/assets.tar.xz` (3.5 MB, `make_assets.sh` rebuilds it byte-identically)
+  carries what exists nowhere else: the D16 note model, the presets' fingerprints, the owner's voice profile, the
+  owner's 49 Calibrate imitations as numbers (no audio, picks left out) and the built renderer. `setup/setup.sh`
+  downloads the rest (soundfonts and the uzu drum kit, both checked to be byte-identical to the owner's; Node 22;
+  `npm ci`; headless Chromium; Python packages pinned from the owner's venvs; the singing model at a pinned commit)
+  and ends with `apps/lab/tests/setup_check.py` on a scratch Lab.
+- **No more `/mnt/data` in the running code:** everything is under `data/` (`apps/lab/home.py`; `AURALIZE_HOME`
+  overrides). On the owner's laptop `data` is a link to `/mnt/data/Auralize`. The renderer finds its data from its own
+  folder (`<data>/ext/render-poc`). `scripts/capped.sh` runs uncapped, with a warning, where there is no `systemd-run`.
+- **Shipped baseline:** `server.base_calibrations()` now also reads `data/baseline/calib/` (`AURALIZE_BASELINE`; empty
+  turns it off, as the tests' scratch Labs do). On a new machine it is every profile's baseline, "me" included. The
+  owner's laptop has no `data/baseline`, so nothing changes there.
+- **Drift fixed:** the SSD's renderer had two files never copied back to the repo (`match.py`: voice-domain hub
+  correction, `eval_vocalsketch.py`); the repo now has them. The owner's Lab still runs the SSD copy, whose paths are
+  the old hard-coded ones (still correct there).
+- **Tested:** a fresh clone on the SSD (`/mnt/data/aurtest`, removed after), `setup.sh` in an empty environment: all
+  7 steps, then `setup_check.py` ALL PASS (114 instruments; a Perform line rendered on the soundfonts; the shipped
+  baseline covering 49 instruments; a beat on the drum kit; a Replicate, 41 s; notes by SOME), 4.8 GB, git clean.
+  On the owner's layout (`data` -> the SSD), from a worktree: `studio_e2e.py` 21/21, `calib_baseline_e2e.py` 15/15,
+  `setup_check.py` all pass (baseline skipped: not unpacked there).
+- **The owner's laptop:** `~/projects/Auralize/data` -> `/mnt/data/Auralize` exists. The main checkout was left at
+  af39125 because the Lab was running: at the next restart `git pull --ff-only` first, then `bash apps/lab/restart.sh`.
+- **Open:** making the owner's `ext/render-poc` a link to the repo's `spikes/render-poc` (as on a new machine) at a
+  Lab restart, so they can't drift again; the open items of part 10 below.
+
 ## Session 3, part 10 (2026-10-07): the owner's calibrations as everyone's baseline. Read this first
 - **Owner:** "my impression recording calibrations ... should be the baseline across all accounts so that there isnt no
   impression of the instruments. the individualization still overrides that".

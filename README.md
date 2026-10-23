@@ -24,6 +24,7 @@ modest laptop, and needs no AI subscription.
 > - **Lab** (`http://127.0.0.1:8770`): the testing and labelling tool: each stage on its own (melody, rhythm,
 >   Replicate, instruments), ratings and answer keys, a review queue, the Ideas / to-do tab and a Progress tab.
 >
+> **On a new machine, set it up first: [SETUP.md](SETUP.md)** (`bash setup/setup.sh`).
 > Start the Lab with `apps/lab/restart.sh` (port 8770, inside a 4 GB memory cap). Read
 > [docs/TECHNICAL.md](docs/TECHNICAL.md) (how each part works), [docs/INTERFACE.md](docs/INTERFACE.md) (the
 > product interface and what the Studio does) and [docs/HANDOFF.md](docs/HANDOFF.md) (latest state, top section

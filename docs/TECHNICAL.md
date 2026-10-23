@@ -3,8 +3,9 @@
 _2026-10-06 (updated the same day: speed-ups, adjust words, loops and song). How each part works, at the level of methods. For the plain-language version, see [HOW_IT_WORKS.md](HOW_IT_WORKS.md);
 for measured results, see [HANDOFF.md](HANDOFF.md), [DECISIONS.md](DECISIONS.md) and [research/](research/)._
 
-Code locations: the engine and analysis library are in `/mnt/data/Auralize/ext/render-poc/` (copied to `spikes/render-poc/`),
-and the Lab and Studio in `apps/lab/`.
+Code locations: the engine and analysis library are in `spikes/render-poc/` (it runs as `data/ext/render-poc/`: on the owner's
+laptop a copy on the SSD, `/mnt/data/Auralize/ext/render-poc/`; on a new machine a link to the repo's, SETUP.md), and the Lab
+and Studio in `apps/lab/`. Data and tools live in `data/` (`apps/lab/home.py`).
 
 ---
 
@@ -674,8 +675,10 @@ it). Its code is `s("rec_<take>").slow(bars)`; the code-edit words (reverb, echo
 - **"me"** is the owner's Lab data. **"guest"** lives in `lab/profiles/guest/` and is wiped when a new guest starts.
 - **Per profile:** voice references and timing (`voice.json`), drum examples, instrument calibrations, favorites,
   songs, and the Studio settings (headphones, set-up done). The owner's Calibrate imitations are also every other
-  profile's instrument-matching baseline (8.7), read-only: a guest's picks are written to the guest's own `calib/`. Takes are shared files tagged with their profile; the
-  Lab's History hides guests' takes.
+  profile's instrument-matching baseline (8.7), read-only: a guest's picks are written to the guest's own `calib/`.
+  A copy ships with the repo (`setup/assets.tar.xz` -> `data/baseline/calib/`, `AURALIZE_BASELINE`), so on a new machine
+  it is the baseline of every profile, "me" included; the live `calib/` of whoever runs that Lab overrides it per
+  instrument for the other profiles. Takes are shared files tagged with their profile; the Lab's History hides guests' takes.
 - **Per request:** a thread-local profile id, and the drum-example file the classifier reads.
 
 **No headphones:** the loop and the in-take click stay silent while recording, so the mic hears only the voice. An
