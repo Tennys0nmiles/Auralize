@@ -73,7 +73,7 @@ def register_pos(m0, profile=None):
     return None if m0 is None else float(np.clip((m0 - lo) / max(1, hi - lo), -0.5, 1.5))
 
 
-def rank_unit(vu, profile=None, octave_pen=0.15, hub=0.5, reg=0.6, melodic=True):
+def rank_unit(vu, profile=None, octave_pen=0.15, hub=0.5, reg=0.6, melodic=True, vref=None):
     """vu: voice unit features (units.unit_features). Returns [(score, preset, pitch, octave_shift)] best first.
     hub: penalty weight for presets that are close to everything; reg: register prior (low part of the user's range ->
     bass/brass/strings/organ, high part -> pipe/chromatic perc/lead/reed); melodic: drop sound-fx/synth-fx/percussive."""
@@ -100,7 +100,11 @@ def rank_unit(vu, profile=None, octave_pen=0.15, hub=0.5, reg=0.6, melodic=True)
             if melodic and m0 is not None and fam in MELODIC_EXCLUDE: continue
             pu = _vec(u)
             d = sum(W[f] * abs(v[f] - pu[f]) / SPREAD[f] for f in FEATS) + pen
-            d += hub * (CENT_MEAN - CENT.get((nm, m), CENT_MEAN)) / max(1e-6, CENT_MEAN) * 3
+            if vref is None:
+                d += hub * (CENT_MEAN - CENT.get((nm, m), CENT_MEAN)) / max(1e-6, CENT_MEAN) * 3
+            else:  # voice-domain: presets close to every voice unit get pushed down
+                vm = float(np.mean(list(vref.values())))
+                d += hub * (vm - vref.get((nm, m), vm))
             if rp is not None:
                 if rp < 0.33 and fam in LOW_FAM: d -= reg
                 if rp > 0.66 and fam in HIGH_FAM: d -= reg
@@ -112,7 +116,9 @@ def rank_unit(vu, profile=None, octave_pen=0.15, hub=0.5, reg=0.6, melodic=True)
 _KEYS = sorted(EMB); _M = np.array([EMB[k] for k in _KEYS]); _HUBE = dict(zip(_KEYS, (_M @ _M.T).mean(1)))
 
 
-def rank_embed(e, m0=None, hub=1.0, melodic=True):
+def rank_embed(e, m0=None, hub=1.0, melodic=True, hubref=None):
+    """hubref: {preset_unit_key: mean similarity to a reference set of VOICE clips} (voice-domain hub correction)."""
+    href = hubref or _HUBE; hmean = float(np.mean(list(href.values())))
     out = []
     for nm in NAMES:
         if melodic and m0 is not None and P[nm]['family'] in MELODIC_EXCLUDE: continue
@@ -121,7 +127,7 @@ def rank_embed(e, m0=None, hub=1.0, melodic=True):
             if not P[nm]['units'].get(str(m), {}).get('sounds'): continue
             if m0 is not None and abs(m - (m0 + 12 * round((m - m0) / 12))) > 6: continue
             key = f'{nm}_{m}'
-            if key in EMB: sims.append(float(e @ EMB[key]) - hub * (_HUBE[key] - float(np.mean(list(_HUBE.values())))))
+            if key in EMB: sims.append(float(e @ EMB[key]) - hub * (href.get(key, hmean) - hmean))
         if sims: out.append((-max(sims), nm))
     return sorted(out)
 
@@ -179,3 +185,20 @@ def take_units(x48, S, sr=48000):
     D = np.abs(V[:, None, :] - V[None, :, :]).sum(-1)
     k = int(np.argmin(D.sum(1)))
     return units[k], units, float(D[k].mean()) if len(units) > 1 else 0.0
+
+
+def unit_vref(voice_units):
+    """Mean normalised distance from each preset unit to a set of voice units (for rank_unit(vref=...))."""
+    out = {}
+    V = [_vec(u) for u in voice_units]
+    for nm in NAMES:
+        for k, u in P[nm]['units'].items():
+            if not u.get('sounds'): continue
+            pu = _vec(u)
+            out[(nm, int(k))] = float(np.mean([sum(W[f] * abs(v[f] - pu[f]) / SPREAD[f] for f in FEATS) for v in V]))
+    return out
+
+
+def embed_hubref(voice_embs):
+    M_ = np.array(voice_embs)
+    return {k: float(np.mean(M_ @ EMB[k])) for k in EMB}

@@ -7,7 +7,8 @@ are imported from replicate_lines.py renders; the condition (with/without profil
 Env: AURALIZE_LAB (data dir), LAB_URL (default http://127.0.0.1:8770)."""
 import json, os, random, shutil, sys, time, urllib.request
 import numpy as np, soundfile as sf
-LAB = os.environ.get('AURALIZE_LAB', '/mnt/data/Auralize/lab')
+from home import HOME
+LAB = os.environ.get('AURALIZE_LAB', f'{HOME}/lab')
 URL = os.environ.get('LAB_URL', 'http://127.0.0.1:8770')
 
 

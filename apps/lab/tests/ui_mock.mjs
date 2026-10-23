@@ -1,8 +1,10 @@
 // Studio front end against simulated endpoints (no server needed): Other instrument picker, mouse editing, Audio
 // mode, greyed-out words. 21 checks.
-//   PLAYWRIGHT_BROWSERS_PATH=/mnt/data/Auralize/ext/pw-browsers /mnt/data/Auralize/ext/node22/bin/node apps/lab/tests/ui_mock.mjs \
+//   PLAYWRIGHT_BROWSERS_PATH=data/ext/pw-browsers data/ext/node22/bin/node apps/lab/tests/ui_mock.mjs \
 //     apps/lab/studio.html apps/lab/tests/fakemic/line.wav apps/lab/tests/fakemic/line.wav /tmp/shot
-import { chromium } from '/mnt/data/Auralize/ext/render-poc/node_modules/playwright/index.mjs';
+import path from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url';
+const H = process.env.AURALIZE_HOME || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../data');   // home.py
+const { chromium } = await import(pathToFileURL(path.join(H, 'ext/render-poc/node_modules/playwright/index.mjs')).href);
 import fs from 'node:fs';
 const [html, wav, mic, shot] = [fs.readFileSync(process.argv[2]), fs.readFileSync(process.argv[3]), process.argv[4], process.argv[5]];
 const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${mic}`, '--autoplay-policy=no-user-gesture-required'] });

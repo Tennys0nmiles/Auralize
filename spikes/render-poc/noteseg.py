@@ -9,7 +9,8 @@ import os
 import numpy as np
 
 SR, HOP, BINS, BPO, FMIN = 16000, 160, 168, 24, 46.25
-MODEL = os.environ.get('NOTESEG_ONNX', '/mnt/data/Auralize/models/noteseg/noteseg.onnx')
+HOME = os.environ.get('AURALIZE_HOME') or os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))   # this folder is <AURALIZE_HOME>/ext/render-poc
+MODEL = os.environ.get('NOTESEG_ONNX', os.path.join(HOME, 'models/noteseg/noteseg.onnx'))
 _SESS = {}
 
 

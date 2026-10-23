@@ -63,7 +63,7 @@ def some_segments(xw, sr=48000):
     held-out tempo-mode step+pitch F 0.699 -> 0.702 (tuning set 0.757 -> 0.775)."""
     global _SOME
     import subprocess, tempfile, json as _json, soundfile as _sf
-    py = os.environ.get('SOME_PY', '/mnt/data/Auralize/venv-some/bin/python')
+    py = os.environ.get('SOME_PY', os.path.join(F.HOME, 'venv-some/bin/python'))
     if os.environ.get('USE_SOME', '1') != '1' or not os.path.exists(py):
         return None
     if _SOME is None or _SOME.poll() is not None:

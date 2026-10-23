@@ -1,6 +1,6 @@
 """Ideas / recommendations for the owner to approve or reject, and the shared to-do list (Lab "Ideas" tab).
 
-Seeded into /mnt/data/Auralize/lab/ideas.json: new items here are merged in by id, and the owner's decisions, notes
+Seeded into <AURALIZE_HOME>/lab/ideas.json: new items here are merged in by id, and the owner's decisions, notes
 and ticks are never overwritten. Add ideas by appending with a new id.
 """
 

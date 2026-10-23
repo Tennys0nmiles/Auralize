@@ -10,7 +10,8 @@ from scipy.signal import lfilter, resample_poly
 from scipy.linalg import solve_toeplitz
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-EXT = os.environ.get('AURALIZE_EXT', '/mnt/data/Auralize/ext')
+HOME = os.environ.get('AURALIZE_HOME') or os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))   # this folder is <AURALIZE_HOME>/ext/render-poc
+EXT = os.environ.get('AURALIZE_EXT', os.path.join(HOME, 'ext'))
 
 
 # ---------------------------------------------------------------- server client

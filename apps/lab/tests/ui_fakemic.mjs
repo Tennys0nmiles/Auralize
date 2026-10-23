@@ -1,8 +1,10 @@
 // The real Studio on a scratch Lab (:8779, profile "me") with a fake microphone: a Line, the Other picker, an Audio
 // layer; prints what happened and any page errors, saves screenshots.
-//   PLAYWRIGHT_BROWSERS_PATH=/mnt/data/Auralize/ext/pw-browsers /mnt/data/Auralize/ext/node22/bin/node apps/lab/tests/ui_fakemic.mjs \
+//   PLAYWRIGHT_BROWSERS_PATH=data/ext/pw-browsers data/ext/node22/bin/node apps/lab/tests/ui_fakemic.mjs \
 //     apps/lab/tests/fakemic/line.wav /tmp/shot
-import { chromium } from '/mnt/data/Auralize/ext/render-poc/node_modules/playwright/index.mjs';
+import path from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url';
+const H = process.env.AURALIZE_HOME || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../data');   // home.py
+const { chromium } = await import(pathToFileURL(path.join(H, 'ext/render-poc/node_modules/playwright/index.mjs')).href);
 const [file, out] = [process.argv[2], process.argv[3]];
 const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${file}`, '--autoplay-policy=no-user-gesture-required'] });
 const p = await b.newPage({ viewport: { width: 1280, height: 1000 } });

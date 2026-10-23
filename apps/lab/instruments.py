@@ -9,8 +9,9 @@ acoustic instrument directly: family top-1 only 0.18).
 """
 import json, os, time
 import numpy as np
+from home import HOME
 
-UNITS = '/mnt/data/Auralize/units/presets.json'
+UNITS = f'{HOME}/units/presets.json'
 CATEGORIES = [  # user-facing category -> GM families
     ('Keys & piano', ['piano', 'organ']), ('Mallets & bells', ['chromatic perc']), ('Guitar', ['guitar']), ('Bass', ['bass']),
     ('Strings', ['strings']), ('Choir & ensemble', ['ensemble']), ('Brass', ['brass']), ('Woodwind', ['reed', 'pipe']),

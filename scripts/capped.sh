@@ -5,6 +5,9 @@
 # Refuses to start unless free memory covers the cap plus a 1.5 GB margin. Exceeding the cap kills only this job.
 set -e
 MEM="${MEM:-3G}"
+if ! command -v systemd-run >/dev/null || [ ! -r /proc/meminfo ]; then   # not Linux with systemd (e.g. macOS)
+  echo "capped.sh: no systemd-run here: running WITHOUT a memory cap" >&2; exec "$@"
+fi
 need_mb=$(( $(numfmt --from=iec "$MEM") / 1048576 + 1536 ))
 avail_mb=$(awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo)
 if [ "$avail_mb" -lt "$need_mb" ]; then

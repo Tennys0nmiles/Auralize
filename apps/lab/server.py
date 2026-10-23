@@ -2,7 +2,7 @@
   python3 apps/lab/server.py [port=8770]   ->  http://127.0.0.1:8770
 Melody: record -> transcribed notes shown as a piano roll and played on a plain piano / plain synth (no effects).
 Rhythm: record -> hits on a grid, played on a plain drum kit; click a hit to correct its drum (learned from).
-All takes, results and feedback are saved under /mnt/data/Auralize/lab/ (feedback.jsonl). Binds to 127.0.0.1 only.
+All takes, results and feedback are saved under <AURALIZE_HOME>/lab/ (feedback.jsonl; home.py). Binds to 127.0.0.1 only.
 """
 import io, json, os, re, sys, threading, time, traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -11,14 +11,18 @@ import numpy as np, soundfile as sf
 from scipy.signal import resample_poly
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE); sys.path.insert(0, '/mnt/data/Auralize/ext/render-poc')
+sys.path.insert(0, HERE)
+from home import HOME           # noqa: E402
+sys.path.insert(0, f'{HOME}/ext/render-poc')
 import analysis as A          # noqa: E402
 import instruments as I       # noqa: E402
 import adjust as ADJ          # noqa: E402
 import fastfit as F           # noqa: E402
 
-LAB = os.environ.get('AURALIZE_LAB', '/mnt/data/Auralize/lab')
-PROFILE = os.environ.get('AURALIZE_PROFILE', '/mnt/data/Auralize/recordings/owner-20261005-0608/profile.json')
+LAB = os.environ.get('AURALIZE_LAB', f'{HOME}/lab')
+# the shipped instrument-matching baseline (base_calibrations), <dir>/calib/*.json like a Lab's; '' turns it off (tests)
+BASELINE = os.environ.get('AURALIZE_BASELINE', f'{HOME}/baseline')
+PROFILE = os.environ.get('AURALIZE_PROFILE', f'{HOME}/recordings/owner-20261005-0608/profile.json')
 os.makedirs(f'{LAB}/takes', exist_ok=True); os.makedirs(f'{LAB}/renders', exist_ok=True)
 SAFE = re.compile(r'^[A-Za-z0-9_.-]{1,120}$')
 LOCK = threading.Lock()
@@ -116,7 +120,7 @@ def renderer():
 
 # ---- Audio layers (Studio): a plain recording, cut to its bars on the beat grid and played as a sample (s("rec_...")).
 # The clips live where the render pages can load them (browser-renderer serves render-poc/ at http://localhost:7357/).
-REC_DIR = '/mnt/data/Auralize/ext/render-poc/samples/rec'
+REC_DIR = f'{HOME}/ext/render-poc/samples/rec'
 REC_RE = re.compile(r'\brec_(\d{8}_\d{6}_audio)\b')
 
 
@@ -301,13 +305,15 @@ def voice_range():
 
 
 def base_calibrations():
-    """The owner's Calibrate imitations (not their picks), the instrument-matching baseline of every other profile;
-    the owner's own profile already has them as its own."""
-    if pid() == 'me': return {}
-    out = {}
-    for n, c in I.load_calibrations(LAB).items():
+    """The instrument-matching baseline: the owner's Calibrate imitations (not their picks). The copy shipped with the
+    repo (BASELINE, from setup/assets) for every profile, and for other profiles the live calibrations of whoever runs
+    this Lab on top (on the owner's laptop: the owner's own). The 'me' profile has its own calibrations as its own."""
+    out = dict(I.load_calibrations(BASELINE)) if BASELINE else {}
+    if pid() != 'me': out.update(I.load_calibrations(LAB))
+    for n, c in list(out.items()):
         us = [u for u in c.get('units') or [] if u and not u.get('from_pick')]
         if us: out[n] = dict(c, units=us)
+        else: del out[n]
     return out
 
 
@@ -913,7 +919,7 @@ class H(BaseHTTPRequestHandler):
         if p == '/api/export_midi':   # Studio: the loop or the whole song as a .mid file (one track per layer)
             import midi_export as MX
             scope = parse_qs(u.query).get('scope', ['loop'])[0]; g = load_song()
-            gm = json.load(open('/mnt/data/Auralize/soundfonts/gm_clean.json'))
+            gm = json.load(open(f'{HOME}/soundfonts/gm_clean.json'))
             if scope == 'song':
                 secs, at = [], 0
                 for sec in g.get('song', []):

@@ -32,18 +32,28 @@ if not os.path.exists(f'{U.UNITS}/vs_emb.npz') or os.environ.get('REEMBED'):
     os.system(f'nice -n 10 /mnt/data/Auralize/venv-emb/bin/python emb.py {lst} {U.UNITS}/vs_emb.npz 4.0 > /dev/null 2>&1')
 E = np.load(f'{U.UNITS}/vs_emb.npz'); EM = {p: e for p, e in zip(E['paths'], E['emb'])}
 S = F.ScoreServer(k=1, sr=24000, nice=10)
-res = []
+# pass 1: voice units for all imitations (also the voice reference set for hub correction)
+VU = {}
 for r, p in zip(rows, paths):
     if not os.path.exists(p) or p not in EM: continue
     y, sr = sf.read(p, always_2d=True); x = y.mean(1); x = resample_poly(x, 48000, sr) if sr != 48000 else x
     try:
-        vu, allu, spread = M.take_units(x, S)
+        VU[p] = M.take_units(x, S)
     except Exception as ex:
-        print('skip', p, ex); continue
+        print('skip', p, ex)
+VREF = M.unit_vref([v[0] for v in VU.values()])
+HREF = M.embed_hubref([EM[p] for p in VU])
+res = []
+for r, p in zip(rows, paths):
+    if p not in VU: continue
+    if not os.path.exists(p) or p not in EM: continue
+    vu, allu, spread = VU[p]
     m0 = vu.get('f0_midi')
-    ranks = {'unit': M.rank_unit(vu), 'embed': M.rank_embed(EM[p], m0), 'rules': M.rank_rules(vu)}
+    ranks = {'unit': M.rank_unit(vu), 'unit_vhub': M.rank_unit(vu, vref=VREF), 'embed': M.rank_embed(EM[p], m0),
+             'embed_vhub': M.rank_embed(EM[p], m0, hubref=HREF), 'rules': M.rank_rules(vu)}
     ranks['unit+embed'] = M.fuse(ranks['unit'], ranks['embed'])
-    ranks['all3'] = M.fuse(ranks['unit'], ranks['embed'], ranks['rules'])
+    ranks['unit+embed_vhub'] = M.fuse(ranks['unit_vhub'], ranks['embed_vhub'])
+    ranks['all3'] = M.fuse(ranks['unit_vhub'], ranks['embed_vhub'], ranks['rules'])
     tgt = TARGET[r['sound_label']]; tfam = {U.family(t) for t in tgt}
     row = dict(label=r['sound_label'], stim=r['stimulus_type'], file=r['filename'])
     for k, rk in ranks.items():
@@ -56,7 +66,7 @@ S.close()
 json.dump(res, open(f'{U.UNITS}/vs_results.json', 'w'), indent=0)
 def summ(sub):
     out = {}
-    for k in ['unit', 'embed', 'rules', 'unit+embed', 'all3']:
+    for k in ['unit', 'unit_vhub', 'embed', 'embed_vhub', 'rules', 'unit+embed', 'unit+embed_vhub', 'all3']:
         out[k] = dict(MRR=round(np.mean([x[k]['rr'] for x in sub]), 3), inst_top3=round(np.mean([x[k]['rank'] <= 3 for x in sub]), 3),
                       fam_top1=round(np.mean([x[k]['fam1'] for x in sub]), 3), fam_top3=round(np.mean([x[k]['fam3'] for x in sub]), 3))
     return out

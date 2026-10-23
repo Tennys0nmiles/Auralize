@@ -3,7 +3,7 @@ them at the baseline weight, the owner counts them as their own, a guest pick ov
 aside, guest learning and reset never touch the owner's calib/. Writes a fake owner calibration into the scratch Lab.
 15 checks.
 Run against a scratch Lab on :8779 (see README.md in this folder), never the owner's data:
-  /mnt/data/Auralize/venv/bin/python apps/lab/tests/calib_baseline_e2e.py <scratch lab dir>
+  data/venv/bin/python apps/lab/tests/calib_baseline_e2e.py <scratch lab dir>
 """
 import json, os, sys, time, urllib.request, hashlib, shutil
 

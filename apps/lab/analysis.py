@@ -9,7 +9,9 @@ import json, os, sys
 import numpy as np
 from scipy.signal import resample_poly
 
-sys.path.insert(0, '/mnt/data/Auralize/ext/render-poc')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from home import HOME  # noqa: E402
+sys.path.insert(0, f'{HOME}/ext/render-poc')
 import replicate_lines as R  # noqa: E402
 
 SR = 48000
@@ -90,7 +92,7 @@ def melody(x, bpm=None, bars=None, countin=True, latency=0.0, params=None):
 import drums as D  # noqa: E402
 CLASSES = D.CLASSES
 SOUND = {'kick': 'bd', 'snare': 'sd', 'hat': 'hh'}
-CAL = os.environ.get('AURALIZE_LAB', '/mnt/data/Auralize/lab') + '/rhythm_examples.jsonl'   # user-corrected hits (learn from corrections, L12)
+CAL = os.environ.get('AURALIZE_LAB', f'{HOME}/lab') + '/rhythm_examples.jsonl'   # user-corrected hits (learn from corrections, L12)
 import threading as _th
 CTX = _th.local()   # per request: the Studio profile's own taught drum sounds (server sets CTX.cal); the Lab uses CAL
 

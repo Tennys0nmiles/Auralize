@@ -7,3 +7,7 @@ dist/
 __pycache__/
 .DS_Store
 !apps/lab/tests/fakemic/*.wav
+# the data folder (apps/lab/home.py, SETUP.md) and what setup links into the renderer
+/data
+spikes/render-poc/samples
+spikes/render-poc/soundfonts

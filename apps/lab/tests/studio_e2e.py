@@ -2,7 +2,7 @@
 settle and the latest choice wins, Other instrument, a favorite un-teaches, Audio layers (exact clip, rendered loop =
 the recording, greyed words, song and MIDI). 21 checks.
 Run against a scratch Lab on :8779 (see README.md in this folder), never the owner's data:
-  /mnt/data/Auralize/venv/bin/python apps/lab/tests/studio_e2e.py <scratch lab dir>
+  data/venv/bin/python apps/lab/tests/studio_e2e.py <scratch lab dir>
 """
 import json, os, sys, urllib.request
 import numpy as np, soundfile as sf
@@ -10,6 +10,8 @@ import numpy as np, soundfile as sf
 B = 'http://127.0.0.1:8779'
 LAB = sys.argv[1]
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fakemic')
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+from home import HOME  # noqa: E402
 
 
 def call(path, body=None, raw=None, p='guest'):
@@ -73,7 +75,7 @@ check('layer on a favorite: stops teaching', calib() == {}, calib())
 # Audio
 D = analyze(f'{FAKE}/line.wav', mode='audio')
 check('audio take: not silent, a sample code', not D.get('silent') and D['code'].endswith(f's("rec_{D["id"].replace("-", "_")}").slow(2)'), D.get('code'))
-clip, sr = sf.read(f'/mnt/data/Auralize/ext/render-poc/samples/rec/{D["id"]}.wav')
+clip, sr = sf.read(f'{HOME}/ext/render-poc/samples/rec/{D["id"]}.wav')
 check('audio clip is exactly 2 bars', abs(len(clip) / sr - 2 * 240 / 90) < 1e-3, len(clip) / sr)
 t = call('/api/track_add', {'id': D['id'], 'which': 'audio', 'auto_octave': True}); LA = t['layer']
 la = next(x for x in t['layers'] if x['id'] == LA)
@@ -94,6 +96,6 @@ g = call('/api/song_render', {})
 check('song renders with an audio layer', g.get('file') and not g.get('error'), g.get('error'))
 m = urllib.request.urlopen(B + '/api/export_midi?scope=loop&p=guest', timeout=60).read()
 check('MIDI export skips the audio layer', m[:4] == b'MThd', len(m))
-try: os.remove(f'/mnt/data/Auralize/ext/render-poc/samples/rec/{D["id"]}.wav')   # shared with the real Lab's renderer
+try: os.remove(f'{HOME}/ext/render-poc/samples/rec/{D["id"]}.wav')   # shared with the real Lab's renderer
 except OSError: pass
 print('ALL PASS' if ok else 'SOME FAILED')

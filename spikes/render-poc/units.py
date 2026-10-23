@@ -12,8 +12,8 @@ import numpy as np, soundfile as sf
 from scipy.signal import resample_poly
 import fastfit as F
 
-UNITS = os.environ.get('UNITS_DIR', '/mnt/data/Auralize/units')
-GM = json.load(open('/mnt/data/Auralize/soundfonts/gm_clean.json'))
+UNITS = os.environ.get('UNITS_DIR', os.path.join(F.HOME, 'units'))
+GM = json.load(open(os.path.join(F.HOME, 'soundfonts/gm_clean.json')))
 PITCHES = [40, 52, 64, 76]          # E2 E3 E4 E5
 NOTE_S, TAIL_S = 1.0, 1.0
 

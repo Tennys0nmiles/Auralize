@@ -2,7 +2,8 @@
 Runs in its own venv (see setup_some.sh). Protocol: one JSON object per line on stdin {"wav": path} ->
 one JSON line on stdout {"notes": [[t0, t1, midi_float], ...]} (times in s from the start of the file) or {"error": ...}."""
 import importlib, json, os, pathlib, sys
-ROOT = os.environ.get('SOME_ROOT', '/mnt/data/Auralize/models/some')
+HOME = os.environ.get('AURALIZE_HOME') or os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))   # this folder is <AURALIZE_HOME>/ext/render-poc
+ROOT = os.environ.get('SOME_ROOT', os.path.join(HOME, 'models/some'))
 sys.path.insert(0, f'{ROOT}/repo'); os.chdir(f'{ROOT}/repo')
 import contextlib, io
 with contextlib.redirect_stdout(io.StringIO()):
