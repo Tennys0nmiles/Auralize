@@ -13,6 +13,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from home import HOME  # noqa: E402
 sys.path.insert(0, f'{HOME}/ext/render-poc')
 import replicate_lines as R  # noqa: E402
+# the default note finder (A, the Studio, Replicate): Auralize's own note model (D16; owner 2026-12-01: "if the other note
+# model [is] much better then change it"). SEG_MODEL=some brings SOME back as the default (and D16 as B).
+os.environ.setdefault('SEG_MODEL', 'nn')
 
 SR = 48000
 NAMES = R.NAMES
@@ -64,8 +67,9 @@ def melody(x, bpm=None, bars=None, countin=True, latency=0.0, params=None):
         os.environ[k] = str(v)
     xw, offset, t0 = window(x, bpm, bars, countin, latency)
     grid = bool(bpm and bars)
-    # A: SOME note boundaries + our pitch + spelling (R.line_events default when SOME is installed)
-    # B: our own onset-first segmentation (the previous default), shown next to A so the owner can compare them on their own voice
+    # A: the default note boundaries (D16, or SOME with SEG_MODEL=some) + our pitch + spelling (R.line_events' default)
+    # B: the other one, shown next to A so the owner can compare them on their own voice (onset-first if it isn't installed)
+    nn = os.environ.get('SEG_MODEL', 'nn') == 'nn'
     segs = R.note_segments(xw, SR) if os.environ.get('LAB_SOME', '1') == '1' else None
     kind, events, vf = R.line_events(xw, SR, bpm if grid else None, bars if grid else None, offset, segments=segs if segs else False)
     notes = [e for e in events if e.get('midi') is not None]
@@ -73,18 +77,19 @@ def melody(x, bpm=None, bars=None, countin=True, latency=0.0, params=None):
     dur = len(xw) / SR - offset
     codes, pat, cps, cycles = melody_code(notes, grid, bpm, bars, dur, porta=float(p.get('porta') or 0), porta_mode=p.get('porta_mode', 'always'))
     clean = lambda ns: [{k: (round(v, 3) if isinstance(v, float) else v) for k, v in e.items()} for e in ns]
-    res = dict(kind='melody', notes=clean(notes), transcriber='SOME segments + Auralize pitch' if segs else 'Auralize onset-first',
-               some_raw=[[round(a - offset, 3), round(b - offset, 3), round(m, 2)] for a, b, m in segs] if segs else None,   # for debugging A
+    res = dict(kind='melody', notes=clean(notes), transcriber=('Auralize note model (D16)' if nn else 'SOME segments') + ' + Auralize pitch' if segs else 'Auralize onset-first',
+               some_raw=[[round(a - offset, 3), round(b - offset, 3), round(m, 2) if m is not None and np.isfinite(m) else None] for a, b, m in segs] if segs else None,   # A's raw boundaries, for debugging (D16 gives no pitch: None)
                tuning=round(tuning, 2), voiced=round(vf, 2), grid=grid, bpm=bpm, bars=bars, cps=cps, cycles=cycles,
                window_start=round(t0, 3), offset=offset, duration=round(dur, 3), codes=codes, pattern=pat)
-    if segs:   # B: Auralize's own note model (D16) when it is installed (LAB_B=nn, the default), else onset-first
+    if segs:   # B: SOME when A is D16 (if SOME is installed), D16 when A is SOME (LAB_B=nn, the default); else onset-first
         import noteseg as NS
-        nb = NS.segments(xw, SR) if os.environ.get('LAB_B', 'nn') == 'nn' and os.environ.get('SEG_MODEL', 'some') != 'nn' else None
+        if nn: nb, bname = R.some_segments(xw, SR), 'SOME (the old default)'
+        else: nb, bname = (NS.segments(xw, SR) if os.environ.get('LAB_B', 'nn') == 'nn' else None), 'Auralize note model (D16)'
         _, evb, _ = R.line_events(xw, SR, bpm if grid else None, bars if grid else None, offset, segments=nb if nb else False)
         evb = [e for e in evb if e.get('midi') is not None]
         cb, patb, _, _ = melody_code(evb, grid, bpm, bars, dur, synth=False)
         res['codes']['piano_b'] = cb['piano']
-        res['alt'] = dict(name='Auralize note model (D16)' if nb else 'onset-first (old)', notes=clean(evb), pattern=patb)
+        res['alt'] = dict(name=bname if nb else 'onset-first (old)', notes=clean(evb), pattern=patb)
     return res, xw[int(offset * SR):]
 
 

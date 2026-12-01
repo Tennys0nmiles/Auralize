@@ -1,6 +1,22 @@
 # Session handoff
 
-## Session 5 (2026-12-01): mic test button
+## Session 5 (2026-12-01): D16 is the default note finder; mic test button
+- **Owner:** "if the other note model [is] much better then change it it seems to still not be very good in studio".
+- **Switched** (D16 decided, idea `d16-switch` approved): `analysis.py` sets `SEG_MODEL=nn` by default, so A (the
+  notes the Studio, the instrument matcher and Replicate use) = Auralize's note model; B = SOME (the old default) when
+  installed, else onset-first. `SEG_MODEL=some` restores the old order. `some_raw` (A's raw boundaries) stores `null`
+  pitches for D16 (NaN would break the browser's JSON). The Progress tab plots A / B by position, so its A line is
+  SOME before 2026-12-01 and D16 after (B was onset-first, then D16, now SOME). Lab help text updated.
+- **Measured on the switch** (`analysis.melody` from the new code, 318 ms latency): the owner's 8 sing-backs A (D16)
+  0.982 vs B (SOME) 0.903 (7/8 perfect; SOME worse on 4). The owner's two Studio takes of today (the same riff twice)
+  differ only in places: D16 kept the second take's even 2-step rhythm where SOME split two notes.
+- **Not fixed by the switch:** in those takes the pitch, not the boundaries, wobbles (the same riff came out with
+  different intervals: tuning +41 cents on the first take, close to the rounding edge) and the suggested instruments
+  for a low F2–F3 riff were Harmonica / Dulcimer / Trumpet. Ask the owner what sounded wrong before changing either.
+- **Tested:** scratch Lab from a worktree: `studio_e2e.py` ALL PASS, `calib_baseline_e2e.py` ALL PASS, `ui_fakemic.mjs`
+  (a line through D16, no errors). Needs a Lab restart to take effect (server code).
+
+## Session 5, first part: mic test button
 - **Owner:** "in studio how to test if my mic is working ... just a little thing i can toggle on that shows how much the
   mic is receiving".
 - **Built:** the top bar's "mic off" text is now a 🎤 button. On: opens the mic (the status line names the input device)

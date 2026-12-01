@@ -69,7 +69,14 @@ different cause: our renderer does not reproduce it.
 Codeberg (no LLM-written patches, given maintainers' stance). Posting publicly is the
 owner's call.
 
-### D16. Which note segmenter ships? — OPEN (found 2026-10-05, session 3 part 2)
+### D16. Which note segmenter ships? — DECIDED 2026-12-01: (b), Auralize's own note model is the default
+Owner (2026-12-01): "if the other note model [is] much better then change it". It was: the owner's 8 sing-backs 0.982 vs
+SOME 0.903 (re-run through `analysis.melody` on the switch), HumTrans held-out 0.740 vs 0.726, Molina 0.780 vs 0.718,
+note ends 0.601 vs 0.364; Replicate fits closer on 5 of 8 takes, equal on 2, worse on 1 (a sliding line). Since
+2026-12-01 it is the default (A) in the Lab, the Studio and Replicate (`SEG_MODEL=nn`, set in `analysis.py`;
+`SEG_MODEL=some` switches back); SOME stays as the Lab's B for comparison until it is removed.
+
+Found 2026-10-05, session 3 part 2:
 The best melody transcription measured so far uses note boundaries from **SOME** (openvpi): MIT code, but the
 checkpoint's weights are non-commercial, so under L11 it can't ship. Pitch, key spelling and the beat grid are
 ours. Benchmarks (HANDOFF, session 3 part 2):
