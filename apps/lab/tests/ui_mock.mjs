@@ -1,5 +1,5 @@
-// Studio front end against simulated endpoints (no server needed): Other instrument picker, mouse editing, Audio
-// mode, greyed-out words. 21 checks.
+// Studio front end against simulated endpoints (no server needed): Other instrument picker, mouse editing, the mic
+// test button, Audio mode, greyed-out words. 27 checks.
 //   PLAYWRIGHT_BROWSERS_PATH=data/ext/pw-browsers data/ext/node22/bin/node apps/lab/tests/ui_mock.mjs \
 //     apps/lab/studio.html apps/lab/tests/fakemic/line.wav apps/lab/tests/fakemic/line.wav /tmp/shot
 import path from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -89,7 +89,19 @@ check('beat grid: drag paints hits', (await hits()) === '4,5,6,7', await hits())
 await p.mouse.move(bb.x + a0, bb.y + b0); await p.mouse.down(); await p.mouse.move(bb.x + a1, bb.y + b0, { steps: 4 }); await p.mouse.up();
 check('beat grid: drag from a hit erases', (await hits()) === '4,7', await hits());
 await p.keyboard.press('Escape');
-// 4. Audio mode
+// 4. the mic test button: on shows the level, off releases the mic, on again works (the capture worklet loads once)
+check('mic starts off', (await p.textContent('#mic')).includes('mic off') && (await p.textContent('#lvl')) === '');
+const meter = async (ms) => { let w = 0, lv = '', seen = new Set(); for (let i = 0; i < ms / 50; i++) { await p.waitForTimeout(50); w = Math.max(w, parseFloat(await p.$eval('#meter>div', (x) => x.style.width) || 0)); lv = await p.textContent('#lvl'); seen.add(lv); } return [w, lv, [...seen]]; };
+await p.click('#mic'); let [w, lv, seen] = await meter(4500);   // the fake mic: 3 s of room noise (-41 dB), then singing (peaks -14 dB)
+check('click: mic on, the bar moves, the level is shown in words and dB', (await p.textContent('#mic')).includes('mic on') && w > 0 && seen.every((x) => /^(silent|quiet|good|too loud) -?\d+ dB$/.test(x)), `bar ${w.toFixed(0)}%, status "${await p.textContent('#status')}"`);
+check('room noise reads quiet (about -41 dB), the singing good (about -14 dB)', seen.some((x) => /^quiet -4[0-6] dB$/.test(x)) && seen.some((x) => /^good -1[3-6] dB$/.test(x)), seen.join(' | '));
+await p.click('#mic'); await p.waitForTimeout(200);
+check('click again: mic off, the mic is released, meter cleared', (await p.textContent('#mic')).includes('mic off') && await p.evaluate(() => stream === null && micNodes.length === 0) && (await p.textContent('#lvl')) === '' && (await p.$eval('#meter>div', (x) => x.style.width)) === '0px');
+await p.click('#mic'); [w, lv] = await meter(1200);
+check('and on again', (await p.textContent('#mic')).includes('mic on') && w > 0 && lv !== '', `bar ${w.toFixed(0)}%, "${lv}"`);
+await p.click('#mic'); await p.waitForTimeout(200);
+check('the button keeps no focus (Space still plays) and its tooltip keeps the latency', await p.evaluate(() => document.activeElement === document.body) && (await p.getAttribute('#mic', 'title')).includes('latency 300 ms'));
+// 5. Audio mode (records with the mic turned off just before: it turns on again by itself)
 await p.keyboard.press('a'); check('A selects Audio', await p.$eval('#intent button[data-i="audio"]', (x) => x.classList.contains('on')));
 await p.keyboard.press('r');
 for (let i = 0; i < 200 && !/your recording is a layer|error/.test(await p.textContent('#status')); i++) await p.waitForTimeout(100);

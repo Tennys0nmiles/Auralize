@@ -1,5 +1,17 @@
 # Session handoff
 
+## Session 5 (2026-12-01): mic test button
+- **Owner:** "in studio how to test if my mic is working ... just a little thing i can toggle on that shows how much the
+  mic is receiving".
+- **Built:** the top bar's "mic off" text is now a 🎤 button. On: opens the mic (the status line names the input device)
+  and shows the level; off: releases the mic (the next recording opens it again by itself; refused while recording).
+  The bar is now in dB (-60 dB empty, 0 dB full; it was linear, so quiet input barely moved it), red when clipping,
+  with words beside it: silent (< -50 dB), quiet (< -30 dB), good, too loud (clipping), from a slower peak hold.
+  The capture worklet is loaded once per page (a second `registerProcessor('cap')` would fail).
+- **Tested:** `ui_mock.mjs` 27/27 (6 new: on/off/on, the fake mic's room noise reads quiet -44 dB and its singing
+  good -15 dB, matching the file's -41 / -14 dB peaks; an Audio take recorded after turning it off). Front end only;
+  the owner's Lab was restarted on 2026-12-01 with session 4's code, and this reaches it on a page reload.
+
 ## Session 4 (2026-10-23): setting up on a new machine. Read this first
 - **Owner:** "could you highly compress things needed and put them in repo ... jsut needs to be able to clone and give
   repo to claude and have claude figure out how the setup works".

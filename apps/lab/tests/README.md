@@ -29,7 +29,7 @@ what they set up themselves; `setup_check.py` is the one that wants it on.
 | `setup_check.py` | a new install works: instruments, a Perform line and beat, the shipped baseline, a render. Run on a scratch Lab started **without** `AURALIZE_BASELINE=` | `data/venv/bin/python apps/lab/tests/setup_check.py $L` |
 | `studio_e2e.py` | picks teach only once settled, latest choice wins, Other instrument, favorites un-teach, Audio layers (clip, render, greyed words, song, MIDI). 21 checks | `data/venv/bin/python apps/lab/tests/studio_e2e.py $L` |
 | `calib_baseline_e2e.py` | the owner's Calibrate imitations as a guest's baseline; own picks override; the owner's files untouched. 15 checks | `data/venv/bin/python apps/lab/tests/calib_baseline_e2e.py $L` |
-| `ui_mock.mjs` | the Studio page against simulated endpoints (no server): picker, search, drag edits, beat painting, Audio layer, greyed words. 21 checks | see its header |
+| `ui_mock.mjs` | the Studio page against simulated endpoints (no server): picker, search, drag edits, beat painting, the mic test button, Audio layer, greyed words. 27 checks | see its header |
 | `ui_fakemic.mjs` | the real Studio on the scratch Lab with a fake microphone (`fakemic/line.wav`) | see its header |
 
 `studio_e2e.py` and `calib_baseline_e2e.py` reset the scratch Lab's guest profile; run `studio_e2e.py` on a Lab with
